@@ -5,9 +5,9 @@ min_version = "2026.9.1"
 java = ["temurin-25", "temurin-21", "temurin-17"]
 node = "26.13.1"
 go = "1.27.4"
-rust = { version = "1.100.0", profile = "minimal", components = ["rustfmt", "clippy"] }
+rust = { version = "1.100.1", profile = "minimal", components = ["rustfmt", "clippy"] }
 just = "1.59.0"
-lefthook = "2.2.2"
+lefthook = "2.2.4"
 protoc = "36.2"
 python = "3.15.2"
 
