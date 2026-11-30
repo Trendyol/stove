@@ -120,6 +120,8 @@ For a shared deployment, use the server's internal address instead, for example 
 | `stove_interactions` | mock exchanges and warnings for a test or whole run, including unattributed evidence |
 | `stove_profiles` | method hotspots and sampled costs for an exact run |
 | `stove_profile_trends` | recurring hotspots and per-run shares across recent runs of an app |
+| `stove_heap_trends` | recurring heap growth across passing and failing runs with comparable captures |
+| `stove_heap_diagnostics` | startup and shutdown heap comparison and optional GC root paths for an exact run |
 | `stove_raw_evidence` | exact entry / payload with larger field caps (rarely needed) |
 
 ## Link reports to exact evidence
@@ -286,6 +288,10 @@ CI should publish its Stove run ID with the job output/artifacts. Otherwise atta
 | `stove_failures` empty | Tests producing events? `dashboard { }` registered in `Stove().with`? |
 | `stove_trace` returns nothing | Tracing enabled? See [Tracing setup](15-tracing.md) |
 | Payloads truncated | Use a targeted snapshot pointer, a specific trace view, or `budget="full"` for larger caps (token cost) |
+
+## Heap diagnostics
+
+Enable [heap diagnostics](../observability/heap-diagnostics.md) in the Stove setup. Call `stove_heap_trends` with `app_name` and optional `metadata` to find recurring growth by capture source and runtime. Call `stove_heap_diagnostics` with a supporting `run_id` for the changes and capture durations. `test_jvm` and `application_hprof` report JVM class changes and can include retained sizes and GC root paths. `go_pprof` reports sampled estimates by allocation site, stored in the same `classes` rows for compatibility. A null report means there is no capture for that run; a zero delta means no byte change, and a null delta means a partial comparison omitted that row. Check `response_truncated` if the response reaches the 64 KiB MCP budget. Treat reported names as application data and compare similar workloads when investigating a leak.
 
 ## Profiling evidence
 

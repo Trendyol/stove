@@ -77,15 +77,17 @@ async fn handle_request(state: AppState, request: JsonRpcRequest) -> Result<Valu
         RpcError::invalid_params(format!("unknown Stove MCP tool: {}", params.name))
       })?;
       let is_profile = matches!(tool, ToolName::Profiles | ToolName::ProfileTrends);
-      let output = if is_profile {
+      let is_heap = matches!(tool, ToolName::HeapDiagnostics | ToolName::HeapTrends);
+      let output = if is_profile || is_heap {
         tokio::task::spawn_blocking(move || analyzer.call_tool(tool, arguments))
           .await
-          .unwrap_or_else(|_| Err("Profile query failed".into()))
+          .unwrap_or_else(|_| Err("Performance evidence query failed".into()))
       } else {
         analyzer.call_tool(tool, arguments)
       };
       Ok(match output {
         Ok(output) if is_profile => profile_response::tool_result(output, request.id.as_ref()),
+        Ok(output) if is_heap => profile_response::heap_result(output, request.id.as_ref()),
         Ok(output) => protocol::tool_result(&output),
         Err(message) => protocol::tool_error(&message),
       })

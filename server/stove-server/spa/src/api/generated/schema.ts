@@ -161,6 +161,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/apps/{app_name}/heap-trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_heap_trends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/apps/{app_name}/profile-trends": {
         parameters: {
             query?: never;
@@ -319,6 +335,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["get_run_focused_evidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/heap-diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_heap_diagnostics"];
         put?: never;
         post?: never;
         delete?: never;
@@ -779,6 +811,100 @@ export interface components {
             healthy: boolean;
             stove_server_version: string;
         };
+        HeapClassDelta: {
+            /** Format: int64 */
+            delta_bytes: number;
+            /** Format: int64 */
+            delta_instances: number;
+            name: string;
+        };
+        HeapDiagnostics: {
+            interpretation: string;
+            report: components["schemas"]["HeapReport"] | null;
+            run_id: string;
+        };
+        HeapGrowthSignal: {
+            /** @description JVM class or Go allocation site. */
+            class_name: string;
+            /** @description Heap byte changes in run order: zero if unchanged, null if a partial capture omitted the row. */
+            delta_bytes_by_run: (number | null)[];
+            growing_runs: number;
+        };
+        HeapHistogramReport: {
+            baseline: components["schemas"]["HeapSample"];
+            before_stop: components["schemas"]["HeapSample"];
+            /** @description Changed JVM classes or Go allocation sites. */
+            classes: components["schemas"]["HeapClassDelta"][];
+            classes_truncated: boolean;
+            runtime: string;
+            source: components["schemas"]["HeapSource"];
+        };
+        HeapReport: components["schemas"]["HeapHistogramReport"] & {
+            retention: components["schemas"]["HeapRetention"] | null;
+        };
+        HeapRetainedObject: {
+            class_name: string;
+            /** @description Incoming references from this object toward its nearest GC root, at most eight. */
+            path_to_root: components["schemas"]["HeapRetainingReference"][];
+            /** Format: int64 */
+            retained_bytes: number;
+            /** @description Absent if the displayed path does not reach a root. */
+            root_kind?: string | null;
+            /** Format: int64 */
+            shallow_bytes: number;
+        };
+        HeapRetainingReference: {
+            class_name: string;
+            field_name?: string | null;
+        };
+        HeapRetention: {
+            /** Format: int64 */
+            analysis_ms: number;
+            /** Format: int64 */
+            capture_ms: number;
+            objects: components["schemas"]["HeapRetainedObject"][];
+            status: components["schemas"]["HeapRetentionStatus"];
+        };
+        /** @enum {string} */
+        HeapRetentionStatus: "completed" | "capture_failed" | "analysis_failed" | "analysis_timed_out";
+        HeapSample: {
+            /** Format: int64 */
+            capture_ms: number;
+            captured_at: string;
+            /** Format: int64 */
+            total_bytes: number;
+            /** Format: int64 */
+            total_instances: number;
+        };
+        /** @enum {string} */
+        HeapSource: "test_jvm" | "application_hprof" | "go_pprof";
+        HeapTrendReport: {
+            app_name: string;
+            interpretation: string;
+            /** Format: int64 */
+            min_growth_bytes: number;
+            more_runs: boolean;
+            run_limit: number;
+            series: components["schemas"]["HeapTrendSeries"][];
+        };
+        HeapTrendRun: {
+            /** Format: int64 */
+            baseline_bytes: number;
+            /** Format: int64 */
+            before_stop_bytes: number;
+            classes_truncated: boolean;
+            run_id: string;
+            started_at: string;
+            status: components["schemas"]["RunStatus"];
+        };
+        HeapTrendSeries: {
+            /** @description Completed comparable captures, oldest first. */
+            runs: components["schemas"]["HeapTrendRun"][];
+            runtime: string;
+            signals: components["schemas"]["HeapGrowthSignal"][];
+            signals_truncated: boolean;
+            source: components["schemas"]["HeapSource"];
+        };
         Hotspot: {
             frame: components["schemas"]["Frame"];
             /** Format: int64 */
@@ -804,6 +930,10 @@ export interface components {
             /** @enum {string} */
             event_type: "run_environment";
             payload: components["schemas"]["RunEnvironmentEvent"];
+        } | {
+            /** @enum {string} */
+            event_type: "heap_diagnostics";
+            payload: components["schemas"]["LiveHeapDiagnosticsPayload"];
         } | {
             /** @enum {string} */
             event_type: "run_started";
@@ -866,6 +996,7 @@ export interface components {
             timestamp: string;
             trace_id: string | null;
         };
+        LiveHeapDiagnosticsPayload: Record<string, never>;
         LiveMockInteractionPayload: {
             attribution: string;
             /** Format: int64 */
@@ -1584,6 +1715,38 @@ export interface operations {
             };
         };
     };
+    get_heap_trends: {
+        parameters: {
+            query?: {
+                /** @description JSON object of exact run metadata selectors, with string or string-array values. */
+                metadata?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Exact Stove application */
+                app_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeapTrendReport"];
+                };
+            };
+            /** @description Invalid selector */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_profile_trends: {
         parameters: {
             query?: {
@@ -1861,6 +2024,35 @@ export interface operations {
                 };
             };
             /** @description Run evidence unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_heap_diagnostics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Exact Stove run */
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeapDiagnostics"];
+                };
+            };
+            /** @description Run not found */
             404: {
                 headers: {
                     [name: string]: unknown;

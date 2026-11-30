@@ -53,6 +53,8 @@ Open <http://localhost:4040> and select `cucumber-example`. The example sends ev
 over gRPC to `localhost:4041`. Each outline row has its own scenario and HTTP timeline.
 Select an HTTP event to inspect its result, error, and metadata.
 
+After the suite stops, open **Drill Down → This run → Memory** to compare the JVM heap before and after the scenarios. Parallel scenarios share one application, so the comparison covers the whole suite.
+
 The Gradle test task attaches the OpenTelemetry and Pyroscope agents and enables:
 
 - **Trace:** HTTP client spans and Ktor server spans for PUT, POST, and GET,

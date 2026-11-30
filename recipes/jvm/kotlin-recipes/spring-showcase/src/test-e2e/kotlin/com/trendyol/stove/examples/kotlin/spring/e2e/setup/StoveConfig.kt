@@ -1,5 +1,8 @@
 package com.trendyol.stove.examples.kotlin.spring.e2e.setup
 
+import com.trendyol.stove.dashboard.DashboardSystemOptions
+import com.trendyol.stove.dashboard.dashboard
+import com.trendyol.stove.dashboard.heapDiagnostics
 import com.trendyol.stove.extensions.kotest.StoveKotestExtension
 import com.trendyol.stove.grpc.*
 import com.trendyol.stove.http.*
@@ -31,6 +34,8 @@ class StoveConfig : AbstractProjectConfig() {
   override suspend fun beforeProject() {
     Stove()
       .with {
+        dashboard { DashboardSystemOptions(appName = "spring-showcase") }
+        heapDiagnostics()
         httpClient {
           HttpClientSystemOptions(
             baseUrl = "http://localhost:$APP_PORT"

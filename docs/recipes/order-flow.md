@@ -13,7 +13,7 @@ Test a complete order placement: client calls `POST /orders`, app validates inve
 | Persistence | [PostgreSQL](../Components/06-postgresql.md) | verify the order row |
 | Messaging | [Kafka](../Components/02-kafka.md) | assert the `OrderCreated` event |
 
-Optional but recommended: [Tracing](../Components/15-tracing.md) and [Dashboard](../Components/18-dashboard.md). When enabled, they add a call chain and timeline to failures.
+The showcase also registers [Tracing](../Components/15-tracing.md), [Dashboard](../Components/18-dashboard.md), and [heap diagnostics](../observability/heap-diagnostics.md). The Memory view compares live objects across the whole run.
 
 ## What success looks like
 
@@ -90,6 +90,7 @@ class StoveConfig : AbstractProjectConfig() {
 
             tracing { enableSpanReceiver() }
             dashboard { DashboardSystemOptions(appName = "order-service") }
+            heapDiagnostics()
 
             wiremock {
                 WireMockSystemOptions(
@@ -223,7 +224,7 @@ class OrderFlowE2ETest : FunSpec({
 
 === "Go (process mode)"
 
-    Replace `stove-spring` with `stove-process`, configure Kafka via the [Go bridge](../other-languages/go.md), compile the Go binary before the test task, pass its path as `go.app.binary`, and map system configuration into env vars or CLI args:
+    Replace `stove-spring` with `stove-process` and point `heapDiagnostics` at the [Go application's pprof heap endpoint](../other-languages/go-process.md#dashboard-mcp). Configure Kafka via the [Go bridge](../other-languages/go.md), compile the Go binary before the test task, pass its path as `go.app.binary`, and map system configuration into env vars or CLI args:
 
     ```kotlin
     goApp(

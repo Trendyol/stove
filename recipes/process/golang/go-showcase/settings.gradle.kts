@@ -6,6 +6,7 @@ import dev.aga.gradle.versioncatalogs.GeneratorConfig
 rootProject.name = "go-showcase"
 val stoveVersion = providers.gradleProperty("stoveVersion").getOrElse("0.28.0")
 val useMavenLocal = providers.gradleProperty("useMavenLocal").map(String::toBoolean).getOrElse(false)
+val usePublishedStove = useMavenLocal || providers.gradleProperty("stoveVersion").isPresent
 
 pluginManagement {
   repositories {
@@ -17,6 +18,10 @@ pluginManagement {
 
 plugins {
   id("dev.aga.gradle.version-catalog-generator") version "4.2.3"
+}
+
+if (!usePublishedStove) {
+  apply(from = "../../../stove-checkout.settings.gradle.kts")
 }
 
 dependencyResolutionManagement {
@@ -37,10 +42,12 @@ dependencyResolutionManagement {
       from(files("../../../../gradle/libs.versions.toml"))
       version("stove", stoveVersion)
     }
-    generate("stoveLibs") {
-      from("com.trendyol:stove-bom:$stoveVersion")
-      using {
-        aliasPrefixGenerator = GeneratorConfig.NO_PREFIX
+    if (usePublishedStove) {
+      generate("stoveLibs") {
+        from("com.trendyol:stove-bom:$stoveVersion")
+        using {
+          aliasPrefixGenerator = GeneratorConfig.NO_PREFIX
+        }
       }
     }
   }

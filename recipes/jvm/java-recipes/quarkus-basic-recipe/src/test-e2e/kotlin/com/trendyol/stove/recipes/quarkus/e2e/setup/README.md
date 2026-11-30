@@ -1,6 +1,6 @@
 # Quarkus Recipe Setup
 
-This recipe uses Stove `1.0.0.572-SNAPSHOT` with HTTP, tracing, and the Quarkus CDI Bridge.
+This recipe uses Stove from the checkout with HTTP, tracing, heap diagnostics, and the Quarkus CDI Bridge.
 Run it from `recipes/jvm`:
 
 ```shell
@@ -41,3 +41,6 @@ See the [Quarkus Bridge guide](https://trendyol.github.io/stove/frameworks/quark
 
 The Stove tracing plugin attaches the OpenTelemetry agent to `e2eTest`. The tracing
 test checks that a real `/hello` request emits spans.
+
+With a matching Stove Server running, select `quarkus-basic-recipe` and open
+**Drill Down → This run → Memory** to compare the shared JVM heap at startup and shutdown.

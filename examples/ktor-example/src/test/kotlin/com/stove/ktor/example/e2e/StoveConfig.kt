@@ -34,6 +34,7 @@ class StoveConfig : AbstractProjectConfig() {
       bridge()
       tracing { enableSpanReceiver() }
       dashboard { DashboardSystemOptions(appName = "ktor-example") }
+      heapDiagnostics()
       postgresql {
         PostgresqlOptions(configureExposedConfiguration = { cfg ->
           listOf(

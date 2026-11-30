@@ -330,6 +330,20 @@ test("Go app consumes product update events") {
 
 Start `stove` and register `dashboard { }` in `Stove().with`. The Go run then streams system events to `http://localhost:4040`: timeline, traces, snapshots, and Kafka explorer. For AI-assisted triage, agents read the same stored data via the [MCP endpoint](../Components/21-mcp.md).
 
+The showcase already collects [heap diagnostics](../observability/heap-diagnostics.md). Both runners set `STOVE_HEAP_DIAGNOSTICS=true` for the test application, which serves its pprof heap on loopback. The shared Stove configuration reads it twice:
+
+```kotlin
+import com.trendyol.stove.dashboard.HeapEndpointFormat
+import com.trendyol.stove.dashboard.heapDiagnostics
+
+heapDiagnostics(
+  endpoint = "http://127.0.0.1:$APP_PORT/debug/pprof/heap?gc=1",
+  format = HeapEndpointFormat.GO_PPROF
+)
+```
+
+With a matching Stove Server running, run `./gradlew e2eTest_sarama --rerun` from the showcase directory. Open **Drill Down → This run → Memory** for `go-showcase` to see estimated live bytes and objects by allocation site. A normal application launch leaves the heap route disabled.
+
 ## How tracing flows
 
 ```

@@ -94,6 +94,17 @@ export const api = {
       signal,
     );
   },
+  heapDiagnostics: (runId: string, signal?: AbortSignal) =>
+    get(`/runs/${encodePath(runId)}/heap-diagnostics`, schema.isHeapDiagnostics, signal),
+  heapTrends: (appName: string, metadata: MetadataFilter, signal?: AbortSignal) => {
+    const params = new URLSearchParams();
+    if (Object.keys(metadata).length) params.set("metadata", JSON.stringify(metadata));
+    return get(
+      `/apps/${encodePath(appName)}/heap-trends?${params}`,
+      schema.isHeapTrendReport,
+      signal,
+    );
+  },
   getAgentSetup: (endpoint: string, signal?: AbortSignal) =>
     get(`/agent-setup?${new URLSearchParams({ endpoint })}`, schema.isAgentSetupResponse, signal),
   getTopFilter: (signal?: AbortSignal) => get("/top-filter", schema.isTopFilterCatalog, signal),

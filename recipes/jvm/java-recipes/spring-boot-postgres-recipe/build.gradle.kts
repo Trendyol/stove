@@ -1,10 +1,10 @@
 plugins {
   alias(libs.plugins.spring.boot.three)
   alias(libs.plugins.spring.plugin)
-  alias(libs.plugins.spring.dependencyManagement)
 }
 
 dependencies {
+  implementation(platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES))
   implementation(libs.spring.boot.three.webflux)
   implementation(libs.spring.boot.three.autoconfigure)
   implementation(libs.spring.boot.three.kafka)
@@ -17,7 +17,11 @@ dependencies {
 }
 
 dependencies {
+  // WebFlux and the reporter's gRPC transport share Netty in the test JVM.
+  testImplementation(platform(libs.netty.bom))
   testImplementation(stoveLibs.stove)
+  testImplementation(stoveLibs.stoveDashboard)
+  testImplementation(stoveLibs.stoveExtensionsKotest)
   testImplementation(stoveLibs.stovePostgres)
   testImplementation(stoveLibs.stoveHttp)
   testImplementation(stoveLibs.stoveWiremock)

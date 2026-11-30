@@ -2,6 +2,7 @@ package com.stove.spring.standalone.example.e2e
 
 import com.trendyol.stove.dashboard.DashboardSystemOptions
 import com.trendyol.stove.dashboard.dashboard
+import com.trendyol.stove.dashboard.heapDiagnostics
 import com.trendyol.stove.extensions.kotest.StoveKotestExtension
 import com.trendyol.stove.http.*
 import com.trendyol.stove.kafka.*
@@ -20,6 +21,7 @@ import stove.spring.standalone.example.run
 class StoveConfig : AbstractProjectConfig() {
   private val logger: Logger = LoggerFactory.getLogger("WireMockMonitor")
   private val appPort = PortFinder.findAvailablePort()
+  private val managementPort = PortFinder.findAvailablePort()
 
   init {
     stoveKafkaBridgePortDefault = PortFinder.findAvailablePortAsString()
@@ -68,6 +70,10 @@ class StoveConfig : AbstractProjectConfig() {
         bridge()
         tracing { enableSpanReceiver() }
         dashboard { DashboardSystemOptions(appName = "spring-standalone-example") }
+        heapDiagnostics(
+          endpoint = "http://127.0.0.1:$managementPort/actuator/heapdump",
+          retainedObjects = true
+        )
         wiremock {
           WireMockSystemOptions(
             port = 0,
@@ -86,6 +92,10 @@ class StoveConfig : AbstractProjectConfig() {
           },
           withParameters = listOf(
             "server.port=$appPort",
+            "management.server.port=$managementPort",
+            "management.server.address=127.0.0.1",
+            "management.endpoints.web.exposure.include=health,heapdump",
+            "management.endpoint.heapdump.access=read-only",
             "logging.level.root=info",
             "logging.level.org.springframework.web=info",
             "spring.profiles.active=default",

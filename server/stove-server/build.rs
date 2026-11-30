@@ -24,6 +24,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
       "stove.dashboard.v1.ComponentPhase",
       "#[derive(serde::Serialize, serde::Deserialize, utoipa::ToSchema)]",
     )
+    .type_attribute(
+      "stove.dashboard.v1.HeapClassDelta",
+      "#[derive(serde::Serialize, serde::Deserialize, utoipa::ToSchema)]",
+    )
+    .type_attribute(
+      "stove.dashboard.v1.HeapRetainedObject",
+      "#[derive(serde::Serialize, serde::Deserialize, utoipa::ToSchema)]",
+    )
+    .type_attribute(
+      "stove.dashboard.v1.HeapRetainingReference",
+      "#[derive(serde::Serialize, serde::Deserialize, utoipa::ToSchema)]",
+    )
     // The generated client is used by the black-box acceptance suite to send
     // events to the real server process over its public gRPC boundary.
     .build_client(true)

@@ -2,6 +2,7 @@ package stove.ktor.bff
 
 import com.trendyol.stove.dashboard.DashboardSystemOptions
 import com.trendyol.stove.dashboard.dashboard
+import com.trendyol.stove.dashboard.heapDiagnostics
 import com.trendyol.stove.extensions.kotest.StoveKotestExtension
 import com.trendyol.stove.http.*
 import com.trendyol.stove.ktor.KtorApplicationUnderTest
@@ -19,6 +20,7 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.serialization.jackson.jackson
 import stove.ktor.bff.fixtures.BffWithResourceApi
 import stove.ktor.bff.fixtures.keycloakProvider
+import java.util.UUID
 
 object IdentityProvider : SystemKey
 object OrdersApi : SystemKey
@@ -66,19 +68,29 @@ class StoveConfig : AbstractProjectConfig() {
       httpClient(OrdersApi) { browserHttp { resourceOrigin } }
 
       val executable = System.getProperty("bff.native.executable", "")
+      dashboard { DashboardSystemOptions(appName = "ktor-oidc-bff") }
       val bff = if (executable.isEmpty()) {
-        dashboard { DashboardSystemOptions(appName = "ktor-oidc-bff") }
+        heapDiagnostics()
         KtorApplicationUnderTest(
           stove = stove,
           runner = { startBff(it) },
           parameters = listOf("PORT=$appPort", "BFF_ORIGIN=$origin", "OIDC_CLIENT_ID=stove-bff", "OIDC_CLIENT_SECRET=bff-example-secret", "OIDC_DPOP=$keycloak")
         )
       } else {
+        val heapPort = PortFinder.findAvailablePort()
+        val heapToken = UUID.randomUUID().toString()
+        heapDiagnostics(
+          endpoint = "http://127.0.0.1:$heapPort/heap",
+          headers = mapOf("Authorization" to "Bearer $heapToken"),
+          runtime = "GraalVM Native Image"
+        )
         ProcessApplicationUnderTest(
           ProcessApplicationOptions(
             command = listOf(executable),
             target = ProcessTarget.Server(port = appPort, portEnvVar = "PORT"),
             envProvider = envMapper {
+              env("BFF_TEST_HEAP_PORT", heapPort.toString())
+              env("BFF_TEST_HEAP_TOKEN", heapToken)
               "OIDC_ISSUER" to "OIDC_ISSUER"
               "RESOURCE_API_URL" to "RESOURCE_API_URL"
               "BFF_ROUTES_FILE" to "BFF_ROUTES_FILE"

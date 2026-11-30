@@ -839,6 +839,8 @@ The default tests start NAV through `stove-oidc`; Docker is unnecessary. `StoveC
 
 JVM test tasks (`test`, `postgresE2eTest`, and `keycloakE2eTest`) enable CPU and allocation profiling through `stove`. Start the local Stove Server with `stove`, then open `http://localhost:4040` and select **Profiles · whole run** for `ktor-oidc-bff`. Dashboard events use the default gRPC port `4041`. The native test tasks do not attach the Java profiling agent.
 
+Both modes also report [heap diagnostics](../../docs/observability/heap-diagnostics.md) under **Drill Down → This run → Memory**. JVM tests compare the shared test JVM heap. Native tests fetch two HPROF snapshots from the BFF executable over a separate loopback listener with a per-run token. The browser-facing API has no heap route.
+
 Test sources under `src/test/kotlin/stove/ktor/bff` are organized by responsibility:
 
 - [StoveConfig.kt](src/test/kotlin/stove/ktor/bff/StoveConfig.kt) configures the provider, HTTP clients, and application runner.

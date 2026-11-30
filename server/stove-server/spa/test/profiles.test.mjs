@@ -9,10 +9,14 @@ Object.assign(globalThis, { window: dom.window, document: dom.window.document,
   HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
 const jiti = createJiti(import.meta.url, { jsx: { runtime: "automatic" }, fsCache: false });
 const { createElement: h, useState } = await jiti.import("react");
-const { render, fireEvent, waitFor, cleanup, within } = await jiti.import("@testing-library/react");
+const { act, render, fireEvent, waitFor, cleanup, within } = await jiti.import("@testing-library/react");
 const { QueryClient, QueryClientProvider } = await jiti.import("@tanstack/react-query");
 const { api } = await jiti.import("../src/api/client.ts");
 const { DrillDownPanel } = await jiti.import("../src/components/DrillDownPanel.tsx");
+const { RunHeapPanel } = await jiti.import("../src/components/HeapDiagnosticsPanel.tsx");
+const { applyLiveDashboardEvents, invalidateDashboardQueries } = await jiti.import("../src/api/live-cache.ts");
+const { parseLiveDashboardEvent } = await jiti.import("../src/api/live-event.ts");
+const { isHeapDiagnostics } = await jiti.import("../src/api/response-schemas.ts");
 const clients = [];
 afterEach(() => { cleanup(); clients.splice(0).forEach(c => c.clear()); });
 const frame = name => ({ name, file: "App.java", line: 1 });
@@ -60,6 +64,123 @@ test("failed profiling query is visible and refresh can recover",async()=>{
   fireEvent.click(screen.getByRole("button",{name:"Refresh"}));
   await waitFor(()=>assert.ok(screen.getByRole("button",{name:"Leaf",exact:true})));
   assert.equal(screen.queryByRole("alert"),null);
+});
+
+const heapSample = { capture_ms: 12, captured_at: run.started_at, total_bytes: 6 * 1024 ** 2, total_instances: 1500 };
+const heapCapture = {
+  source: "test_jvm",
+  baseline: heapSample, before_stop: { ...heapSample, total_bytes: 8 * 1024 ** 2 },
+  runtime: "Test JVM 17", classes_truncated: true,
+  classes: [
+    { name: "app.Cache", delta_bytes: 72 * 1024, delta_instances: 500 },
+    { name: "app.Released", delta_bytes: -32 * 1024, delta_instances: -2 },
+  ],
+  retention: {
+    status: "completed", capture_ms: 156, analysis_ms: 826,
+    objects: [{
+      class_name: "app.Buffers", shallow_bytes: 24, retained_bytes: 128 * 1024,
+      root_kind: "sticky class", path_to_root: [{ class_name: "app.Root", field_name: "buffers" }],
+    }],
+  },
+};
+
+test("memory refreshes when polling observes run completion without a capture event", async () => {
+  let complete = false;
+  api.heapDiagnostics = async (id) => ({ run_id: id, report: complete ? heapCapture : null, interpretation: "" });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  clients.push(client);
+  const panel = (live) => h(QueryClientProvider, { client }, h(RunHeapPanel, { runId: run.id, live }));
+  const screen = render(panel(true));
+  await screen.findByText(/will appear when Stove stops/);
+  complete = true;
+  screen.rerender(panel(false));
+  await screen.findByText("app.Cache");
+});
+
+test("reconnecting discards a memory request started before the capture was published", async () => {
+  const first = Promise.withResolvers();
+  let requests = 0;
+  const empty = { run_id: run.id, report: null, interpretation: "" };
+  api.heapDiagnostics = () => ++requests === 1 ? first.promise : Promise.resolve({ ...empty, report: heapCapture });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  clients.push(client);
+  const screen = render(h(QueryClientProvider, { client }, h(RunHeapPanel, { runId: run.id })));
+  await waitFor(() => assert.equal(requests, 1));
+  act(() => invalidateDashboardQueries(client));
+  first.resolve(empty);
+  await screen.findByText("app.Cache");
+});
+
+test("memory stays inside Drill Down, refreshes on capture, and inspects a failed historical run", async () => {
+  const metadata = { branch: ["main"] };
+  const capture = heapCapture;
+  const { runtime, baseline: sample } = capture;
+  assert.ok(isHeapDiagnostics({ run_id: run.id, report: capture, interpretation: "Synthetic capture" }));
+  let available = false;
+  const historyCalls = [];
+  api.profiles = async () => report(10);
+  api.heapDiagnostics = async (id) => ({
+    run_id: id, interpretation: "Synthetic capture",
+    report: !available ? null : id === "go-run" ? {
+      ...capture, source: "go_pprof", retention: null,
+      classes: [{ name: "checkout.cachePrice:42", delta_bytes: 72 * 1024, delta_instances: 500 }],
+    } : id === "recent-failure" ? {
+      ...capture, retention: { status: "analysis_timed_out", capture_ms: 156, analysis_ms: 30_001, objects: [] },
+    } : capture,
+  });
+  api.heapTrends = async (app_name, filter) => {
+    historyCalls.push([app_name, filter]);
+    const runs = [["earlier-pass", "PASSED"], ["recent-failure", "FAILED"], ["no-change", "PASSED"], ["partial", "PASSED"]]
+      .map(([run_id, status]) => ({ run_id, status, started_at: run.started_at,
+        baseline_bytes: sample.total_bytes, before_stop_bytes: capture.before_stop.total_bytes, classes_truncated: run_id === "partial" }));
+    return { app_name, run_limit: 10, min_growth_bytes: 65536, more_runs: false, interpretation: "Synthetic history",
+      series: [{ source: "test_jvm", runtime, runs, signals_truncated: false,
+        signals: [{ class_name: "app.Cache", growing_runs: 2, delta_bytes_by_run: [65536, 73728, 0, null] }] },
+        { source: "go_pprof", runtime, runs: [{ ...runs[0], run_id: "go-run" }], signals: [], signals_truncated: false }] };
+  };
+  const screen = mount({ metadata, run: { ...run, status: "PASSED" } });
+  await screen.findByText("Explore call stacks");
+  assert.equal(screen.queryByRole("region", { name: "Run memory" }), null);
+  fireEvent.click(screen.getByRole("button", { name: "Memory", exact: true }));
+  await screen.findByText(/No memory capture for this run/);
+  assert.deepEqual(historyCalls, []);
+  available = true;
+  const notification = parseLiveDashboardEvent(JSON.stringify({
+    seq: 1, run_id: run.id, event_type: "heap_diagnostics", payload: {},
+  }));
+  assert.ok(notification);
+  act(() => applyLiveDashboardEvents(clients.at(-1), [notification]));
+  await screen.findByText("+2 MiB");
+  assert.ok(screen.getByText("-32 KiB"));
+  const retention = within(screen.getByRole("region", { name: "Retained objects at shutdown" }));
+  fireEvent.click(retention.getByText("app.Buffers"));
+  assert.ok(retention.getByText("app.Root.buffers"));
+  assert.ok(retention.getByText("GC root: sticky class"));
+
+  fireEvent.click(screen.getByRole("button", { name: "Run history" }));
+  const history = within(await screen.findByRole("region", { name: "Memory history" }));
+  const signal = await history.findByText(/Grew in 2 of 4 runs/);
+  fireEvent.click(signal);
+  assert.ok(history.getByText("Not reported"));
+  assert.ok(history.getByText("0 B"));
+  assert.ok(history.getAllByText(/recent-failure · failed/).length);
+  assert.deepEqual(historyCalls, [[run.app_name, metadata]]);
+  const inspect = history.getByRole("button", { name: "Inspect memory for run recent-failure" });
+  fireEvent.click(inspect);
+  assert.equal(document.activeElement, screen.getByRole("heading", { name: "Historical run memory" }));
+  const historic = within(screen.getByRole("region", { name: "Run memory" }));
+  await historic.findByText("app.Cache");
+  assert.ok(historic.getByText("Analysis of the shutdown heap dump timed out."));
+  fireEvent.click(screen.getByRole("button", { name: "Back to run history" }));
+  assert.equal(document.activeElement, inspect);
+  const source = screen.getByRole("combobox", { name: "Capture source and runtime" });
+  fireEvent.change(source, { target: { value: within(source).getByRole("option", { name: /Go heap profile/ }).value } });
+  fireEvent.click(screen.getByRole("button", { name: "Inspect memory for run go-run" }));
+  const go = within(screen.getByRole("region", { name: "Run memory" }));
+  await go.findByRole("heading", { name: "Go heap profile" });
+  assert.ok(go.getByRole("columnheader", { name: "Allocation site" }));
+  assert.ok(go.getByRole("columnheader", { name: "Estimated live bytes change" }));
+  assert.equal(go.queryByRole("region", { name: "Retained objects at shutdown" }), null);
 });
 
 test("run history opens the exact profile and restores the series, hotspot, and row focus", async () => {

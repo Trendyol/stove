@@ -35,7 +35,10 @@ tasks.e2eTest {
 }
 
 dependencies {
-  implementation(enforcedPlatform(libs.quarkus))
+  implementation(enforcedPlatform(libs.quarkus)) {
+    // The reporter must use a protobuf runtime at least as new as its generated messages.
+    exclude(group = "com.google.protobuf")
+  }
   implementation(libs.quarkus.rest)
   implementation(libs.quarkus.arc)
   implementation(libs.quarkus.kotlin)
@@ -47,6 +50,7 @@ dependencies {
 
 dependencies {
   testImplementation(stoveLibs.stove)
+  testImplementation(stoveLibs.stoveDashboard)
   testImplementation(stoveLibs.stoveQuarkus)
   testImplementation(stoveLibs.stoveCouchbase)
   testImplementation(stoveLibs.stoveExtensionsKotest)

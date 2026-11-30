@@ -668,7 +668,20 @@ fn test_wire_cases() -> Vec<(proto::dashboard_event::Event, &'static str)> {
 
 fn recorded_wire_cases() -> Vec<(proto::dashboard_event::Event, &'static str)> {
   use proto::dashboard_event::Event;
+  let sample = proto::HeapSample {
+    captured_at: Some(ts(1_704_067_200)),
+    ..Default::default()
+  };
   vec![
+    (
+      Event::HeapDiagnostics(proto::HeapDiagnosticsEvent {
+        runtime: "HotSpot".into(),
+        baseline: Some(sample),
+        before_stop: Some(sample),
+        ..Default::default()
+      }),
+      "heap_diagnostics",
+    ),
     (
       Event::EntryRecorded(proto::EntryRecordedEvent {
         result: "PASSED".into(),
@@ -707,9 +720,13 @@ fn assert_wire_fields(
   expected_tag: &str,
 ) {
   let fields = payload.as_object().unwrap();
-  let required = payload_schema["required"].as_array().unwrap();
+  let required = payload_schema["required"]
+    .as_array()
+    .map_or_default(Vec::as_slice);
   assert_eq!(
-    payload_schema["properties"].as_object().unwrap().len(),
+    payload_schema["properties"]
+      .as_object()
+      .map_or(0, serde_json::Map::len),
     fields.len()
   );
   assert_eq!(required.len(), fields.len());

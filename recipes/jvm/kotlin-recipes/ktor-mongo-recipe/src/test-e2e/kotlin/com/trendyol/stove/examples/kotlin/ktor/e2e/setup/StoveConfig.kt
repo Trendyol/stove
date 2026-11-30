@@ -1,8 +1,12 @@
 package com.trendyol.stove.examples.kotlin.ktor.e2e.setup
 
+import com.trendyol.stove.dashboard.DashboardSystemOptions
+import com.trendyol.stove.dashboard.dashboard
+import com.trendyol.stove.dashboard.heapDiagnostics
 import com.trendyol.stove.examples.kotlin.ktor.ExampleStoveKtorApp
 import com.trendyol.stove.examples.kotlin.ktor.infra.boilerplate.serialization.JacksonConfiguration
 import com.trendyol.stove.examples.kotlin.ktor.infra.components.product.persistency.MongoProductRepository.Companion.PRODUCT_COLLECTION
+import com.trendyol.stove.extensions.kotest.StoveKotestExtension
 import com.trendyol.stove.http.*
 import com.trendyol.stove.kafka.*
 import com.trendyol.stove.ktor.*
@@ -20,9 +24,13 @@ private const val DATABASE = "stove-kotlin-ktor"
 class StoveConfig : AbstractProjectConfig() {
   private val appPort = PortFinder.findAvailablePort()
 
+  override val extensions = listOf(StoveKotestExtension())
+
   override suspend fun beforeProject() {
     Stove()
       .with {
+        dashboard { DashboardSystemOptions(appName = "ktor-mongo-recipe") }
+        heapDiagnostics()
         httpClient {
           HttpClientSystemOptions(
             baseUrl = "http://localhost:$appPort",

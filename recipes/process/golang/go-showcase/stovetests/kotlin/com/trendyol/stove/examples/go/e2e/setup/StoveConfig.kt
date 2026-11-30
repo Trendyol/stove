@@ -5,7 +5,9 @@ import com.trendyol.stove.container.containerApp
 import com.trendyol.stove.dashboard.DashboardExternalProfilingOptions
 import com.trendyol.stove.dashboard.DashboardIngestion
 import com.trendyol.stove.dashboard.DashboardSystemOptions
+import com.trendyol.stove.dashboard.HeapEndpointFormat
 import com.trendyol.stove.dashboard.dashboard
+import com.trendyol.stove.dashboard.heapDiagnostics
 import com.trendyol.stove.extensions.kotest.StoveKotestExtension
 import com.trendyol.stove.http.HttpClientSystemOptions
 import com.trendyol.stove.http.httpClient
@@ -62,6 +64,11 @@ class StoveConfig : AbstractProjectConfig() {
           )
         }
 
+        heapDiagnostics(
+          endpoint = "http://127.0.0.1:$APP_PORT/debug/pprof/heap?gc=1",
+          format = HeapEndpointFormat.GO_PPROF
+        )
+
         tracing {
           enableSpanReceiver(port = OTLP_PORT)
         }
@@ -108,6 +115,7 @@ class StoveConfig : AbstractProjectConfig() {
               "stove.profiling.profileTypes" to "STOVE_PROFILING_TYPES"
               env("OTEL_EXPORTER_OTLP_ENDPOINT", "localhost:$OTLP_PORT")
               env("KAFKA_LIBRARY", kafkaLibrary)
+              env("STOVE_HEAP_DIAGNOSTICS", "true")
               env("STOVE_KAFKA_BRIDGE_PORT", stoveKafkaBridgePortDefault)
               env("GOCOVERDIR") {
                 hostCoverageDir.takeIf { it.isNotBlank() }?.also { File(it).mkdirs() } ?: ""
@@ -139,6 +147,7 @@ class StoveConfig : AbstractProjectConfig() {
                 "stove.profiling.profileTypes" to "STOVE_PROFILING_TYPES"
                 env("OTEL_EXPORTER_OTLP_ENDPOINT", "localhost:$OTLP_PORT")
                 env("KAFKA_LIBRARY", kafkaLibrary)
+                env("STOVE_HEAP_DIAGNOSTICS", "true")
                 env("STOVE_KAFKA_BRIDGE_PORT", stoveKafkaBridgePortDefault)
                 env("GOCOVERDIR", coverageDirInContainer)
               },

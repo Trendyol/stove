@@ -167,6 +167,7 @@ impl<'a> SnapshotWrite<'a> {
 
 pub(super) enum WriteOperation<'a> {
   RunEnvironment(&'a str, &'a crate::proto::RunEnvironmentEvent),
+  HeapDiagnostics(&'a str, &'a str),
   RunStarted(RunStart<'a>),
   RunEnded(RunEnd<'a>),
   TestStarted(TestStart<'a>),
@@ -185,6 +186,10 @@ impl<'a> From<&'a PersistedDashboardEvent> for WriteOperation<'a> {
         run_id,
         environment,
       } => Self::RunEnvironment(run_id, environment),
+      PersistedDashboardEvent::HeapDiagnostics {
+        run_id,
+        report_json,
+      } => Self::HeapDiagnostics(run_id, report_json),
       PersistedDashboardEvent::RunStarted {
         run_id,
         app_name,

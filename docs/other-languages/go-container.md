@@ -152,6 +152,7 @@ containerApp(
         "kafka.bootstrapServers" to "KAFKA_BROKERS"
         env("OTEL_EXPORTER_OTLP_ENDPOINT", "localhost:$OTLP_PORT")
         env("KAFKA_LIBRARY", System.getProperty("kafka.library") ?: "sarama")
+        env("STOVE_HEAP_DIAGNOSTICS", "true")
         env("STOVE_KAFKA_BRIDGE_PORT", stoveKafkaBridgePortDefault)
         env("GOCOVERDIR", coverageDirInContainer)
     },
@@ -219,6 +220,8 @@ containerApp(
 `signal.Ignore(syscall.SIGPIPE)` in `main()` matters here too. Stove sends SIGTERM to stop the container; Go must finish flushing coverage data before the process dies.
 
 ## Dashboard & MCP
+
+The showcase's `e2eTest-container` task uses the same [Go heap comparison](go-process.md#dashboard-mcp) as the process task. With host networking, Stove can read the containerized application's loopback pprof endpoint before and after the tests.
 
 Container mode emits to the [Dashboard](../Components/18-dashboard.md) and [MCP server](../Components/21-mcp.md) when `dashboard { }` is registered and the `stove` server is running. The `appName` you set in `DashboardSystemOptions` is the label MCP uses to find runs:
 

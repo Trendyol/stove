@@ -11,7 +11,7 @@ use postgres::Client;
 use super::database::connect_driver;
 use crate::storage::migrations::postgres::migration_count;
 use crate::storage::models::{NewEntry, NewSpan};
-use crate::storage::repository::Repository;
+use crate::storage::repository::{MetadataSelectors, Repository};
 
 struct TestSchema {
   root: Client,
@@ -63,6 +63,84 @@ fn postgres_round_trip_retention_admin_and_migrations() {
   drop(repo);
 
   assert_migrations_are_idempotent_and_indexed(&database);
+}
+
+#[test]
+fn postgres_heap_history_reads_both_outcomes_and_drops_purged_captures() {
+  use crate::{heap, ingest::EventIngestor, proto, sse::manager::SseManager};
+  use std::sync::Arc;
+
+  let Some(database) = TestSchema::from_env() else {
+    return;
+  };
+  let repo = Arc::new(database.repository());
+  let ingestor = EventIngestor::new(repo.clone(), Arc::new(SseManager::new()));
+  let sample = |total_bytes, total_instances| proto::HeapSample {
+    captured_at: Some(prost_types::Timestamp {
+      seconds: 1_717_236_000,
+      nanos: 0,
+    }),
+    total_bytes,
+    total_instances,
+    capture_ms: 10,
+  };
+  for (run_id, passed) in [("heap-pass", true), ("heap-fail", false)] {
+    repo
+      .save_run_start(run_id, "checkout", "2024-06-01T10:00:00Z", &[])
+      .unwrap();
+    ingestor
+      .ingest(&proto::DashboardEvent {
+        run_id: run_id.into(),
+        event: Some(proto::dashboard_event::Event::HeapDiagnostics(
+          proto::HeapDiagnosticsEvent {
+            runtime: "HotSpot".into(),
+            baseline: Some(sample(100_000, 10)),
+            before_stop: Some(sample(200_000, 11)),
+            classes: vec![proto::HeapClassDelta {
+              name: "app.Cache".into(),
+              delta_bytes: 100_000,
+              delta_instances: 1,
+            }],
+            ..Default::default()
+          },
+        )),
+        ..Default::default()
+      })
+      .unwrap();
+    repo
+      .save_run_end(
+        run_id,
+        "2024-06-01T10:00:10Z",
+        1,
+        i32::from(passed),
+        i32::from(!passed),
+        10_000,
+      )
+      .unwrap();
+  }
+  let history = || {
+    heap::trends(
+      &repo,
+      heap::HeapTrendsQuery {
+        app_name: "checkout".into(),
+        metadata: MetadataSelectors::default(),
+      },
+    )
+    .unwrap()
+  };
+  assert_eq!(
+    repo
+      .get_heap_report("heap-fail")
+      .unwrap()
+      .unwrap()
+      .histogram
+      .before_stop
+      .total_bytes,
+    200_000
+  );
+  assert_eq!(history().series[0].signals[0].growing_runs, 2);
+  repo.purge_runs(&["heap-fail".into()], false).unwrap();
+  assert!(history().series[0].signals.is_empty());
 }
 
 fn seed_evidence(repo: &Repository) -> BTreeMap<String, String> {

@@ -51,7 +51,10 @@ pub fn create_router_with_public_url(
     )
     .nest(
       "/api/v1",
-      run_routes().merge(mock_routes()).merge(admin_routes()),
+      run_routes()
+        .merge(mock_routes())
+        .merge(admin_routes())
+        .merge(crate::heap::http::routes()),
     )
     .merge(crate::profiling::routes())
     .merge(super::openapi::router())

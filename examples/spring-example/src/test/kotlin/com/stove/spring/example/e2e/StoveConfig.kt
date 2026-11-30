@@ -11,21 +11,27 @@ import com.trendyol.stove.tracing.tracing
 import com.trendyol.stove.wiremock.*
 import io.kotest.core.config.AbstractProjectConfig
 import io.kotest.core.extensions.Extension
+import kotlinx.coroutines.runBlocking
+import org.junit.platform.launcher.TestExecutionListener
+import org.junit.platform.launcher.TestPlan
 import org.slf4j.*
 import stove.spring.example.run
 
 class StoveConfig : AbstractProjectConfig() {
-  private val appPort = PortFinder.findAvailablePort()
-
   override val extensions: List<Extension> = listOf(StoveKotestExtension())
+}
 
+// Both Kotest and Jupiter use the same application until the platform finishes the test plan.
+class SpringExampleLifecycle : TestExecutionListener {
+  private val appPort = PortFinder.findAvailablePort()
   private val logger: Logger = LoggerFactory.getLogger("WireMockMonitor")
 
   @Suppress("LongMethod")
-  override suspend fun beforeProject(): Unit =
+  override fun testPlanExecutionStarted(testPlan: TestPlan): Unit = runBlocking {
     Stove()
       .with {
         dashboard { DashboardSystemOptions(appName = "spring-example") }
+        heapDiagnostics()
         tracing { enableSpanReceiver() }
         httpClient {
           HttpClientSystemOptions(
@@ -89,10 +95,7 @@ class StoveConfig : AbstractProjectConfig() {
           )
         )
       }.run()
-
-  override suspend fun afterProject() {
-    // Stove.stop() is intentionally not called here to allow JUnit tests
-    // (which run via a separate test engine in the same JVM) to use the
-    // same Stove instance. Cleanup happens via JVM shutdown hooks.
   }
+
+  override fun testPlanExecutionFinished(testPlan: TestPlan) = Stove.stop()
 }

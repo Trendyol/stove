@@ -36,6 +36,8 @@ dependencies {
 
 dependencies {
   testImplementation(stoveLibs.stove)
+  testImplementation(stoveLibs.stoveDashboard)
+  testImplementation(stoveLibs.stoveExtensionsKotest)
   testImplementation(stoveLibs.stoveMongodb)
   testImplementation(stoveLibs.stoveHttp)
   testImplementation(stoveLibs.stoveWiremock)

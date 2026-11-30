@@ -2,6 +2,7 @@
 openapi-generator = "7.27.0"
 pyroscope = "2.9.2"
 pyroscopeOtelExtension = "2.1.4"
+visualvmHeap = "2.2"
 nav-oidc = "7.0.1"
 keycloak-testcontainers = "4.4.1"
 keycloak-admin = "26.0.13"
@@ -247,6 +248,7 @@ io-grpc = { module = "io.grpc:grpc-core", version.ref = "io-grpc" }
 io-grpc-stub = { module = "io.grpc:grpc-stub", version.ref = "io-grpc" }
 io-grpc-protobuf = { module = "io.grpc:grpc-protobuf", version.ref = "io-grpc" }
 io-grpc-netty = { module = "io.grpc:grpc-netty", version.ref = "io-grpc" }
+netty-bom = { module = "io.netty:netty-bom", version = "4.2.17.Final" }
 io-grpc-services = { module = "io.grpc:grpc-services", version.ref = "io-grpc" }
 io-grpc-kotlin = { module = "io.grpc:grpc-kotlin-stub", version.ref = "io-grpc-kotlin" }
 grpc-protoc-gen-java = { module = "io.grpc:protoc-gen-grpc-java", version.ref = "io-grpc" }
@@ -274,6 +276,7 @@ opentelemetry-proto = { module = "io.opentelemetry.proto:opentelemetry-proto", v
 
 # Pyroscope
 pyroscope-agent = { module = "io.pyroscope:agent", version.ref = "pyroscope" }
+visualvm-heap = { module = "org.graalvm.visualvm.modules:org-graalvm-visualvm-lib-jfluid-heap", version.ref = "visualvmHeap" }
 
 # ByteBuddy
 bytebuddy = { module = "net.bytebuddy:byte-buddy", version.ref = "bytebuddy" }
@@ -290,6 +293,7 @@ cucumber-java = { module = "io.cucumber:cucumber-java", version.ref = "cucumber"
 cucumber-plugin = { module = "io.cucumber:cucumber-plugin", version.ref = "cucumber" }
 cucumber-engine = { module = "io.cucumber:cucumber-junit-platform-engine", version.ref = "cucumber" }
 cucumber-picocontainer = { module = "io.cucumber:cucumber-picocontainer", version.ref = "cucumber" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-jupiter" }
 junit-platform-suite = { module = "org.junit.platform:junit-platform-suite", version.ref = "junit-jupiter" }
 junit-platform-testkit = { module = "org.junit.platform:junit-platform-testkit", version.ref = "junit-jupiter" }
 junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junit-jupiter" }

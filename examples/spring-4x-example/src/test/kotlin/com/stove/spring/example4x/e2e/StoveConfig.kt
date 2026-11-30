@@ -51,6 +51,7 @@ class StoveConfig : AbstractProjectConfig() {
             ingestion = DashboardIngestion.Http("http://localhost:4040")
           )
         }
+        heapDiagnostics()
 
         wiremock {
           WireMockSystemOptions(

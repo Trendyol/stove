@@ -13,7 +13,7 @@ import {
   mergeSpans,
   upsertTest,
 } from "./live-cache/records";
-import { dashboardKeys } from "./query-keys";
+import { dashboardKeys, heapKeys } from "./query-keys";
 import { matchesRun, type RunListFilter, type RunPages } from "./run-queries";
 import type { TestPages } from "./test-queries";
 import type {
@@ -79,6 +79,15 @@ export function applyLiveDashboardEvents(
     void queryClient.invalidateQueries({ queryKey: ["test", runId] }, { cancelRefetch: false });
   }
   for (const queryKey of interrupted) void queryClient.invalidateQueries({ queryKey, exact: true });
+  const captures = new Set(
+    events
+      .filter((event) => event.event_type === EVENT_TYPE.HEAP_DIAGNOSTICS)
+      .map((event) => event.run_id),
+  );
+  for (const runId of captures) refreshHeapQuery(queryClient, heapKeys.detail(runId));
+  if (captures.size || events.some((event) => event.event_type === EVENT_TYPE.RUN_ENDED)) {
+    refreshHeapQuery(queryClient, heapKeys.historyRoot);
+  }
   if (
     events.some(
       (event) =>
@@ -94,8 +103,16 @@ export function applyLiveDashboardEvents(
   }
 }
 
+function refreshHeapQuery(client: QueryClient, queryKey: QueryKey) {
+  // A first request with no cached result can otherwise outlive this event.
+  void client.cancelQueries({ queryKey });
+  void client.invalidateQueries({ queryKey });
+}
+
 function applyEvent(cache: LiveCacheBuffer, event: LiveDashboardEvent) {
   switch (event.event_type) {
+    case EVENT_TYPE.HEAP_DIAGNOSTICS:
+      return;
     case EVENT_TYPE.RUN_ENVIRONMENT:
       cache.setQueryData(environmentKey(event.run_id), event.payload);
       return;
@@ -252,25 +269,29 @@ function applyMockWarning(cache: LiveCacheBuffer, event: LiveEventOf<"mock_warni
 }
 
 export function invalidateDashboardQueries(queryClient: QueryClient, runId?: string) {
+  if (!runId) {
+    // A reconnect can race the first, still-empty request for either memory view.
+    void queryClient.cancelQueries({ queryKey: heapKeys.all });
+    void queryClient.invalidateQueries();
+    return;
+  }
   queryClient.invalidateQueries({ queryKey: ["apps"] });
   queryClient.invalidateQueries({ queryKey: ["runs"] });
   queryClient.invalidateQueries({ queryKey: ["run"] });
   queryClient.invalidateQueries({ queryKey: ["run-metadata"] });
-  if (runId) {
-    queryClient.invalidateQueries({ queryKey: environmentKey(runId) });
-    queryClient.invalidateQueries({ queryKey: ["linked", runId] });
-    queryClient.invalidateQueries({ queryKey: ["focus", runId] });
-    queryClient.invalidateQueries({ queryKey: ["trace"] });
-    queryClient.invalidateQueries({ queryKey: ["tests", runId] });
-    queryClient.invalidateQueries({ queryKey: ["test", runId] });
-    queryClient.invalidateQueries({ queryKey: ["entries", runId] });
-    queryClient.invalidateQueries({ queryKey: ["spans", runId] });
-    queryClient.invalidateQueries({ queryKey: ["snapshots", runId] });
-    queryClient.invalidateQueries({ queryKey: ["mock-interactions", runId] });
-    queryClient.invalidateQueries({ queryKey: ["mock-warnings", runId] });
-  } else {
-    queryClient.invalidateQueries();
-  }
+  refreshHeapQuery(queryClient, heapKeys.detail(runId));
+  refreshHeapQuery(queryClient, heapKeys.historyRoot);
+  queryClient.invalidateQueries({ queryKey: environmentKey(runId) });
+  queryClient.invalidateQueries({ queryKey: ["linked", runId] });
+  queryClient.invalidateQueries({ queryKey: ["focus", runId] });
+  queryClient.invalidateQueries({ queryKey: ["trace"] });
+  queryClient.invalidateQueries({ queryKey: ["tests", runId] });
+  queryClient.invalidateQueries({ queryKey: ["test", runId] });
+  queryClient.invalidateQueries({ queryKey: ["entries", runId] });
+  queryClient.invalidateQueries({ queryKey: ["spans", runId] });
+  queryClient.invalidateQueries({ queryKey: ["snapshots", runId] });
+  queryClient.invalidateQueries({ queryKey: ["mock-interactions", runId] });
+  queryClient.invalidateQueries({ queryKey: ["mock-warnings", runId] });
 }
 
 function upsertAppSummary(apps: AppSummary[] | undefined, incoming: AppSummary): AppSummary[] {

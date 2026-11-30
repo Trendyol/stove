@@ -14,6 +14,7 @@ mod diagnose;
 mod diagnostic_findings;
 pub(super) mod evidence;
 mod failures;
+mod heap;
 mod interactions;
 mod navigation;
 mod profiles;
@@ -54,6 +55,8 @@ impl Analyzer {
     let mut result = match tool {
       ToolName::Profiles => self.profiles(arguments),
       ToolName::ProfileTrends => self.profile_trends(arguments),
+      ToolName::HeapDiagnostics => self.heap_diagnostics(&arguments),
+      ToolName::HeapTrends => self.heap_trends(arguments),
       ToolName::Apps => self.apps(arguments),
       ToolName::Runs => self.runs(arguments),
       ToolName::Failures => self.failures(arguments),
