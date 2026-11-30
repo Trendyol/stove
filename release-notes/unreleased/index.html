@@ -2291,6 +2291,8 @@
       
         
       
+        
+      
     
     
     
@@ -2435,6 +2437,34 @@
     
   
     Profiling / Drill Down
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../observability/heap-diagnostics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Heap diagnostics
   
 
     
@@ -3241,6 +3271,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#heap-diagnostics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Heap diagnostics
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -3602,6 +3643,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#heap-diagnostics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Heap diagnostics
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -3676,6 +3728,8 @@
 <p><strong>Applying the new plugin alone no longer activates tracing.</strong> Add <code>stove { tracing {} }</code> even if the old build never configured <code>stoveTracing</code>. Move <code>serviceName</code> and <code>testTaskNames</code> to <code>stove</code>, OTel options into <code>tracing</code>, and Pyroscope options into its sibling <code>profiling</code>. For profiling alone, use <code>stove { profiling {} }</code>. Runtime Stove registration is unchanged.</p>
 <p>The new <a href="../../Components/04-wiremock/#typed-mocks-from-openapi">WireMock contract DSL</a> generates Kotlin stubs and request matchers from Swagger 2.0 or OpenAPI 3.0/3.1 contracts supplied as a file, URL, or inline spec.</p>
 <p>Gradle tracks the effective tracing and profiling settings and agent JARs as test inputs. Changing a service name or profiling interval reruns the affected test tasks. WireMock-only builds do not attach either agent, and agent-only builds do not resolve OpenAPI Generator.</p>
+<h2 id="heap-diagnostics">Heap diagnostics<a class="headerlink" href="#heap-diagnostics" title="Permanent link">&para;</a></h2>
+<p>Opt in with <a href="../../observability/heap-diagnostics/"><code>heapDiagnostics()</code></a> to compare the heap at startup and shutdown. Capture from the test JVM, an HPROF endpoint such as Spring Boot Actuator, or a Go pprof endpoint. Drill Down and Stove MCP show recurring growth across passing and failing runs. Set <code>retainedObjects = true</code> for JVM captures to analyze GC root paths locally.</p>
 
 
 

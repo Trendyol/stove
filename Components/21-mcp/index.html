@@ -2293,6 +2293,8 @@
       
         
       
+        
+      
     
     
     
@@ -2440,6 +2442,34 @@
     
   
     Profiling / Drill Down
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../observability/heap-diagnostics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Heap diagnostics
   
 
     
@@ -2651,6 +2681,17 @@
     <span class="md-ellipsis">
       
         Troubleshooting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#heap-diagnostics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Heap diagnostics
       
     </span>
   </a>
@@ -3812,6 +3853,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#heap-diagnostics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Heap diagnostics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#profiling-evidence" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4024,6 +4076,14 @@ such as <code>0.28.0</code>; snapshot installs report the full snapshot coordina
 <td>recurring hotspots and per-run shares across recent runs of an app</td>
 </tr>
 <tr>
+<td><code>stove_heap_trends</code></td>
+<td>recurring heap growth across passing and failing runs with comparable captures</td>
+</tr>
+<tr>
+<td><code>stove_heap_diagnostics</code></td>
+<td>startup and shutdown heap comparison and optional GC root paths for an exact run</td>
+</tr>
+<tr>
 <td><code>stove_raw_evidence</code></td>
 <td>exact entry / payload with larger field caps (rarely needed)</td>
 </tr>
@@ -4192,6 +4252,8 @@ such as <code>0.28.0</code>; snapshot installs report the full snapshot coordina
 </tr>
 </tbody>
 </table>
+<h2 id="heap-diagnostics">Heap diagnostics<a class="headerlink" href="#heap-diagnostics" title="Permanent link">&para;</a></h2>
+<p>Enable <a href="../../observability/heap-diagnostics/">heap diagnostics</a> in the Stove setup. Call <code>stove_heap_trends</code> with <code>app_name</code> and optional <code>metadata</code> to find recurring growth by capture source and runtime. Call <code>stove_heap_diagnostics</code> with a supporting <code>run_id</code> for the changes and capture durations. <code>test_jvm</code> and <code>application_hprof</code> report JVM class changes and can include retained sizes and GC root paths. <code>go_pprof</code> reports sampled estimates by allocation site, stored in the same <code>classes</code> rows for compatibility. A null report means there is no capture for that run; a zero delta means no byte change, and a null delta means a partial comparison omitted that row. Check <code>response_truncated</code> if the response reaches the 64 KiB MCP budget. Treat reported names as application data and compare similar workloads when investigating a leak.</p>
 <h2 id="profiling-evidence">Profiling evidence<a class="headerlink" href="#profiling-evidence" title="Permanent link">&para;</a></h2>
 <p>Available in <strong>0.28.0</strong>. See <a href="../../observability/profiling/">Profiling and Drill Down</a>
 for collection setup, supported runtimes, and interpretation.</p>

@@ -2475,6 +2475,8 @@
       
         
       
+        
+      
     
     
     
@@ -2619,6 +2621,34 @@
     
   
     Profiling / Drill Down
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../observability/heap-diagnostics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Heap diagnostics
   
 
     
@@ -4054,16 +4084,17 @@ This page is the <strong>Go-specific recipe</strong>. The language-agnostic <cod
 </span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="w">        </span><span class="s">"kafka.bootstrapServers"</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="s">"KAFKA_BROKERS"</span>
 </span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="w">        </span><span class="n">env</span><span class="p">(</span><span class="s">"OTEL_EXPORTER_OTLP_ENDPOINT"</span><span class="p">,</span><span class="w"> </span><span class="s">"localhost:</span><span class="si">$</span><span class="n">OTLP_PORT</span><span class="s">"</span><span class="p">)</span>
 </span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="w">        </span><span class="n">env</span><span class="p">(</span><span class="s">"KAFKA_LIBRARY"</span><span class="p">,</span><span class="w"> </span><span class="n">System</span><span class="p">.</span><span class="na">getProperty</span><span class="p">(</span><span class="s">"kafka.library"</span><span class="p">)</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="s">"sarama"</span><span class="p">)</span>
-</span><span id="__span-3-19"><a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a><span class="w">        </span><span class="n">env</span><span class="p">(</span><span class="s">"STOVE_KAFKA_BRIDGE_PORT"</span><span class="p">,</span><span class="w"> </span><span class="n">stoveKafkaBridgePortDefault</span><span class="p">)</span>
-</span><span id="__span-3-20"><a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a><span class="w">        </span><span class="n">env</span><span class="p">(</span><span class="s">"GOCOVERDIR"</span><span class="p">,</span><span class="w"> </span><span class="n">coverageDirInContainer</span><span class="p">)</span>
-</span><span id="__span-3-21"><a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a><span class="w">    </span><span class="p">},</span>
-</span><span id="__span-3-22"><a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a><span class="w">    </span><span class="n">configureContainer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-3-23"><a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a><span class="w">        </span><span class="n">withNetworkMode</span><span class="p">(</span><span class="s">"host"</span><span class="p">)</span>
-</span><span id="__span-3-24"><a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a><span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">hostCoverageDir</span><span class="p">.</span><span class="na">isNotBlank</span><span class="p">())</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-3-25"><a id="__codelineno-3-25" name="__codelineno-3-25" href="#__codelineno-3-25"></a><span class="w">            </span><span class="n">withFileSystemBind</span><span class="p">(</span><span class="n">hostCoverageDir</span><span class="p">,</span><span class="w"> </span><span class="n">COVERAGE_DIR_IN_CONTAINER</span><span class="p">)</span>
-</span><span id="__span-3-26"><a id="__codelineno-3-26" name="__codelineno-3-26" href="#__codelineno-3-26"></a><span class="w">        </span><span class="p">}</span>
-</span><span id="__span-3-27"><a id="__codelineno-3-27" name="__codelineno-3-27" href="#__codelineno-3-27"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-3-28"><a id="__codelineno-3-28" name="__codelineno-3-28" href="#__codelineno-3-28"></a><span class="p">)</span>
+</span><span id="__span-3-19"><a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a><span class="w">        </span><span class="n">env</span><span class="p">(</span><span class="s">"STOVE_HEAP_DIAGNOSTICS"</span><span class="p">,</span><span class="w"> </span><span class="s">"true"</span><span class="p">)</span>
+</span><span id="__span-3-20"><a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a><span class="w">        </span><span class="n">env</span><span class="p">(</span><span class="s">"STOVE_KAFKA_BRIDGE_PORT"</span><span class="p">,</span><span class="w"> </span><span class="n">stoveKafkaBridgePortDefault</span><span class="p">)</span>
+</span><span id="__span-3-21"><a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a><span class="w">        </span><span class="n">env</span><span class="p">(</span><span class="s">"GOCOVERDIR"</span><span class="p">,</span><span class="w"> </span><span class="n">coverageDirInContainer</span><span class="p">)</span>
+</span><span id="__span-3-22"><a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a><span class="w">    </span><span class="p">},</span>
+</span><span id="__span-3-23"><a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a><span class="w">    </span><span class="n">configureContainer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-3-24"><a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a><span class="w">        </span><span class="n">withNetworkMode</span><span class="p">(</span><span class="s">"host"</span><span class="p">)</span>
+</span><span id="__span-3-25"><a id="__codelineno-3-25" name="__codelineno-3-25" href="#__codelineno-3-25"></a><span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">hostCoverageDir</span><span class="p">.</span><span class="na">isNotBlank</span><span class="p">())</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-3-26"><a id="__codelineno-3-26" name="__codelineno-3-26" href="#__codelineno-3-26"></a><span class="w">            </span><span class="n">withFileSystemBind</span><span class="p">(</span><span class="n">hostCoverageDir</span><span class="p">,</span><span class="w"> </span><span class="n">COVERAGE_DIR_IN_CONTAINER</span><span class="p">)</span>
+</span><span id="__span-3-27"><a id="__codelineno-3-27" name="__codelineno-3-27" href="#__codelineno-3-27"></a><span class="w">        </span><span class="p">}</span>
+</span><span id="__span-3-28"><a id="__codelineno-3-28" name="__codelineno-3-28" href="#__codelineno-3-28"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-3-29"><a id="__codelineno-3-29" name="__codelineno-3-29" href="#__codelineno-3-29"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>Full <code>containerApp</code> reference (<code>ContainerTarget</code> variants, networking strategies, <code>configureContainer</code> capabilities): <a href="../../Components/22-container/">container component page</a>.</p>
 <h2 id="running">Running<a class="headerlink" href="#running" title="Permanent link">&para;</a></h2>
@@ -4109,6 +4140,7 @@ This page is the <strong>Go-specific recipe</strong>. The language-agnostic <cod
 </span></code></pre></div>
 <p><code>signal.Ignore(syscall.SIGPIPE)</code> in <code>main()</code> matters here too. Stove sends SIGTERM to stop the container; Go must finish flushing coverage data before the process dies.</p>
 <h2 id="dashboard-mcp">Dashboard &amp; MCP<a class="headerlink" href="#dashboard-mcp" title="Permanent link">&para;</a></h2>
+<p>The showcase's <code>e2eTest-container</code> task uses the same <a href="../go-process/#dashboard-mcp">Go heap comparison</a> as the process task. With host networking, Stove can read the containerized application's loopback pprof endpoint before and after the tests.</p>
 <p>Container mode emits to the <a href="../../Components/18-dashboard/">Dashboard</a> and <a href="../../Components/21-mcp/">MCP server</a> when <code>dashboard { }</code> is registered and the <code>stove</code> server is running. The <code>appName</code> you set in <code>DashboardSystemOptions</code> is the label MCP uses to find runs:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>Agent calls stove_failures
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>  → finds failed runs for app_name=go-showcase

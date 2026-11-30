@@ -14,7 +14,7 @@
         <link rel="prev" href="../../Components/15-tracing/">
       
       
-        <link rel="next" href="../../Components/18-dashboard/">
+        <link rel="next" href="../heap-diagnostics/">
       
       
         
@@ -2293,6 +2293,8 @@
       
         
       
+        
+      
     
     
     
@@ -2767,6 +2769,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../heap-diagnostics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Heap diagnostics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -4689,7 +4719,7 @@
 <p><strong>Graph coverage</strong> describes the fraction of the total represented by returned stacks. The API returns at most 200 stacks per series; omitted stack values still contribute to method totals. The table contains at most 20 returned hotspots, so reordering it does not fetch a complete ranking of every method. Check coverage and truncation before treating an empty search as evidence that a method did no work.</p>
 <h2 id="memory-leaks-and-early-findings">Memory leaks and early findings<a class="headerlink" href="#memory-leaks-and-early-findings" title="Permanent link">&para;</a></h2>
 <p>Allocation profiles show allocation pressure. Many short-lived allocations can increase GC work without causing a leak. Live-allocation profiles show sampled surviving objects and their allocation stacks. Stove uses the latest recording <strong>per instance</strong> in the selected window and combines instances, instead of summing repeated live snapshots.</p>
-<p>These profiles are not heap dumps, retained-size measurements, object reference paths, or proof of a memory leak. When survival or allocation patterns look suspicious, inspect the source and compare equivalent workloads, JVM settings, process counts, and recording windows. Use heap/GC evidence to investigate persistent growth and retention paths. A single sampled run cannot establish a leak.</p>
+<p>These profiles are not heap dumps, retained-size measurements, object reference paths, or proof of a memory leak. When survival or allocation patterns look suspicious, inspect the source and compare equivalent workloads, runtime settings, process counts, and recording windows. For startup-to-shutdown heap comparisons from a test JVM, HPROF, or Go pprof endpoint, enable <a href="../heap-diagnostics/">heap diagnostics</a>. A single sampled run cannot establish a leak.</p>
 <p>Hotspot and coverage findings include evidence and suggestions. Use them to identify a concrete hypothesis, change the relevant code, and rerun a comparable scenario. Sampling and warmup differences can move totals; Stove does not automatically declare performance regressions or fail tests based on profile findings.</p>
 <h2 id="spot-recurring-bottlenecks-across-run-outcomes">Spot recurring bottlenecks across run outcomes<a class="headerlink" href="#spot-recurring-bottlenecks-across-run-outcomes" title="Permanent link">&para;</a></h2>
 <p>Open <strong>Drill Down → Run history</strong>. Stove checks up to 10 retained runs for the selected application using the dashboard's metadata filters. It keeps services, metrics, and units separate, and skips missing profiles, profiles with fewer than 20 sample records, and runs whose profile query was truncated. Passed, failed, and active runs are eligible. Active profiles can be partial, and failed runs may cover less work.</p>
@@ -4939,13 +4969,13 @@
         
         
           
-          <a href="../../Components/18-dashboard/" class="md-footer__link md-footer__link--next" aria-label="Next: Dashboard">
+          <a href="../heap-diagnostics/" class="md-footer__link md-footer__link--next" aria-label="Next: Heap diagnostics">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Dashboard
+                Heap diagnostics
               </div>
             </div>
             <div class="md-footer__button md-icon">

@@ -2291,6 +2291,8 @@
       
         
       
+        
+      
     
     
     
@@ -2435,6 +2437,34 @@
     
   
     Profiling / Drill Down
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../observability/heap-diagnostics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Heap diagnostics
   
 
     
@@ -3648,6 +3678,7 @@
 <h1 id="recipes">Recipes<a class="headerlink" href="#recipes" title="Permanent link">&para;</a></h1>
 <p>End-to-end scenarios that combine multiple systems. Each recipe gives you the Gradle deps, <code>StoveConfig.kt</code>, and a runnable test shape for a real-world flow. Treat package names, ports, and app-specific property keys as values to adapt.</p>
 <p>Recipes complement the <a href="../">Setup Wizard</a> (which composes systems) and the <a href="../Components/">Components reference</a> (which documents each system in isolation).</p>
+<p>Every runnable example and recipe collects <a href="../observability/heap-diagnostics/">heap diagnostics</a> at startup and just before shutdown. The recipes use the Stove libraries from your checkout by default. Start a matching Stove Server, run a suite, then open <strong>Drill Down → This run → Memory</strong>. Choose <strong>Run history → Memory</strong> to see recurring growth across passing and failing runs. Agents can use <code>stove_heap_diagnostics</code> and <code>stove_heap_trends</code> for the same reports.</p>
 <div class="stove-tldr">
 <p><span class="stove-tldr-title">Working source on GitHub</span>
 Recipes walk through projects in the Stove repo's <a href="https://github.com/Trendyol/stove/tree/main/recipes" target="_blank"><code>recipes/</code></a> folder or incubating integrations in <a href="https://github.com/Trendyol/stove/tree/main/examples" target="_blank"><code>examples/</code></a>. Clone, open in your IDE, run the documented test task, then adapt the wiring to your application.</p>
@@ -3680,8 +3711,8 @@ Recipes walk through projects in the Stove repo's <a href="https://github.com/Tr
   </div>
 
   <div class="stove-sys-card">
-    <div class="stove-sys-card-head"><strong>JVM · Java</strong><span class="stove-sys-card-badge">2 recipes</span></div>
-    <p class="stove-sys-card-desc">Spring Boot + Postgres, Quarkus basic. e2e tests written in Kotlin against a Java AUT.</p>
+    <div class="stove-sys-card-head"><strong>JVM · Java</strong><span class="stove-sys-card-badge">3 recipes</span></div>
+    <p class="stove-sys-card-desc">Spring Boot + Postgres, Micronaut + Postgres, and Quarkus basic. Kotlin tests run against a Java application.</p>
     <div class="stove-sys-card-actions">
       <a href="https://github.com/Trendyol/stove/tree/main/recipes/jvm/java-recipes" target="_blank">recipes/jvm/java-recipes ↗</a>
     </div>
