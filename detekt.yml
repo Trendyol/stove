@@ -88,6 +88,8 @@ style:
       - '**/testFixtures/**'
   ReturnCount:
     max: 5
+  StringShouldBeRawString:
+    active: false
   ThrowsCount:
     # Leading `if (...) throw` preconditions are not control flow.
     excludeGuardClauses: true
