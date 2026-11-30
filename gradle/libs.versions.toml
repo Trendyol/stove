@@ -1,12 +1,12 @@
 [versions]
-openapi-generator = "7.27.0"
+openapi-generator = "7.28.0"
 pyroscope = "2.9.2"
 pyroscopeOtelExtension = "2.1.4"
 visualvmHeap = "2.2"
-nav-oidc = "7.0.1"
+nav-oidc = "7.0.2"
 keycloak-testcontainers = "4.4.1"
 keycloak-admin = "26.0.13"
-nimbus-jose = "10.10"
+nimbus-jose = "10.11"
 kotlin = "2.4.21"
 kotlinx = "1.11.0"
 exposed = "1.6.1"
@@ -35,14 +35,14 @@ ktor = "3.6.2"
 koin = "4.2.2"
 quarkus = "4.0.1"
 r2dbc-postgresql = "0.8.13.RELEASE"
-elastic = "9.5.6"
+elastic = "9.5.7"
 mongodb = "5.15.0"
 wiremock = "3.13.2"
 testcontainers = "2.0.5"
 cassandra-driver = "4.19.4"
 mysql = "26.10.0"
 spotless = "8.12.0"
-detekt = "2.0.0-alpha.6"
+detekt = "2.0.0-alpha.7"
 wire = "7.2.2"
 io-grpc = "1.85.1"
 io-grpc-kotlin = "1.5.0"
@@ -70,7 +70,7 @@ stove = "1.0.0.582-SNAPSHOT"
 scala2x = "2.13.18"
 kotlinLogging = "8.0.7"
 kediatr = "4.4.0"
-db-scheduler = "17.2.0"
+db-scheduler = "17.3.0"
 flyway = "13.13.0"
 lombok = "1.18.48"
 
@@ -183,12 +183,12 @@ kotliquery = { module = "com.github.seratch:kotliquery", version = "1.9.1" }
 h2Database = { module = "com.h2database:h2", version = "2.5.252" }
 
 # postgres
-postgresql = { module = "org.postgresql:postgresql", version = "42.7.14" }
+postgresql = { module = "org.postgresql:postgresql", version = "42.7.15" }
 mysql-connector = { module = "com.mysql:mysql-connector-j", version.ref = "mysql" }
 
 # elastic
 elastic = { module = "co.elastic.clients:elasticsearch-java", version.ref = "elastic" }
-elastic-rest-client = { module = "org.elasticsearch.client:elasticsearch-rest-client", version = "9.5.6" }
+elastic-rest-client = { module = "org.elasticsearch.client:elasticsearch-rest-client", version = "9.5.7" }
 
 # mongo
 mongodb-kotlin-coroutine = { module = "org.mongodb:mongodb-driver-kotlin-coroutine", version.ref = "mongodb" }
@@ -196,7 +196,7 @@ mongodb-kotlin-coroutine = { module = "org.mongodb:mongodb-driver-kotlin-corouti
 # misc
 lettuce-core = { module = "io.lettuce:lettuce-core", version = "7.9.0.RELEASE" }
 logback-classic = { module = "ch.qos.logback:logback-classic", version = "1.6.8" }
-microsoft-sqlserver-jdbc = { module = "com.microsoft.sqlserver:mssql-jdbc", version = "13.6.2.jre11" }
+microsoft-sqlserver-jdbc = { module = "com.microsoft.sqlserver:mssql-jdbc", version = "13.6.3.jre11" }
 
 ### Testing
 wiremock-standalone = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremock" }
