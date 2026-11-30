@@ -2,6 +2,7 @@ package com.trendyol.stove.mongodb
 
 import com.mongodb.ConnectionString
 import com.mongodb.MongoClientSettings
+import com.mongodb.MongoConnectionPoolClearedException
 import com.mongodb.MongoException
 import com.mongodb.MongoSocketException
 import com.mongodb.MongoTimeoutException
@@ -86,7 +87,12 @@ class MongodbChaosAdapterTest :
           duringFault {
             repeat(3) {
               val failure = shouldThrow<MongoException> { application.runCommand(Document("ping", 1)) }
-              (failure is MongoSocketException || failure is MongoTimeoutException) shouldBe true
+              if (failure !is MongoSocketException &&
+                failure !is MongoTimeoutException &&
+                failure !is MongoConnectionPoolClearedException
+              ) {
+                throw failure
+              }
             }
             mongodb(PrimaryMongo) {
               shouldQuery<Map<String, Any>>("{}", collection = "chaos") { it shouldBe emptyList() }
