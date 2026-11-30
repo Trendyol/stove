@@ -25,6 +25,7 @@ message DashboardEvent {
     MockInteractionEvent mock_interaction = 17;
     MockWarningEvent mock_warning = 18;
     RunEnvironmentEvent run_environment = 19;
+    HeapDiagnosticsEvent heap_diagnostics = 20;
   }
 }
 
@@ -185,4 +186,66 @@ message ComponentPhase {
   string started_at = 3;
   int64 duration_ms = 4;
   string error = 5;
+}
+
+// Live heap comparisons after application start and before application stop.
+// JVM byte counts are shallow sizes. Go byte and object counts are sampled estimates.
+message HeapDiagnosticsEvent {
+  enum Source {
+    TEST_JVM = 0;
+    APPLICATION_HPROF = 1;
+    GO_PPROF = 2;
+  }
+  string runtime = 1;
+  HeapSample baseline = 2;
+  HeapSample before_stop = 3;
+  // Changed JVM classes or Go allocation sites, largest absolute byte changes first (at most 200).
+  repeated HeapClassDelta classes = 4;
+  bool classes_truncated = 5;
+  // Optional analysis of one live heap dump at shutdown. No object values or dump bytes.
+  HeapRetention retention = 6;
+  Source source = 7;
+}
+
+message HeapSample {
+  google.protobuf.Timestamp captured_at = 1;
+  int64 capture_ms = 2;
+  int64 total_bytes = 3;
+  int64 total_instances = 4;
+}
+
+message HeapClassDelta {
+  string name = 1;
+  int64 delta_bytes = 2;
+  int64 delta_instances = 3;
+}
+
+message HeapRetention {
+  enum Status {
+    STATUS_UNSPECIFIED = 0;
+    COMPLETED = 1;
+    CAPTURE_FAILED = 2;
+    ANALYSIS_FAILED = 3;
+    ANALYSIS_TIMED_OUT = 4;
+  }
+  Status status = 1;
+  int64 capture_ms = 2;
+  int64 analysis_ms = 3;
+  // Up to five objects with the largest retained sizes.
+  repeated HeapRetainedObject objects = 4;
+}
+
+message HeapRetainedObject {
+  string class_name = 1;
+  int64 shallow_bytes = 2;
+  int64 retained_bytes = 3;
+  // Incoming references from this object toward its nearest GC root, at most eight.
+  repeated HeapRetainingReference path_to_root = 4;
+  // Absent if the displayed path does not reach a root.
+  optional string root_kind = 5;
+}
+
+message HeapRetainingReference {
+  string class_name = 1;
+  optional string field_name = 2;
 }

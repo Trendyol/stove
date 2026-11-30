@@ -1,4 +1,4 @@
-//! Profile-specific response budgeting, applied after analysis and navigation.
+//! Performance evidence response budgeting, applied after analysis and navigation.
 use super::protocol;
 use serde_json::{Value, json};
 
@@ -43,4 +43,63 @@ pub(super) fn tool_result(mut structured: Value, id: Option<&Value>) -> Value {
     }
     series.pop();
   }
+}
+
+pub(super) fn heap_result(mut structured: Value, id: Option<&Value>) -> Value {
+  loop {
+    let result = protocol::tool_result(&structured);
+    let envelope = protocol::rpc_envelope(id.cloned(), result.clone());
+    if envelope.to_string().len() <= MAX_BYTES {
+      return result;
+    }
+    structured["response_truncated"] = json!(true);
+    if !trim_heap_response(&mut structured) {
+      return protocol::tool_error("Heap report metadata exceeds the MCP response budget");
+    }
+  }
+}
+
+fn trim_heap_response(response: &mut Value) -> bool {
+  let Some(report) = response
+    .get_mut("report")
+    .filter(|report| report.is_object())
+  else {
+    let Some(series) = response.get_mut("series").and_then(Value::as_array_mut) else {
+      return false;
+    };
+    return series
+      .iter_mut()
+      .rev()
+      .any(|group| trim_rows(group, "signals", "signals_truncated"));
+  };
+
+  // Keep the largest class change while trimming longer GC root paths.
+  let class_count = report["classes"].as_array().map_or(0, Vec::len);
+  if class_count > 1 {
+    return trim_rows(report, "classes", "classes_truncated");
+  }
+
+  let Some(objects) = report
+    .get_mut("retention")
+    .and_then(|retention| retention.get_mut("objects"))
+    .and_then(Value::as_array_mut)
+    .filter(|objects| !objects.is_empty())
+  else {
+    return false;
+  };
+  objects.truncate(objects.len() / 2);
+  true
+}
+
+fn trim_rows(report: &mut Value, rows: &str, truncated: &str) -> bool {
+  let Some(rows) = report
+    .get_mut(rows)
+    .and_then(Value::as_array_mut)
+    .filter(|a| !a.is_empty())
+  else {
+    return false;
+  };
+  rows.truncate(rows.len() / 2);
+  report[truncated] = json!(true);
+  true
 }

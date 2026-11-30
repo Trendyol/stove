@@ -46,6 +46,7 @@ dependencies {
 dependencies {
   // Stove Testing
   testImplementation(stoveLibs.stove)
+  testImplementation(stoveLibs.stoveDashboard)
   testImplementation(stoveLibs.stovePostgres)
   testImplementation(stoveLibs.stoveHttp)
   testImplementation(stoveLibs.stoveWiremock)

@@ -1,7 +1,11 @@
 package com.trendyol.stove.example.java.spring.e2e.setup
 
+import com.trendyol.stove.dashboard.DashboardSystemOptions
+import com.trendyol.stove.dashboard.dashboard
+import com.trendyol.stove.dashboard.heapDiagnostics
 import com.trendyol.stove.examples.java.spring.ExampleSpringBootApp
 import com.trendyol.stove.examples.java.spring.infra.boilerplate.serialization.JacksonConfiguration
+import com.trendyol.stove.extensions.kotest.StoveKotestExtension
 import com.trendyol.stove.http.*
 import com.trendyol.stove.kafka.*
 import com.trendyol.stove.postgres.*
@@ -22,9 +26,13 @@ class Stove : AbstractProjectConfig() {
     System.setProperty(STOVE_KAFKA_BRIDGE_PORT, stoveKafkaBridgePortDefault)
   }
 
+  override val extensions = listOf(StoveKotestExtension())
+
   override suspend fun beforeProject() {
     Stove()
       .with {
+        dashboard { DashboardSystemOptions(appName = "spring-boot-postgres-recipe") }
+        heapDiagnostics()
         httpClient {
           HttpClientSystemOptions(
             baseUrl = "http://localhost:$appPort",

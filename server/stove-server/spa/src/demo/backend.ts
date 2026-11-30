@@ -17,6 +17,7 @@ import { metadataOptionsForRuns } from "../utils/metadata-options";
 import { expiredRunIds, parseRetentionPolicy } from "../utils/retention";
 import { demoEnvironment } from "./environment";
 import { createDemoData, type DemoData } from "./fixtures";
+import { demoHeapDiagnostics, demoHeapTrends } from "./heap";
 import { demoProfileReport, demoProfileTrends } from "./profiles";
 
 const tables = [
@@ -351,8 +352,8 @@ export function createDemoBackend(SQL: SqlJsStatic, version: string) {
             if (!apps.has(run.app_name)) apps.set(run.app_name, appSummary(run, version));
           return ok([...apps.values()]);
         }
-        const trendApp = /^\/apps\/([^/]+)\/profile-trends$/.exec(path ?? "")?.[1];
-        if (path === "/runs" || path === "/runs/metadata" || trendApp) {
+        const trend = /^\/apps\/([^/]+)\/(profile|heap)-trends$/.exec(path ?? "");
+        if (path === "/runs" || path === "/runs/metadata" || trend) {
           const metadata = JSON.parse(url.searchParams.get("metadata") ?? "{}") as Record<
             string,
             string | string[]
@@ -365,15 +366,13 @@ export function createDemoBackend(SQL: SqlJsStatic, version: string) {
                 (Array.isArray(selected) ? selected : [selected]).includes(run.metadata[key]),
               ),
           );
-          if (trendApp) {
-            const app = decodeURIComponent(trendApp);
+          if (trend) {
+            const app = decodeURIComponent(trend[1]);
+            const appRuns = filtered.filter((run) => run.app_name === app);
             return ok(
-              demoProfileTrends(
-                app,
-                filtered.filter((run) => run.app_name === app),
-                rows("spans"),
-                url.searchParams,
-              ),
+              trend[2] === "heap"
+                ? demoHeapTrends(app, appRuns)
+                : demoProfileTrends(app, appRuns, rows("spans"), url.searchParams),
             );
           }
           if (path === "/runs/metadata") return ok(metadataOptionsForRuns(filtered));
@@ -422,6 +421,9 @@ export function createDemoBackend(SQL: SqlJsStatic, version: string) {
           if (!testId && suffix === "/profiles") {
             const run = runs().find((item) => item.id === runId)!;
             return ok(demoProfileReport(run, rows("spans"), url.searchParams));
+          }
+          if (!testId && suffix === "/heap-diagnostics") {
+            return ok(demoHeapDiagnostics(runs().find((run) => run.id === runId)!));
           }
           if (!suffix) {
             if (testId)

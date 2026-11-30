@@ -8,6 +8,7 @@ export const EVENT_TYPE = {
   RUN_STARTED: "run_started",
   RUN_ENVIRONMENT: "run_environment",
   RUN_ENDED: "run_ended",
+  HEAP_DIAGNOSTICS: "heap_diagnostics",
   TEST_STARTED: "test_started",
   TEST_ENDED: "test_ended",
   ENTRY_RECORDED: "entry_recorded",
@@ -70,6 +71,10 @@ export type ProfileReport = components["schemas"]["ProfileReport"];
 export type ProfileSeries = components["schemas"]["Series"];
 export type ProfileTrendReport = components["schemas"]["ProfileTrendReport"];
 export type ProfileTrendSeries = components["schemas"]["ProfileTrendSeries"];
+export type HeapDiagnostics = components["schemas"]["HeapDiagnostics"];
+export type HeapReport = components["schemas"]["HeapReport"];
+export type HeapTrendReport = components["schemas"]["HeapTrendReport"];
+export type HeapTrendSeries = components["schemas"]["HeapTrendSeries"];
 
 export type TestPage = components["schemas"]["TestPage"];
 export type TestSummary = components["schemas"]["TestSummary"];

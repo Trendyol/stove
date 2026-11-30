@@ -10,6 +10,8 @@ use utoipa_swagger_ui::{Config, SwaggerUi};
   paths(
     crate::profiling::http::get_profiles,
     crate::profiling::http::get_profile_trends,
+    crate::heap::http::get_heap_diagnostics,
+    crate::heap::http::get_heap_trends,
     super::routes::get_meta,
     super::routes::get_agent_setup,
     super::routes::get_health,

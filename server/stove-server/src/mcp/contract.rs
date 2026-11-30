@@ -31,11 +31,13 @@ pub(crate) enum ToolName {
   Interactions,
   Profiles,
   ProfileTrends,
+  HeapDiagnostics,
+  HeapTrends,
   RawEvidence,
 }
 
 impl ToolName {
-  pub(crate) const ALL: [Self; 12] = [
+  pub(crate) const ALL: [Self; 14] = [
     Self::Apps,
     Self::Runs,
     Self::Failures,
@@ -47,6 +49,8 @@ impl ToolName {
     Self::Interactions,
     Self::Profiles,
     Self::ProfileTrends,
+    Self::HeapDiagnostics,
+    Self::HeapTrends,
     Self::RawEvidence,
   ];
 
@@ -63,6 +67,8 @@ impl ToolName {
       Self::Interactions => "stove_interactions",
       Self::Profiles => "stove_profiles",
       Self::ProfileTrends => "stove_profile_trends",
+      Self::HeapDiagnostics => "stove_heap_diagnostics",
+      Self::HeapTrends => "stove_heap_trends",
       Self::RawEvidence => "stove_raw_evidence",
     }
   }

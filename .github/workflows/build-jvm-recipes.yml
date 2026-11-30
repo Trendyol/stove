@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'recipes/jvm/**'
+      - 'recipes/stove-checkout.settings.gradle.kts'
       - 'build-logic/test-conventions/**'
       - 'gradle/libs.versions.toml'
       - '.github/workflows/build-jvm-recipes.yml'
@@ -12,6 +13,7 @@ on:
     branches: [main]
     paths:
       - 'recipes/jvm/**'
+      - 'recipes/stove-checkout.settings.gradle.kts'
       - 'build-logic/test-conventions/**'
       - 'gradle/libs.versions.toml'
       - '.github/workflows/build-jvm-recipes.yml'

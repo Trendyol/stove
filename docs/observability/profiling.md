@@ -382,7 +382,7 @@ The flame graph places callers at the top and deeper calls below. Width shows sa
 
 Allocation profiles show allocation pressure. Many short-lived allocations can increase GC work without causing a leak. Live-allocation profiles show sampled surviving objects and their allocation stacks. Stove uses the latest recording **per instance** in the selected window and combines instances, instead of summing repeated live snapshots.
 
-These profiles are not heap dumps, retained-size measurements, object reference paths, or proof of a memory leak. When survival or allocation patterns look suspicious, inspect the source and compare equivalent workloads, JVM settings, process counts, and recording windows. Use heap/GC evidence to investigate persistent growth and retention paths. A single sampled run cannot establish a leak.
+These profiles are not heap dumps, retained-size measurements, object reference paths, or proof of a memory leak. When survival or allocation patterns look suspicious, inspect the source and compare equivalent workloads, runtime settings, process counts, and recording windows. For startup-to-shutdown heap comparisons from a test JVM, HPROF, or Go pprof endpoint, enable [heap diagnostics](heap-diagnostics.md). A single sampled run cannot establish a leak.
 
 Hotspot and coverage findings include evidence and suggestions. Use them to identify a concrete hypothesis, change the relevant code, and rerun a comparable scenario. Sampling and warmup differences can move totals; Stove does not automatically declare performance regressions or fail tests based on profile findings.
 

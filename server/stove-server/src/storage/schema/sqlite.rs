@@ -187,3 +187,12 @@ diesel::table! {
     environment -> Text,
   }
 }
+
+diesel::table! {
+  run_heap_diagnostics (run_id) {
+    run_id -> Text,
+    report -> Text,
+  }
+}
+
+diesel::allow_tables_to_appear_in_same_query!(runs, run_heap_diagnostics);

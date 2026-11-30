@@ -36,6 +36,7 @@ val indexSessionMigrations = tasks.register("indexSessionMigrations") {
 tasks.processResources { from(indexSessionMigrations) }
 
 dependencies {
+  compileOnly("org.graalvm.sdk:nativeimage:25.0.2")
   implementation(libs.ktor.server.cio)
   implementation(libs.ktor.server.statuspages)
   implementation(libs.ktor.server.auth)
@@ -72,7 +73,7 @@ graalvmNative {
   metadataRepository { enabled.set(true) }
   binaries.named("main") {
     imageName.set("stove-oidc-bff")
-    buildArgs.addAll("--no-fallback", "--enable-url-protocols=https", "-O1")
+    buildArgs.addAll("--no-fallback", "--enable-url-protocols=https", "--enable-monitoring=heapdump", "-O1")
     resources.autodetect()
   }
 }

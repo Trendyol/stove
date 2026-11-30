@@ -18,6 +18,41 @@ use crate::storage::schema::sqlite::{
 };
 
 impl SqliteBackend {
+  pub fn get_heap_report(&self, run_id: &str) -> Result<Option<String>> {
+    use crate::storage::schema::sqlite::run_heap_diagnostics as heap;
+    let mut db = self.lock_read();
+    Ok(
+      runs::table
+        .left_join(heap::table.on(heap::run_id.eq(runs::id)))
+        .filter(runs::id.eq(run_id))
+        .select(heap::report.nullable())
+        .first(db.conn())?,
+    )
+  }
+
+  pub fn get_heap_history(
+    &self,
+    filter: &crate::storage::repository::RunFilter,
+    limit: i64,
+  ) -> Result<Vec<crate::storage::repository::heap::HeapHistoryRow>> {
+    use crate::storage::repository::heap::{HAS_HEAP_REPORT, heap_report_column};
+    let mut db = self.lock_read();
+    Ok(
+      filtered_runs(filter)?
+        .filter(runs::status.eq_any(["PASSED", "FAILED"]))
+        .filter(diesel::dsl::sql::<diesel::sql_types::Bool>(HAS_HEAP_REPORT))
+        .order((runs::started_at.desc(), runs::id.desc()))
+        .limit(limit)
+        .select((
+          runs::id,
+          runs::started_at,
+          runs::status,
+          heap_report_column(),
+        ))
+        .load(db.conn())?,
+    )
+  }
+
   pub fn get_run_environment(
     &self,
     run_id: &str,

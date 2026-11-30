@@ -11,7 +11,7 @@ import stove.ktor.bff.orders.orderRoutes
 import stove.ktor.gateway.GatewayHooks
 
 fun main(args: Array<String>) {
-  startBff(args, wait = true)
+  nativeTestHeapEndpoint().use { startBff(args, wait = true) }
 }
 
 fun startBff(

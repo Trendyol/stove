@@ -3,20 +3,14 @@ import com.google.protobuf.gradle.id
 plugins {
   alias(libs.plugins.spring.plugin)
   alias(libs.plugins.spring.boot.three)
-  alias(libs.plugins.spring.dependencyManagement)
   alias(libs.plugins.protobuf)
   id("com.trendyol.stove")
   idea
   application
 }
 
-// The Spring Boot BOM pins kotlin-coroutines to an older version (e.g. 1.8.1) that lacks
-// runBlockingK, which the Kotlin compiler emits for runBlocking{} when compiling against
-// kotlinx-coroutines 1.11. Override the BOM property so the runtime matches what stove was
-// compiled against, otherwise tests fail with NoSuchMethodError on BuildersKt.runBlockingK.
-extra["kotlin-coroutines.version"] = libs.versions.kotlinx.asProvider().get()
-
 dependencies {
+  implementation(platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES))
   implementation(libs.spring.boot.three)
   implementation(libs.spring.boot.three.autoconfigure)
   annotationProcessor(libs.spring.boot.three.annotationProcessor)
@@ -67,13 +61,6 @@ protobuf {
         id("kotlin")
       }
     }
-  }
-}
-
-// Spring dependency management aligns every Kotlin artifact; detekt must run on the compiler it was built with.
-configurations.matching { it.name == "detekt" }.all {
-  resolutionStrategy.eachDependency {
-    if (requested.group == "org.jetbrains.kotlin") useVersion(requested.version!!)
   }
 }
 

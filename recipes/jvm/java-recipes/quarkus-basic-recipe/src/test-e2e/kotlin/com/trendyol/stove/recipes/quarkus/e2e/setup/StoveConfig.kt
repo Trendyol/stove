@@ -1,5 +1,8 @@
 package com.trendyol.stove.recipes.quarkus.e2e.setup
 
+import com.trendyol.stove.dashboard.DashboardSystemOptions
+import com.trendyol.stove.dashboard.dashboard
+import com.trendyol.stove.dashboard.heapDiagnostics
 import com.trendyol.stove.extensions.kotest.StoveKotestExtension
 import com.trendyol.stove.http.*
 import com.trendyol.stove.quarkus.bridge
@@ -21,6 +24,8 @@ class StoveConfig : AbstractProjectConfig() {
   override suspend fun beforeProject() {
     Stove()
       .with {
+        dashboard { DashboardSystemOptions(appName = "quarkus-basic-recipe") }
+        heapDiagnostics()
         tracing {
           enableSpanReceiver()
         }

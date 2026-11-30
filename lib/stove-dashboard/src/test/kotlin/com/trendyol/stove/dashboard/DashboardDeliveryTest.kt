@@ -35,6 +35,7 @@ private class DeliveryFixture : AutoCloseable {
   }
   init {
     stove.startObserving()
+    stove.getOrRegister(HeapDiagnosticsSystem(stove) { "1: 1 32 app.Cache\nTotal 1 32" })
   }
   private val publisher = stove.getOrRegister(DeliveryPublisher(stove))
 
@@ -62,6 +63,7 @@ private class DeliveryFixture : AutoCloseable {
     received.filter { it.hasSnapshot() }.map { it.snapshot.trigger } shouldBe listOf("FAILURE", "TEST_END")
     received.filter { it.hasSnapshot() }.all { it.snapshot.stateJson == """{"closed":false}""" } shouldBe true
     received.first().hasRunStarted() shouldBe true
+    received.single { it.hasHeapDiagnostics() }.heapDiagnostics.baseline.totalBytes shouldBe 32L
     received.last().hasRunEnded() shouldBe true
     received.map { it.sequence } shouldBe (1L..received.size.toLong()).toList()
     received.map { it.eventId }.distinct().size shouldBe received.size

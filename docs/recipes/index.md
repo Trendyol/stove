@@ -4,6 +4,8 @@ End-to-end scenarios that combine multiple systems. Each recipe gives you the Gr
 
 Recipes complement the [Setup Wizard](../index.md) (which composes systems) and the [Components reference](../Components/index.md) (which documents each system in isolation).
 
+Every runnable example and recipe collects [heap diagnostics](../observability/heap-diagnostics.md) at startup and just before shutdown. The recipes use the Stove libraries from your checkout by default. Start a matching Stove Server, run a suite, then open **Drill Down → This run → Memory**. Choose **Run history → Memory** to see recurring growth across passing and failing runs. Agents can use `stove_heap_diagnostics` and `stove_heap_trends` for the same reports.
+
 <div class="stove-tldr" markdown>
 <span class="stove-tldr-title">Working source on GitHub</span>
 Recipes walk through projects in the Stove repo's <a href="https://github.com/Trendyol/stove/tree/main/recipes" target="_blank"><code>recipes/</code></a> folder or incubating integrations in <a href="https://github.com/Trendyol/stove/tree/main/examples" target="_blank"><code>examples/</code></a>. Clone, open in your IDE, run the documented test task, then adapt the wiring to your application.
@@ -42,8 +44,8 @@ Don't see your scenario? Jump straight to the working projects.
   </div>
 
   <div class="stove-sys-card">
-    <div class="stove-sys-card-head"><strong>JVM · Java</strong><span class="stove-sys-card-badge">2 recipes</span></div>
-    <p class="stove-sys-card-desc">Spring Boot + Postgres, Quarkus basic. e2e tests written in Kotlin against a Java AUT.</p>
+    <div class="stove-sys-card-head"><strong>JVM · Java</strong><span class="stove-sys-card-badge">3 recipes</span></div>
+    <p class="stove-sys-card-desc">Spring Boot + Postgres, Micronaut + Postgres, and Quarkus basic. Kotlin tests run against a Java application.</p>
     <div class="stove-sys-card-actions">
       <a href="https://github.com/Trendyol/stove/tree/main/recipes/jvm/java-recipes" target="_blank">recipes/jvm/java-recipes ↗</a>
     </div>

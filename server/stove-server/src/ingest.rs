@@ -86,6 +86,9 @@ impl EventIngestor {
       proto::dashboard_event::Event::RunEnvironment(inner) => {
         environment::prepare(&event.run_id, inner)
       }
+      proto::dashboard_event::Event::HeapDiagnostics(inner) => {
+        crate::heap::prepare(&event.run_id, inner)
+      }
       proto::dashboard_event::Event::RunStarted(inner) => {
         Ok(preparers::prepare_run_started(&event.run_id, inner))
       }

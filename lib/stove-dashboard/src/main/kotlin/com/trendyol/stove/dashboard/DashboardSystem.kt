@@ -103,6 +103,7 @@ class DashboardSystem(
         is SpanRecorded -> emit { spanRecorded = event.span.toProto() }
         is InteractionObserved -> emit { mockInteraction = event.interaction.toProto() }
         is WarningObserved -> emit { mockWarning = event.warning.toProto() }
+        is HeapDiagnosticsRecorded -> emit { heapDiagnostics = event.report }
       }
     }
 

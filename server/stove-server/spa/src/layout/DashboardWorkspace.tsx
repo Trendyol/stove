@@ -162,6 +162,7 @@ function DashboardWorkspaceContent({
           <DrillDownPanel
             key={openProfilePane.appName}
             appName={openProfilePane.appName}
+            liveConnected={liveConnected}
             run={latestRun}
             metadata={scopedMetadata}
             tests={tests}

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { ProfileSeries, ProfileTrendSeries, Run, Test } from "../api/types";
+import type { HeapTrendSeries, ProfileSeries, ProfileTrendSeries, Run, Test } from "../api/types";
 import type { ProfileCorrelation } from "../hooks/useDrillDownNavigation";
 import type { MetadataFilter } from "../utils/metadata-filter";
 import {
@@ -14,12 +14,14 @@ import {
   profileSeriesKey,
   shortMethod,
 } from "../utils/profiles";
+import { HeapTrendsPanel, RunHeapPanel } from "./HeapDiagnosticsPanel";
 import { Icon } from "./Icon";
 import { ProfileFlameGraph } from "./ProfileFlameGraph";
 import { ProfileTrendsPanel } from "./ProfileTrendsPanel";
 
 export type ProfileView =
   | { kind: "run" | "history" }
+  | { kind: "memory-inspection"; run: HeapTrendSeries["runs"][number] }
   | { kind: "inspection"; run: ProfileTrendSeries["runs"][number]; series: ProfileSeriesIdentity };
 
 interface ProfileScope {
@@ -29,6 +31,7 @@ interface ProfileScope {
 
 export function DrillDownPanel({
   appName,
+  liveConnected = true,
   run,
   view,
   onViewChange,
@@ -38,6 +41,7 @@ export function DrillDownPanel({
   ...scope
 }: ProfileScope & {
   appName: string;
+  liveConnected?: boolean;
   run?: Run;
   tests: Test[];
   view: ProfileView;
@@ -48,18 +52,30 @@ export function DrillDownPanel({
   const heading = useRef<HTMLHeadingElement>(null);
   const returnTo = useRef<HTMLButtonElement>(null);
   const inspection = view.kind === "inspection" ? view : undefined;
+  const memoryInspection = view.kind === "memory-inspection" ? view.run : undefined;
+  const historicalRun = inspection?.run ?? memoryInspection;
+  const [evidence, setEvidence] = useState<"profiles" | "memory">("profiles");
+  let title = "Drill Down";
+  if (inspection) title = "Historical run profile";
+  if (memoryInspection) title = "Historical run memory";
   const live = run?.status === "RUNNING";
+  const showRunProfiles = view.kind === "run" && evidence === "profiles";
+  const showRunMemory = view.kind === "run" && evidence === "memory";
+  const showProfileHistory = view.kind === "history" && evidence === "profiles";
+  const showMemoryHistory = view.kind === "history" && evidence === "memory";
   useLayoutEffect(() => {
     heading.current?.focus();
   }, []);
   useLayoutEffect(() => {
-    if (view.kind === "inspection") {
+    if (view.kind === "inspection" || view.kind === "memory-inspection") {
       heading.current?.focus();
-    } else if (returnTo.current) {
-      if (view.kind === "history")
-        (returnTo.current.isConnected ? returnTo.current : heading.current)?.focus();
-      returnTo.current = null;
+      return;
     }
+    const trigger = returnTo.current;
+    returnTo.current = null;
+    if (view.kind !== "history" || !trigger) return;
+    const focusTarget = trigger.isConnected ? trigger : heading.current;
+    focusTarget?.focus();
   }, [view.kind]);
   return (
     <section className="test-detail profiles-panel" aria-label="Drill Down">
@@ -68,56 +84,79 @@ export function DrillDownPanel({
           <div className="stove-kicker">Performance evidence</div>
           <h1 ref={heading} tabIndex={-1}>
             <Icon name="activity" className="profile-heading-icon" />
-            {inspection ? "Historical run profile" : "Drill Down"}
+            {title}
             {view.kind === "run" && (
               <span className="profile-status" data-live={live}>
                 {live ? "Collecting" : "Run complete"}
               </span>
             )}
           </h1>
-          {inspection ? (
+          {historicalRun ? (
             <p>
-              {inspection.series.service} · {profileLabel(inspection.series.metric)} (
-              {inspection.series.unit}) ·{" "}
-              <time dateTime={inspection.run.started_at}>
-                {new Date(inspection.run.started_at).toLocaleString()}
+              {inspection &&
+                `${inspection.series.service} · ${profileLabel(inspection.series.metric)} (${inspection.series.unit}) · `}
+              <time dateTime={historicalRun.started_at}>
+                {new Date(historicalRun.started_at).toLocaleString()}
               </time>
-              <small className="profile-source">{inspection.run.run_id}</small>
+              <small className="profile-source">
+                {historicalRun.run_id} · {historicalRun.status.toLowerCase()}
+              </small>
             </p>
           ) : (
-            <p>Find where your application spends time and allocates memory.</p>
+            <p>See where your application spends time, allocates memory, and holds onto objects.</p>
           )}
         </div>
         <button
           type="button"
           className="profile-button"
-          onClick={inspection ? () => onViewChange({ kind: "history" }) : onClose}
+          onClick={historicalRun ? () => onViewChange({ kind: "history" }) : onClose}
         >
-          {inspection ? "Back to run history" : "Back to tests"}
+          {historicalRun ? "Back to run history" : "Back to tests"}
         </button>
       </header>
-      {run && !inspection && (
-        <fieldset className="profile-view-switch">
-          <legend className="sr-only">Profiling view</legend>
-          <button
-            type="button"
-            className="profile-button"
-            aria-pressed={view.kind === "run"}
-            onClick={() => onViewChange({ kind: "run" })}
-          >
-            This run
-          </button>
-          <button
-            type="button"
-            className="profile-button"
-            aria-pressed={view.kind === "history"}
-            onClick={() => onViewChange({ kind: "history" })}
-          >
-            Run history
-          </button>
-        </fieldset>
+      {run && !historicalRun && (
+        <div className="profile-navigation">
+          <fieldset className="profile-view-switch">
+            <legend className="sr-only">Run scope</legend>
+            <button
+              type="button"
+              className="profile-button"
+              aria-pressed={view.kind === "run"}
+              onClick={() => onViewChange({ kind: "run" })}
+            >
+              This run
+            </button>
+            <button
+              type="button"
+              className="profile-button"
+              aria-pressed={view.kind === "history"}
+              onClick={() => onViewChange({ kind: "history" })}
+            >
+              Run history
+            </button>
+          </fieldset>
+          <fieldset className="profile-view-switch">
+            <legend className="sr-only">Evidence type</legend>
+            <button
+              type="button"
+              className="profile-button"
+              aria-pressed={evidence === "profiles"}
+              onClick={() => setEvidence("profiles")}
+            >
+              Profiles
+            </button>
+            <button
+              type="button"
+              className="profile-button"
+              aria-pressed={evidence === "memory"}
+              onClick={() => setEvidence("memory")}
+            >
+              Memory
+            </button>
+          </fieldset>
+        </div>
       )}
-      <div hidden={view.kind !== "run"}>
+      <div hidden={!showRunProfiles}>
         {run && (
           <RunProfile
             key={run.id}
@@ -125,22 +164,36 @@ export function DrillDownPanel({
             live={live}
             tests={tests}
             {...scope}
-            enabled={view.kind === "run"}
+            enabled={showRunProfiles}
           />
         )}
       </div>
-      <div hidden={view.kind !== "history"}>
+      <div hidden={!showProfileHistory}>
         <ProfileTrendsPanel
           appName={appName}
           metadata={metadata}
-          enabled={view.kind === "history"}
+          enabled={showProfileHistory}
           onInspect={(run, series, trigger) => {
             returnTo.current = trigger;
             onViewChange({ kind: "inspection", run, series });
           }}
         />
       </div>
+      {showRunMemory && run && <RunHeapPanel key={run.id} runId={run.id} live={live} />}
+      <div hidden={!showMemoryHistory}>
+        <HeapTrendsPanel
+          appName={appName}
+          liveConnected={liveConnected}
+          metadata={metadata}
+          enabled={showMemoryHistory}
+          onInspect={(run, trigger) => {
+            returnTo.current = trigger;
+            onViewChange({ kind: "memory-inspection", run });
+          }}
+        />
+      </div>
       {inspection && <RunProfile runId={inspection.run.run_id} fixedSeries={inspection.series} />}
+      {memoryInspection && <RunHeapPanel runId={memoryInspection.run_id} />}
     </section>
   );
 }

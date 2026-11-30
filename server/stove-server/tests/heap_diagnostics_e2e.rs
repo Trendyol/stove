@@ -1,0 +1,494 @@
+mod common;
+
+use common::{TestServer, retention_support::equal_retention};
+use prost::Message;
+use serde_json::{Value, json};
+use stove::proto::{
+  DashboardEvent, HeapClassDelta, HeapDiagnosticsEvent, HeapRetainedObject, HeapRetainingReference,
+  HeapRetention, HeapSample, dashboard_event::Event, heap_diagnostics_event::Source,
+  heap_retention::Status,
+};
+
+fn capture(runtime: &str, classes: Vec<HeapClassDelta>) -> HeapDiagnosticsEvent {
+  let sample = |total_bytes, total_instances| HeapSample {
+    total_bytes,
+    total_instances,
+    capture_ms: 10,
+    captured_at: Some(prost_types::Timestamp {
+      seconds: 1_717_236_000,
+      nanos: 0,
+    }),
+  };
+  HeapDiagnosticsEvent {
+    source: Source::TestJvm as i32,
+    runtime: runtime.into(),
+    baseline: Some(sample(2_000_000, 100_000)),
+    before_stop: Some(sample(
+      2_000_000 + classes.iter().map(|c| c.delta_bytes).sum::<i64>(),
+      100_000 + classes.iter().map(|c| c.delta_instances).sum::<i64>(),
+    )),
+    classes,
+    classes_truncated: false,
+    retention: None,
+  }
+}
+
+#[tokio::test]
+async fn shutdown_retention_is_available_in_rest_and_mcp_without_the_dump() {
+  let server = TestServer::start().await;
+  server.seed_run("retained", "checkout");
+  let mut capture = capture("jvm17", vec![delta("app.Cache", 98_304)]);
+  let retained = HeapRetainedObject {
+    class_name: "app.Cache".into(),
+    shallow_bytes: 48,
+    retained_bytes: 98_352,
+    path_to_root: vec![HeapRetainingReference {
+      class_name: "app.Caches".into(),
+      field_name: Some("prices".into()),
+    }],
+    root_kind: Some("sticky class".into()),
+  };
+  capture.retention = Some(HeapRetention {
+    status: Status::Completed as i32,
+    capture_ms: 114,
+    analysis_ms: 588,
+    objects: vec![retained.clone()],
+  });
+  let get = "/runs/retained/heap-diagnostics";
+  assert_eq!(upload(&server, "retained", capture.clone()).await, 200);
+  let report = server.get_json(get).await;
+  assert_eq!(report["report"]["retention"]["status"], "completed");
+  assert_eq!(report["report"]["retention"]["objects"][0], json!(retained));
+  let raw = tool(
+    &server,
+    "stove_heap_diagnostics",
+    json!({"run_id": "retained"}),
+  )
+  .await;
+  let agent: Value = serde_json::from_str(&raw).unwrap();
+  assert_eq!(agent["result"]["structuredContent"], report);
+
+  let mut invalid = capture.clone();
+  invalid.retention.as_mut().unwrap().objects[0].path_to_root = vec![
+    HeapRetainingReference {
+      class_name: "app.Cache".into(),
+      field_name: None,
+    };
+    9
+  ];
+  assert_eq!(upload(&server, "retained", invalid).await, 400);
+  assert_eq!(server.get_json(get).await, report);
+
+  capture.retention = Some(HeapRetention {
+    status: Status::AnalysisTimedOut as i32,
+    capture_ms: 114,
+    analysis_ms: 30_001,
+    objects: vec![],
+  });
+  server.seed_run("timed-out", "checkout");
+  assert_eq!(upload(&server, "timed-out", capture).await, 200);
+  let after_timeout = server.get_json("/runs/timed-out/heap-diagnostics").await;
+  assert_eq!(
+    after_timeout["report"]["retention"]["status"],
+    "analysis_timed_out"
+  );
+  assert_eq!(
+    after_timeout["report"]["classes"],
+    report["report"]["classes"]
+  );
+}
+
+fn delta(name: impl Into<String>, delta_bytes: i64) -> HeapClassDelta {
+  HeapClassDelta {
+    name: name.into(),
+    delta_bytes,
+    delta_instances: 1,
+  }
+}
+
+async fn upload(
+  server: &TestServer,
+  run_id: &str,
+  capture: HeapDiagnosticsEvent,
+) -> reqwest::StatusCode {
+  server
+    .client
+    .post(server.url("/events"))
+    .header("content-type", "application/x-protobuf")
+    .body(
+      DashboardEvent {
+        run_id: run_id.into(),
+        event: Some(Event::HeapDiagnostics(capture)),
+        ..DashboardEvent::default()
+      }
+      .encode_to_vec(),
+    )
+    .send()
+    .await
+    .unwrap()
+    .status()
+}
+
+async fn tool(server: &TestServer, name: &str, arguments: Value) -> String {
+  server
+    .client
+    .post(server.mcp_url())
+    .json(&json!({
+      "jsonrpc": "2.0", "id": "heap-results", "method": "tools/call",
+      "params": { "name": name, "arguments": arguments }
+    }))
+    .send()
+    .await
+    .unwrap()
+    .error_for_status()
+    .unwrap()
+    .text()
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn heap_history_compares_completed_captures_from_both_outcomes_and_honors_retention() {
+  let server = TestServer::start().await;
+  server
+    .repo
+    .update_retention_policy(&equal_retention(0))
+    .unwrap();
+  let runs = [
+    (
+      "pass",
+      "checkout",
+      "main",
+      "jvm17",
+      Some(true),
+      Some(65_536),
+    ),
+    (
+      "fail",
+      "checkout",
+      "main",
+      "jvm17",
+      Some(false),
+      Some(131_072),
+    ),
+    (
+      "unchanged-class",
+      "checkout",
+      "main",
+      "jvm17",
+      Some(true),
+      Some(0),
+    ),
+    (
+      "partial-capture",
+      "checkout",
+      "main",
+      "jvm17",
+      Some(true),
+      Some(0),
+    ),
+    (
+      "other-vm",
+      "checkout",
+      "main",
+      "jvm21",
+      Some(true),
+      Some(96_000),
+    ),
+    (
+      "go-pass",
+      "checkout",
+      "main",
+      "jvm17",
+      Some(true),
+      Some(96_000),
+    ),
+    (
+      "go-fail",
+      "checkout",
+      "main",
+      "jvm17",
+      Some(false),
+      Some(98_304),
+    ),
+    ("running", "checkout", "main", "jvm17", None, Some(96_000)),
+    (
+      "other-branch",
+      "checkout",
+      "staging",
+      "jvm17",
+      Some(true),
+      Some(96_000),
+    ),
+    (
+      "other-app",
+      "worker",
+      "main",
+      "jvm17",
+      Some(true),
+      Some(96_000),
+    ),
+    ("uncaptured", "checkout", "main", "jvm17", Some(true), None),
+  ];
+  for (index, (id, app, branch, runtime, passed, growth)) in runs.into_iter().enumerate() {
+    server
+      .repo
+      .save_run_start_with_metadata(
+        id,
+        app,
+        &format!("2024-06-01T10:{index:02}:00Z"),
+        None,
+        &[],
+        &[("branch".into(), branch.into())].into(),
+      )
+      .unwrap();
+    if let Some(growth) = growth {
+      let go = id.starts_with("go-");
+      let classes = if growth > 0 {
+        vec![delta(
+          if go {
+            "checkout.cachePrice:42"
+          } else {
+            "app.Cache"
+          },
+          growth,
+        )]
+      } else {
+        vec![]
+      };
+      let mut report = capture(runtime, classes);
+      report.classes_truncated = id == "partial-capture";
+      if go {
+        report.source = Source::GoPprof as i32;
+      }
+      assert_eq!(upload(&server, id, report).await, 200);
+    }
+    if let Some(passed) = passed {
+      server
+        .repo
+        .save_run_end(
+          id,
+          &format!("2024-06-01T10:{index:02}:10Z"),
+          1,
+          i32::from(passed),
+          i32::from(!passed),
+          10_000,
+        )
+        .unwrap();
+    }
+  }
+  let url =
+    "/apps/checkout/heap-trends?metadata=%7B%22branch%22%3A%5B%22main%22%2C%22release%22%5D%7D";
+  let history = server.get_json(url).await;
+  assert_eq!(history["series"].as_array().unwrap().len(), 3);
+  let group = &history["series"][0];
+  assert_eq!(group["runtime"], "jvm17");
+  assert_eq!(group["source"], "test_jvm");
+  assert_eq!(
+    group["runs"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|run| (
+        run["run_id"].as_str().unwrap(),
+        run["status"].as_str().unwrap()
+      ))
+      .collect::<Vec<_>>(),
+    [
+      ("pass", "PASSED"),
+      ("fail", "FAILED"),
+      ("unchanged-class", "PASSED"),
+      ("partial-capture", "PASSED")
+    ]
+  );
+  assert_eq!(
+    group["signals"],
+    json!([{
+      "class_name": "app.Cache", "growing_runs": 2, "delta_bytes_by_run": [65_536, 131_072, 0, null]
+    }])
+  );
+  let go_series = &history["series"][1];
+  assert_eq!(go_series["runtime"], "jvm17");
+  assert_eq!(go_series["source"], "go_pprof");
+  assert_eq!(go_series["runs"].as_array().unwrap().len(), 2);
+  assert_eq!(
+    go_series["signals"][0]["class_name"],
+    "checkout.cachePrice:42"
+  );
+  assert_eq!(history["series"][2]["signals"], json!([]));
+  let agent: Value = serde_json::from_str(
+    &tool(
+      &server,
+      "stove_heap_trends",
+      json!({"app_name": "checkout", "metadata": {"branch": ["main", "release"]}}),
+    )
+    .await,
+  )
+  .unwrap();
+  assert_eq!(agent["result"]["structuredContent"], history);
+  let go = server.get_json("/runs/go-fail/heap-diagnostics").await;
+  assert_eq!(go["report"]["source"], "go_pprof");
+  assert_eq!(go["report"]["retention"], Value::Null);
+  let report = server.get_json("/runs/fail/heap-diagnostics").await;
+  let agent: Value =
+    serde_json::from_str(&tool(&server, "stove_heap_diagnostics", json!({"run_id": "fail"})).await)
+      .unwrap();
+  assert_eq!(agent["result"]["structuredContent"], report);
+  assert_eq!(report["report"]["classes"][0]["delta_bytes"], 131_072);
+  assert_eq!(
+    server.get_json("/runs/uncaptured/heap-diagnostics").await["report"],
+    Value::Null
+  );
+
+  server.repo.purge_runs(&["fail".into()], false).unwrap();
+  assert_eq!(
+    server.get("/runs/fail/heap-diagnostics").await.status(),
+    404
+  );
+  let after_purge = server.get_json(url).await;
+  let remaining_jvm = after_purge["series"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .find(|series| series["source"] == "test_jvm" && series["runtime"] == "jvm17")
+    .unwrap();
+  assert_eq!(remaining_jvm["signals"], json!([]));
+  assert_eq!(
+    server
+      .get("/apps/checkout/heap-trends?metadata=%7B%22branch%22%3A%5B%5D%7D")
+      .await
+      .status(),
+    400
+  );
+}
+
+#[tokio::test]
+async fn class_changes_must_fit_the_two_snapshots_before_a_report_is_replaced() {
+  let server = TestServer::start().await;
+  server.seed_run("totals", "checkout");
+  let valid = capture("jvm17", vec![delta("grew", 90), delta("freed", -80)]);
+  assert_eq!(upload(&server, "totals", valid.clone()).await, 200);
+  let original = server.get_json("/runs/totals/heap-diagnostics").await;
+
+  let mut partial = valid.clone();
+  partial.classes.pop();
+  assert_eq!(upload(&server, "totals", partial.clone()).await, 400);
+  assert_eq!(
+    server.get_json("/runs/totals/heap-diagnostics").await,
+    original
+  );
+  partial.classes_truncated = true;
+  assert_eq!(upload(&server, "totals", partial).await, 200);
+
+  for (bytes, instances) in [
+    (1_500_000, 1),
+    (-1_500_000, 1),
+    (1, 70_000),
+    (1, -70_000),
+    (i64::MAX, 1),
+  ] {
+    let mut over_budget = valid.clone();
+    if bytes == i64::MAX {
+      over_budget.before_stop.as_mut().unwrap().total_bytes = i64::MAX;
+    }
+    over_budget.classes_truncated = true;
+    for row in &mut over_budget.classes {
+      row.delta_bytes = bytes;
+      row.delta_instances = instances;
+    }
+    assert_eq!(upload(&server, "totals", over_budget).await, 400);
+  }
+}
+
+#[tokio::test]
+async fn malformed_heap_reports_are_rejected_and_mcp_bounds_the_full_response() {
+  let server = TestServer::start().await;
+  server.seed_run("large", "checkout");
+  for classes in [
+    vec![delta("duplicate", 1), delta("duplicate", 1)],
+    vec![delta("name\nwith-control", 1)],
+    vec![delta("too-large-delta", i64::MAX)],
+    (0..201).map(|i| delta(i.to_string(), 1)).collect(),
+  ] {
+    let mut invalid = capture("jvm17", vec![]);
+    invalid.classes = classes;
+    assert_eq!(upload(&server, "large", invalid).await, 400);
+  }
+  let mut invalid_source = capture("Go", vec![]);
+  invalid_source.source = i32::MAX;
+  assert_eq!(upload(&server, "large", invalid_source.clone()).await, 400);
+  invalid_source.source = Source::GoPprof as i32;
+  invalid_source.retention = Some(HeapRetention {
+    status: Status::Completed as i32,
+    ..Default::default()
+  });
+  assert_eq!(upload(&server, "large", invalid_source).await, 400);
+  assert_eq!(
+    server.get_json("/runs/large/heap-diagnostics").await["report"],
+    Value::Null
+  );
+  let classes = (0..200)
+    .map(|i| {
+      delta(
+        format!("{i:03}{}", "\\".repeat(509)),
+        if i == 199 { 65_536 } else { 1 },
+      )
+    })
+    .collect();
+  assert_eq!(
+    upload(&server, "large", capture("jvm17", classes)).await,
+    200
+  );
+  let raw = tool(
+    &server,
+    "stove_heap_diagnostics",
+    json!({"run_id": "large"}),
+  )
+  .await;
+  assert!(raw.len() <= 64 * 1024);
+  let response: Value = serde_json::from_str(&raw).unwrap();
+  let report = &response["result"]["structuredContent"];
+  assert_eq!(report["run_id"], "large");
+  assert_eq!(report["report"]["before_stop"]["total_bytes"], 2_065_735);
+  assert_eq!(report["report"]["classes_truncated"], true);
+  assert_eq!(report["response_truncated"], true);
+  assert!(!report["report"]["classes"].as_array().unwrap().is_empty());
+  assert_eq!(report["report"]["classes"][0]["delta_bytes"], 65_536);
+
+  let mut deep = capture("jvm17", vec![delta("app.Cache", 65_536)]);
+  deep.retention = Some(HeapRetention {
+    status: Status::Completed as i32,
+    objects: vec![
+      HeapRetainedObject {
+        class_name: "app.Cache".into(),
+        shallow_bytes: 16,
+        retained_bytes: 65_536,
+        path_to_root: vec![
+          HeapRetainingReference {
+            class_name: "\\".repeat(512),
+            field_name: Some("\\".repeat(512)),
+          };
+          8
+        ],
+        root_kind: None,
+      };
+      5
+    ],
+    ..HeapRetention::default()
+  });
+  server.seed_run("long-paths", "checkout");
+  assert_eq!(upload(&server, "long-paths", deep).await, 200);
+  let raw = tool(
+    &server,
+    "stove_heap_diagnostics",
+    json!({"run_id": "long-paths"}),
+  )
+  .await;
+  assert!(raw.len() <= 64 * 1024);
+  let response: Value = serde_json::from_str(&raw).unwrap();
+  let result = &response["result"]["structuredContent"];
+  assert_eq!(result["response_truncated"], true);
+  assert_eq!(result["report"]["classes"][0]["name"], "app.Cache");
+  let objects = result["report"]["retention"]["objects"].as_array().unwrap();
+  assert!((1..5).contains(&objects.len()));
+}

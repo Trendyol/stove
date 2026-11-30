@@ -26,8 +26,6 @@ subprojects {
     plugin("kotlin")
   }
 
-  extra["kotlin-coroutines.version"] = rootProject.libs.versions.kotlinx.asProvider().get()
-
   detekt {
     buildUponDefaultConfig = true
     parallel = true

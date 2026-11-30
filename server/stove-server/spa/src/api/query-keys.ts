@@ -1,4 +1,13 @@
+import type { MetadataFilter } from "../utils/metadata-filter";
 import type { RunListFilter } from "./run-queries";
+
+export const heapKeys = {
+  all: ["heap"] as const,
+  detail: (runId: string) => ["heap", "run", runId] as const,
+  history: (appName: string, metadata: MetadataFilter | null) =>
+    ["heap", "history", appName, metadata] as const,
+  historyRoot: ["heap", "history"] as const,
+};
 
 export const dashboardKeys = {
   apps: ["apps"] as const,
@@ -38,6 +47,7 @@ const DASHBOARD_ROOTS = new Set([
   "mock-interactions",
   "mock-warnings",
   "trace",
+  "heap",
 ]);
 
 export function isDashboardDataQuery({ queryKey }: { queryKey: readonly unknown[] }): boolean {

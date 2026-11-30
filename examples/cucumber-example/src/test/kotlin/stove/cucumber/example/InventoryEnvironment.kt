@@ -2,6 +2,7 @@ package stove.cucumber.example
 
 import com.trendyol.stove.dashboard.DashboardSystemOptions
 import com.trendyol.stove.dashboard.dashboard
+import com.trendyol.stove.dashboard.heapDiagnostics
 import com.trendyol.stove.http.HttpClientSystemOptions
 import com.trendyol.stove.http.httpClient
 import com.trendyol.stove.ktor.ktor
@@ -23,6 +24,7 @@ object InventoryEnvironment {
     Stove().with {
       tracing { enableSpanReceiver() }
       dashboard { DashboardSystemOptions(appName = "cucumber-example") }
+      heapDiagnostics()
       httpClient { HttpClientSystemOptions(baseUrl = "http://127.0.0.1:$port") }
       ktor(runner = { startInventoryApplication(port) })
     }.run()

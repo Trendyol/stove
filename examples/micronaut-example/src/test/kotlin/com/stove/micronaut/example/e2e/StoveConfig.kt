@@ -2,6 +2,7 @@ package com.stove.micronaut.example.e2e
 
 import com.trendyol.stove.dashboard.DashboardSystemOptions
 import com.trendyol.stove.dashboard.dashboard
+import com.trendyol.stove.dashboard.heapDiagnostics
 import com.trendyol.stove.extensions.kotest.StoveKotestExtension
 import com.trendyol.stove.http.*
 import com.trendyol.stove.micronaut.*
@@ -47,6 +48,7 @@ class StoveConfig : AbstractProjectConfig() {
         bridge()
         tracing { enableSpanReceiver() }
         dashboard { DashboardSystemOptions(appName = "micronaut-example") }
+        heapDiagnostics()
         wiremock {
           WireMockSystemOptions(
             port = 0,

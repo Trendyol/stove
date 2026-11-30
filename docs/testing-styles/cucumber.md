@@ -364,7 +364,7 @@ the attachment, the plugin prints the remaining diagnostics to stderr before
 cleanup. Undefined, ambiguous, and pending steps are also reported as failures.
 Discovery errors and run-level hook failures remain Cucumber run failures.
 
-## Dashboard, tracing, and profiling
+## Dashboard, tracing, profiling, and heap diagnostics { #dashboard-tracing-and-profiling }
 
 Start the Stove dashboard (`stove`), then run the example with:
 
@@ -379,6 +379,10 @@ Each scenario has an HTTP timeline and six client/server spans in **Trace**.
 select a server span's **Drill Down · this span** action for correlated samples.
 Short operations may have no samples. Whole-run profiles include both the
 application and test harness in the shared JVM.
+
+**Drill Down → This run → Memory** compares the live JVM heap before the first
+scenario and after the last one. Scenarios share a single Stove lifecycle, so
+there is one [heap comparison](../observability/heap-diagnostics.md) per suite.
 
 The example's shared after-hook waits for asynchronous span export before scenario
 cleanup and verifies the server routes for successful scenarios. Expected HTTP

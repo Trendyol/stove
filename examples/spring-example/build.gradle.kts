@@ -44,6 +44,7 @@ dependencies {
 }
 
 dependencies {
+  testImplementation(libs.junit.platform.launcher)
   testImplementation(projects.stove.testExtensions.stoveExtensionsKotest)
   testImplementation(projects.stove.testExtensions.stoveExtensionsJunit)
   testImplementation(projects.stove.lib.stoveHttp)

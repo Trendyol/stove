@@ -38,6 +38,7 @@ dependencies {
 
 dependencies {
   testImplementation(stoveLibs.stove)
+  testImplementation(stoveLibs.stoveDashboard)
   testImplementation(stoveLibs.stoveMicronaut)
   testImplementation(stoveLibs.stovePostgres)
   testImplementation(stoveLibs.stoveHttp)

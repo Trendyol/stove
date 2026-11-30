@@ -77,7 +77,7 @@ jobs:
           (cd profiling-bridge && go test ./...)
 
       - name: Run tests
-        run: cargo test --locked --lib --test api_e2e --test mcp_e2e --test profiling_e2e --test top_filter --test logging_cli --test skills_cli
+        run: cargo test --locked --lib --test api_e2e --test mcp_e2e --test profiling_e2e --test heap_diagnostics_e2e --test top_filter --test logging_cli --test skills_cli
 
       - name: Run server acceptance tests
         run: cargo test --locked --test acceptance

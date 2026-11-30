@@ -21,6 +21,7 @@ pub use failure_page::{FailureFilter, FailurePage};
 mod distributed;
 mod evidence_sql;
 mod explorer;
+mod heap;
 mod lifecycle;
 mod mapping;
 mod monitoring;

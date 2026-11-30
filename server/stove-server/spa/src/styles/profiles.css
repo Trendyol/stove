@@ -120,6 +120,12 @@
   cursor: default;
   opacity: 0.45;
 }
+.profile-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 16px;
+}
 .profile-view-switch {
   display: flex;
   gap: 8px;
@@ -601,6 +607,37 @@
   margin-top: 6px;
   scroll-margin-top: 48px;
   white-space: normal;
+}
+.profile-memory-table code,
+.profile-memory-details code {
+  overflow-wrap: anywhere;
+}
+.profile-memory-table td:not(:first-child) {
+  white-space: normal;
+}
+.profile-memory-details {
+  border: 1px solid var(--stove-border);
+  border-radius: 6px;
+  margin-block: 8px;
+}
+.profile-memory-details summary {
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.profile-memory-retention {
+  border-top: 1px solid var(--stove-border);
+  margin-top: 16px;
+  padding-top: 12px;
+}
+.profile-memory-retention h3 {
+  margin: 0;
+}
+.profile-memory-root-path {
+  padding: 0 12px 10px;
+}
+.profile-memory-root-path ol {
+  list-style: decimal;
+  padding-inline-start: 24px;
 }
 .profile-table tr[data-selected="true"] {
   background: var(--stove-amber-bg);

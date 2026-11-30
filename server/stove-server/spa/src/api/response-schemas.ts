@@ -16,6 +16,10 @@ import type {
   FocusedEvidence,
   HealthCheck,
   HealthResponse,
+  HeapDiagnostics,
+  HeapReport,
+  HeapTrendReport,
+  HeapTrendSeries,
   McpMeta,
   MetaResponse,
   MockInteraction,
@@ -45,6 +49,7 @@ import {
   isString,
   isStringArray,
   isStringRecord,
+  nullable,
   object,
 } from "./validation";
 
@@ -295,6 +300,90 @@ export const isProfileTrendReport = object<ProfileTrendReport>({
   ),
   truncated: isBoolean,
   interpretation: isString,
+});
+
+const isHeapSample = object<HeapReport["baseline"]>({
+  captured_at: isString,
+  capture_ms: isNumber,
+  total_bytes: isNumber,
+  total_instances: isNumber,
+});
+
+const isHeapSource = (value: unknown): value is HeapReport["source"] =>
+  value === "test_jvm" || value === "application_hprof" || value === "go_pprof";
+
+type HeapRetention = NonNullable<HeapReport["retention"]>;
+const isHeapRetention = object<HeapRetention>({
+  status: (value): value is HeapRetention["status"] =>
+    value === "completed" ||
+    value === "capture_failed" ||
+    value === "analysis_failed" ||
+    value === "analysis_timed_out",
+  capture_ms: isNumber,
+  analysis_ms: isNumber,
+  objects: arrayOf(
+    object({
+      class_name: isString,
+      shallow_bytes: isNumber,
+      retained_bytes: isNumber,
+      root_kind: isNullableString,
+      path_to_root: arrayOf(object({ class_name: isString, field_name: isNullableString })),
+    }),
+  ),
+});
+
+export const isHeapDiagnostics = object<HeapDiagnostics>({
+  run_id: isString,
+  interpretation: isString,
+  report: nullable(
+    object<HeapReport>({
+      source: isHeapSource,
+      runtime: isString,
+      baseline: isHeapSample,
+      before_stop: isHeapSample,
+      classes: arrayOf(
+        object({ name: isString, delta_bytes: isNumber, delta_instances: isNumber }),
+      ),
+      classes_truncated: isBoolean,
+      retention: nullable(isHeapRetention),
+    }),
+  ),
+});
+
+const isHeapTrendSeries = object<HeapTrendSeries>({
+  source: isHeapSource,
+  runtime: isString,
+  runs: arrayOf(
+    object({
+      run_id: isString,
+      started_at: isString,
+      status: isRunStatus,
+      baseline_bytes: isNumber,
+      before_stop_bytes: isNumber,
+      classes_truncated: isBoolean,
+    }),
+  ),
+  signals: arrayOf(
+    object({
+      class_name: isString,
+      growing_runs: isNumber,
+      delta_bytes_by_run: arrayOf(nullable(isNumber)),
+    }),
+  ),
+  signals_truncated: isBoolean,
+});
+
+export const isHeapTrendReport = object<HeapTrendReport>({
+  app_name: isString,
+  run_limit: isNumber,
+  min_growth_bytes: isNumber,
+  more_runs: isBoolean,
+  interpretation: isString,
+  series: arrayOf(
+    (value): value is HeapTrendSeries =>
+      isHeapTrendSeries(value) &&
+      value.signals.every((signal) => signal.delta_bytes_by_run.length === value.runs.length),
+  ),
 });
 
 export const isTestPage = object<TestPage>({

@@ -1,8 +1,5 @@
 @file:Suppress("UnstableApiUsage")
 
-import dev.aga.gradle.versioncatalogs.Generator.generate
-import dev.aga.gradle.versioncatalogs.GeneratorConfig
-
 rootProject.name = "jvm-recipes"
 pluginManagement {
   includeBuild("../../build-logic")
@@ -29,9 +26,7 @@ include(
   "shared:domain",
   "shared:application",
 )
-plugins {
-  id("dev.aga.gradle.version-catalog-generator") version ("4.2.3")
-}
+apply(from = "../stove-checkout.settings.gradle.kts")
 
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 dependencyResolutionManagement {
@@ -47,17 +42,6 @@ dependencyResolutionManagement {
   versionCatalogs {
     create("libs") {
       from(files("../../gradle/libs.versions.toml"))
-    }
-    generate("stoveLibs") {
-      from {
-        toml {
-          libraryAliases = listOf("stove-bom")
-          file = file("../../gradle/libs.versions.toml")
-        }
-      }
-      using {
-        aliasPrefixGenerator = GeneratorConfig.NO_PREFIX // (8)
-      }
     }
   }
 }

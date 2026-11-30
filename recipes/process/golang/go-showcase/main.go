@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/http/pprof"
 	"os"
 	"os/signal"
 	"syscall"
@@ -78,12 +79,17 @@ func main() {
 
 	mux := http.NewServeMux()
 	registerRoutes(mux, db, producer)
+	addr := ":" + port
+	if os.Getenv("STOVE_HEAP_DIAGNOSTICS") == "true" {
+		addr = "127.0.0.1:" + port
+		mux.Handle("GET /debug/pprof/heap", pprof.Handler("heap"))
+	}
 
 	// Wrap with OTel HTTP instrumentation for automatic span creation
 	handler := otelhttp.NewHandler(mux, "http.request")
 
 	server := &http.Server{
-		Addr:              ":" + port,
+		Addr:              addr,
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -93,7 +99,7 @@ func main() {
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 
 	go func() {
-		log.Printf("Go showcase app listening on :%s", port)
+		log.Printf("Go showcase app listening on %s", server.Addr)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("server error: %v", err)
 		}

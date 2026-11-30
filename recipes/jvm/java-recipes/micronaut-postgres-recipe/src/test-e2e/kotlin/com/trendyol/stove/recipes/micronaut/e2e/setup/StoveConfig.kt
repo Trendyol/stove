@@ -1,5 +1,8 @@
 package com.trendyol.stove.recipes.micronaut.e2e.setup
 
+import com.trendyol.stove.dashboard.DashboardSystemOptions
+import com.trendyol.stove.dashboard.dashboard
+import com.trendyol.stove.dashboard.heapDiagnostics
 import com.trendyol.stove.extensions.kotest.StoveKotestExtension
 import com.trendyol.stove.http.HttpClientSystemOptions
 import com.trendyol.stove.http.httpClient
@@ -29,6 +32,8 @@ class StoveConfig : AbstractProjectConfig() {
   override suspend fun beforeProject() {
     Stove()
       .with {
+        dashboard { DashboardSystemOptions(appName = "micronaut-postgres-recipe") }
+        heapDiagnostics()
         httpClient {
           HttpClientSystemOptions(
             baseUrl = "http://localhost:$appPort"
