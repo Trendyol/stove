@@ -484,17 +484,17 @@ class ChaosSystemTest : FunSpec({
       val unblocked = CountDownLatch(1)
       fixture.controller.onHeal = { unblocked.countDown() }
       coroutineScope {
-        val entered = CompletableDeferred<Unit>()
-        val owner = launch(Dispatchers.IO) {
+        val entered = CompletableDeferred<Job>()
+        launch(Dispatchers.IO) {
           withSystemValidation(fixture.system) {
             duringFault {
-              entered.complete(Unit)
+              entered.complete(checkNotNull(currentCoroutineContext()[ChaosValidationScope]).job)
               // Model a bounded client read that coroutine cancellation cannot release.
               check(unblocked.await(2, TimeUnit.SECONDS)) { "Shutdown waited for I/O before healing" }
             }
           }
         }
-        entered.await()
+        val owner = entered.await()
         fixture.coordinator.beforeApplicationStop()
         owner.isCompleted shouldBe true
       }
