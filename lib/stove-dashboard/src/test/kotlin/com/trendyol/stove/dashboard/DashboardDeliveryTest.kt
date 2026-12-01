@@ -1,5 +1,6 @@
 package com.trendyol.stove.dashboard
 
+import com.sun.net.httpserver.HttpServer
 import com.trendyol.stove.dashboard.api.*
 import com.trendyol.stove.dashboard.api.DashboardEventServiceGrpcKt.DashboardEventServiceCoroutineImplBase
 import com.trendyol.stove.interactions.*
@@ -10,6 +11,7 @@ import com.trendyol.stove.tracing.*
 import io.grpc.ServerBuilder
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import java.net.InetSocketAddress
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -18,6 +20,22 @@ class DashboardDeliveryTest : FunSpec({
     DeliveryFixture().use { fixture ->
       fixture.exercise()
       fixture.verify()
+    }
+  }
+
+  test("rejects a chunked metrics response one byte over the limit") {
+    val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+      createContext("/metrics") { exchange ->
+        exchange.sendResponseHeaders(200, 0)
+        exchange.responseBody.use { it.write(ByteArray(512 * 1024 + 1)) }
+      }
+      start()
+    }
+    try {
+      val capture = scrapeApplicationMetrics("http://127.0.0.1:${server.address.port}/metrics")
+      capture.error shouldBe "Metrics response exceeded 512 KiB."
+    } finally {
+      server.stop(0)
     }
   }
 })
@@ -30,8 +48,23 @@ private class DeliveryFixture : AutoCloseable {
       return EventAck.newBuilder().setAccepted(true).build()
     }
   }).build().start()
+  private val scrape = "# TYPE app_ready gauge\napp_ready 1\n"
+  private val metrics = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+    createContext("/custom/metrics") { exchange ->
+      val bytes = scrape.toByteArray()
+      exchange.sendResponseHeaders(200, bytes.size.toLong())
+      exchange.responseBody.use { it.write(bytes) }
+    }
+    start()
+  }
   private val stove = Stove().with {
-    dashboard { DashboardSystemOptions("delivery", ingestion = DashboardIngestion.Grpc(port = server.port)) }
+    dashboard {
+      DashboardSystemOptions(
+        "delivery",
+        ingestion = DashboardIngestion.Grpc(port = server.port),
+        metricsUrl = "http://127.0.0.1:${metrics.address.port}/custom/metrics"
+      )
+    }
   }
   init {
     stove.startObserving()
@@ -42,7 +75,10 @@ private class DeliveryFixture : AutoCloseable {
   suspend fun exercise() {
     stove.applicationUnderTest(object : ApplicationUnderTest<Unit> {
       override suspend fun start(configurations: List<String>) = publisher.emit("startup")
-      override suspend fun stop() = publisher.emit("app-stop")
+      override suspend fun stop() {
+        metrics.stop(0)
+        publisher.emit("app-stop")
+      }
     }).run()
     stove.startTest(StoveTestContext("test", "test"))
     publisher.emit("test")
@@ -64,6 +100,7 @@ private class DeliveryFixture : AutoCloseable {
     received.filter { it.hasSnapshot() }.all { it.snapshot.stateJson == """{"closed":false}""" } shouldBe true
     received.first().hasRunStarted() shouldBe true
     received.single { it.hasHeapDiagnostics() }.heapDiagnostics.baseline.totalBytes shouldBe 32L
+    received.single { it.hasApplicationMetrics() }.applicationMetrics.scrape shouldBe scrape
     received.last().hasRunEnded() shouldBe true
     received.map { it.sequence } shouldBe (1L..received.size.toLong()).toList()
     received.map { it.eventId }.distinct().size shouldBe received.size
@@ -71,6 +108,7 @@ private class DeliveryFixture : AutoCloseable {
 
   override fun close() {
     stove.close()
+    metrics.stop(0)
     server.shutdownNow()
   }
 }

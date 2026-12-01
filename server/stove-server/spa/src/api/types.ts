@@ -8,6 +8,7 @@ export const EVENT_TYPE = {
   RUN_STARTED: "run_started",
   RUN_ENVIRONMENT: "run_environment",
   RUN_ENDED: "run_ended",
+  APPLICATION_METRICS: "application_metrics",
   HEAP_DIAGNOSTICS: "heap_diagnostics",
   TEST_STARTED: "test_started",
   TEST_ENDED: "test_ended",

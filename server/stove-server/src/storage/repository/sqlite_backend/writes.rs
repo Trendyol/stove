@@ -95,6 +95,15 @@ pub(super) fn apply_persisted_event(
     WriteOperation::RunEnvironment(run_id, environment) => {
       save_environment_on(conn, run_id, environment)
     }
+    WriteOperation::ApplicationMetrics(run_id, report) => {
+      use crate::storage::schema::sqlite::run_application_metrics as metrics;
+      diesel::insert_into(metrics::table)
+        .values((metrics::run_id.eq(run_id), metrics::report.eq(report)))
+        .on_conflict(metrics::run_id)
+        .do_nothing()
+        .execute(conn)?;
+      Ok(())
+    }
     WriteOperation::HeapDiagnostics(run_id, report) => {
       use crate::storage::schema::sqlite::run_heap_diagnostics as heap;
       diesel::insert_into(heap::table)

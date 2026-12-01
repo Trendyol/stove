@@ -358,3 +358,26 @@ test("span inspector opens the exact run and profile id and falls back to trace 
   assert.equal(calls[1][1].spanId, undefined);
   assert.equal(calls[1][1].traceId, span.trace_id);
 });
+
+test("application metrics can be searched and narrowed to a labeled series", async () => {
+  const original = api.applicationMetrics;
+  api.applicationMetrics = async () => ({
+    status: "captured",
+    captured_at: "2026-12-01T12:00:00Z",
+    scrape: '# TYPE requests_total counter\nrequests_total{status="200"} 42\nrequests_total{status="500"} 2\n# TYPE pool gauge\npool 8\n',
+  });
+  try {
+    const screen = mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Application Metrics" }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search metrics" }), { target: { value: "requests" } });
+    assert.equal(screen.queryByText("pool"), null);
+    const summary = screen.getByText("requests_total").closest("summary");
+    fireEvent.click(summary);
+    const labels = await screen.findByRole("searchbox", { name: "Filter series labels" });
+    fireEvent.change(labels, { target: { value: 'status="500"' } });
+    assert.match(screen.getByRole("table").textContent, /status="500"/);
+    assert.doesNotMatch(screen.getByRole("table").textContent, /status="200"/);
+  } finally {
+    api.applicationMetrics = original;
+  }
+});

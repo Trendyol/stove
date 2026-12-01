@@ -1,4 +1,8 @@
 import { ApiError } from "../api/client";
+import {
+  ApplicationMetricsPanel,
+  useApplicationMetrics,
+} from "../components/ApplicationMetricsPanel";
 import { EvidenceActions } from "../components/EvidenceActions";
 import { FocusedEvidenceView } from "../components/FocusedEvidenceView";
 import { FocusedEvidenceProvider, useFocusedEvidenceState } from "../hooks/FocusedEvidenceProvider";
@@ -60,7 +64,7 @@ function LinkedWorkspaceContent({
   const { run, test, tests, connected } = workspace;
   let error = run.error;
   if (!error && testId) error = test.error;
-  else if (!error && !location.focus && !tests.data) error = tests.error;
+  else if (!error && !location.focus && !location.metrics && !tests.data) error = tests.error;
 
   if (error)
     return (
@@ -101,6 +105,14 @@ function LinkedWorkspaceContent({
           />
         </FocusedEvidenceProvider>
       </EvidenceNavigationProvider>
+    );
+  if (location.metrics)
+    return (
+      <LinkedApplicationMetrics
+        key={JSON.stringify([runId, location.metrics])}
+        runId={runId}
+        focus={location.metrics}
+      />
     );
   if (location.traceId)
     return (
@@ -166,5 +178,27 @@ function LinkedTestList({
         </button>
       )}
     </div>
+  );
+}
+
+function LinkedApplicationMetrics({
+  runId,
+  focus,
+}: {
+  runId: string;
+  focus: NonNullable<EvidenceLocation["metrics"]>;
+}) {
+  const metrics = useApplicationMetrics(runId);
+  let message = "No application metrics were captured.";
+  if (metrics.isPending) message = "Loading application metrics…";
+  if (metrics.isError) message = "Could not load application metrics.";
+  return (
+    <main className="test-detail profiles-panel">
+      {metrics.data ? (
+        <ApplicationMetricsPanel runId={runId} focus={focus} capture={metrics.data} />
+      ) : (
+        <p role="status">{message}</p>
+      )}
+    </main>
   );
 }

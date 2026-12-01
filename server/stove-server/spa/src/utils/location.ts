@@ -17,6 +17,7 @@ export interface EvidenceLocation {
   errorOpen: boolean;
   full: boolean;
   context: number;
+  metrics?: { name: string; labels: string };
 }
 export type Location =
   | { kind: "home" }
@@ -92,6 +93,11 @@ export function parseLocation(pathname: string, search: string): Location {
       kind: "evidence",
       value: {
         runId,
+        ...(params.has("metric") && !testId
+          ? {
+              metrics: { name: params.get("metric") ?? "", labels: params.get("labels") ?? "" },
+            }
+          : {}),
         testId,
         tab: focus ? focusTab(focus.kind) : (tab as Tab),
         focus,

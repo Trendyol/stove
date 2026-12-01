@@ -18,6 +18,7 @@ import {
 export const payloadSchemas = {
   [EVENT_TYPE.RUN_ENVIRONMENT]: { components: arrayOf(isRunComponent) },
   [EVENT_TYPE.RUN_DELETED]: {},
+  [EVENT_TYPE.APPLICATION_METRICS]: {},
   [EVENT_TYPE.HEAP_DIAGNOSTICS]: {},
   [EVENT_TYPE.RUN_STARTED]: {
     last_activity_at: isString,
