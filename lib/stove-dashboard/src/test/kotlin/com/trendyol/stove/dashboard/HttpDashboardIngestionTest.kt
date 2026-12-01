@@ -8,7 +8,6 @@ import com.trendyol.stove.dashboard.api.RunStartedEvent
 import com.trendyol.stove.system.Stove
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
-import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.delay
 import java.net.InetSocketAddress
@@ -112,26 +111,32 @@ class HttpDashboardIngestionTest :
       // If we get here without exception, the test passes
     }
 
-    test("keeps emitting after per-event validation rejections (HTTP 400)") {
+    test("keeps emitting after per-event rejections (HTTP 400 and 413)") {
       // The server rejects individual events (e.g. unknown test `default`) with 400.
       // These are per-event validation errors, not transport outages, so they must NOT trip
       // the consecutive-failure auto-disable. A subsequent valid event must still be delivered.
       val received = CopyOnWriteArrayList<DashboardEvent>()
       val server = startMockServer(received = received) { event ->
-        if (event.runId.startsWith("bad-")) 400 else 200
+        when (event.runStarted.appName) {
+          "bad" -> 400
+          "oversized" -> 413
+          else -> 200
+        }
       }
 
       try {
         val emitter = DashboardEmitter(DashboardIngestion.Http(server.baseUrl), maxFailures = 2)
-
-        // More consecutive rejections than maxFailures — must not disable the emitter.
-        repeat(5) { index -> emitter.tryEmit(runStartedEvent(index).toBuilder().setRunId("bad-$index").build()) }
-        emitter.tryEmit(runStartedEvent(99).toBuilder().setRunId("good-99").build())
+        val event = runStartedEvent(1)
+        emitter.tryEmit(event)
+        for (name in listOf("bad", "bad", "oversized", "x".repeat(64 * 1024 * 1024))) {
+          emitter.tryEmit(event.toBuilder().setRunStarted(event.runStarted.toBuilder().setAppName(name)).build())
+        }
+        emitter.tryEmit(event.toBuilder().setRunStarted(event.runStarted.toBuilder().setAppName("x".repeat(3 * 1024 * 1024))).build())
 
         delay(1000.milliseconds)
         emitter.close()
 
-        received.map { it.runId } shouldContain "good-99"
+        received.map { it.sequence } shouldBe listOf(1L, 2L)
       } finally {
         server.stop(0)
       }

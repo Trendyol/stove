@@ -57,19 +57,12 @@ class DashboardEmitter internal constructor(
   private val closed = AtomicBoolean(false)
   private var rejectionLogged = false
   private val emitLock = ReentrantLock()
-  private var sequenceByRun = emptyMap<String, Long>()
   private val drainJob: Job = scope.launch { drainLoop() }
 
   /** Non-blocking emit. Drops the event only if the emitter is disabled or closed. */
   fun tryEmit(event: DashboardEvent): Unit = emitLock.withLock {
     if (disabled.get() || closed.get()) return@withLock
-    val sequence = sequenceByRun.getOrDefault(event.runId, 0) + 1
-    sequenceByRun += event.runId to sequence
-    val identifiedEvent = event.toBuilder()
-      .setEventId(UUID.randomUUID().toString())
-      .setSequence(sequence)
-      .build()
-    val result = eventQueue.trySend(identifiedEvent)
+    val result = eventQueue.trySend(event)
     if (result.isFailure && !disabled.get()) {
       logger.debug("Dropping dashboard event because emitter queue is closed")
     }
@@ -104,27 +97,35 @@ class DashboardEmitter internal constructor(
   }
 
   private suspend fun drainLoop() {
+    val sequenceByRun = mutableMapOf<String, Long>()
     for (event in eventQueue) {
       if (!scope.isActive || disabled.get()) break
-      sendUntilAcknowledged(event)
+      val sequence = sequenceByRun.getOrDefault(event.runId, 0L) + 1
+      val identifiedEvent = event.toBuilder()
+        .setEventId(UUID.randomUUID().toString())
+        .setSequence(sequence)
+        .build()
+      // A rejected event never reaches the inbox, so it must not leave a sequence gap.
+      if (sendUntilAcknowledged(identifiedEvent)) sequenceByRun[event.runId] = sequence
     }
   }
 
-  private suspend fun sendUntilAcknowledged(event: DashboardEvent) {
+  private suspend fun sendUntilAcknowledged(event: DashboardEvent): Boolean {
     for (attempt in 1..maxFailures) {
-      if (!scope.isActive) return
+      if (!scope.isActive) return false
       when (val outcome = transport.send(event)) {
-        SendOutcome.Accepted -> return
+        SendOutcome.Accepted -> return true
 
         is SendOutcome.Rejected -> {
           handleRejection(outcome.reason)
-          return
+          return false
         }
 
         is SendOutcome.Failed -> handleFailure(outcome.cause, attempt)
       }
       if (attempt < maxFailures) delay((RETRY_BASE_DELAY_MS shl (attempt.coerceAtMost(MAX_BACKOFF_DOUBLINGS) - 1)).milliseconds)
     }
+    return false
   }
 
   private fun handleRejection(reason: String) {

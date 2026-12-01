@@ -92,6 +92,13 @@ private class GrpcDashboardTransport(
 }
 
 private class HttpDashboardTransport(private val eventsUri: URI) : DashboardTransport {
+  private val eventLimitMiB = System.getenv("STOVE_HTTP_EVENT_LIMIT_MIB")?.let {
+    requireNotNull(it.toIntOrNull()?.takeIf { limit -> limit in 1..2047 }) {
+      "STOVE_HTTP_EVENT_LIMIT_MIB must be between 1 and 2047"
+    }
+  } ?: DEFAULT_EVENT_LIMIT_MIB
+  private val eventLimitBytes = eventLimitMiB * 1024 * 1024
+
   private val client = HttpClient(CIO) {
     expectSuccess = false
     install(HttpTimeout) {
@@ -102,7 +109,13 @@ private class HttpDashboardTransport(private val eventsUri: URI) : DashboardTran
 
   override val name: String = "HTTP"
 
-  override suspend fun send(event: DashboardEvent): SendOutcome = try {
+  override suspend fun send(event: DashboardEvent): SendOutcome = if (event.serializedSize > eventLimitBytes) {
+    SendOutcome.Rejected("event exceeds the configured $eventLimitMiB MiB HTTP limit")
+  } else {
+    postEvent(event)
+  }
+
+  private suspend fun postEvent(event: DashboardEvent): SendOutcome = try {
     val response = client.post(eventsUri.toString()) {
       contentType(PROTOBUF_CONTENT_TYPE)
       accept(PROTOBUF_CONTENT_TYPE)
@@ -120,6 +133,8 @@ private class HttpDashboardTransport(private val eventsUri: URI) : DashboardTran
 
       HttpStatusCode.BadRequest -> SendOutcome.Rejected(String(responseBody, Charsets.UTF_8))
 
+      HttpStatusCode.PayloadTooLarge -> SendOutcome.Rejected("HTTP 413: event exceeds the request size limit")
+
       else -> SendOutcome.Failed(IOException("Dashboard server responded with HTTP ${response.status.value}"))
     }
   } catch (error: Exception) {
@@ -129,6 +144,7 @@ private class HttpDashboardTransport(private val eventsUri: URI) : DashboardTran
   override fun close() = client.close()
 
   private companion object {
+    private const val DEFAULT_EVENT_LIMIT_MIB = 64
     private val PROTOBUF_CONTENT_TYPE = ContentType.parse("application/x-protobuf")
     private const val CONNECT_TIMEOUT_MS = 5_000L
     private const val REQUEST_TIMEOUT_MS = 10_000L

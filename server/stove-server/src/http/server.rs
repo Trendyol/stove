@@ -1,12 +1,15 @@
 use std::sync::Arc;
 
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{delete, get, post, put};
 use tower_http::cors::CorsLayer;
 
 use crate::ingest::EventIngestor;
 use crate::sse::manager::SseManager;
 use crate::storage::repository::Repository;
+
+pub(crate) const DEFAULT_HTTP_EVENT_LIMIT_MIB: u16 = 64;
 
 /// Shared application state passed to all HTTP handlers.
 #[derive(Clone)]
@@ -33,6 +36,22 @@ pub fn create_router_with_public_url(
   ingestor: EventIngestor,
   public_url: Option<String>,
 ) -> Router {
+  create_router_with_http_event_limit(
+    repository,
+    sse_manager,
+    ingestor,
+    public_url,
+    usize::from(DEFAULT_HTTP_EVENT_LIMIT_MIB) * 1024 * 1024,
+  )
+}
+
+pub fn create_router_with_http_event_limit(
+  repository: Arc<Repository>,
+  sse_manager: Arc<SseManager>,
+  ingestor: EventIngestor,
+  public_url: Option<String>,
+  http_event_limit_bytes: usize,
+) -> Router {
   repository.start_monitoring();
   let prefix = crate::navigation::base_path(public_url.as_deref());
   let state = AppState {
@@ -51,7 +70,7 @@ pub fn create_router_with_public_url(
     )
     .nest(
       "/api/v1",
-      run_routes()
+      run_routes(http_event_limit_bytes)
         .merge(mock_routes())
         .merge(admin_routes())
         .merge(crate::heap::http::routes())
@@ -92,7 +111,7 @@ pub fn create_router_with_public_url(
   }
 }
 
-fn run_routes() -> Router<AppState> {
+fn run_routes(http_event_limit_bytes: usize) -> Router<AppState> {
   Router::new()
     .route("/meta", get(super::routes::get_meta))
     .route("/agent-setup", get(super::routes::get_agent_setup))
@@ -100,7 +119,10 @@ fn run_routes() -> Router<AppState> {
     .route("/apps", get(super::routes::get_apps))
     .route("/top-filter", get(super::routes::get_top_filter))
     .route("/admin/top-filter", put(super::routes::update_top_filter))
-    .route("/events", post(super::routes::post_event))
+    .route(
+      "/events",
+      post(super::routes::post_event).layer(DefaultBodyLimit::max(http_event_limit_bytes)),
+    )
     .route("/runs", get(super::routes::get_runs))
     .route(
       "/runs/metadata",

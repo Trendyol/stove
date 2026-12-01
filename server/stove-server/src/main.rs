@@ -69,6 +69,7 @@ async fn run(config: config::Config) -> anyhow::Result<()> {
   let http_handle = tokio::spawn(serve_http(
     config.port,
     config.public_url.clone(),
+    config.http_event_limit_bytes,
     repository,
     sse_manager,
     ingestor,
@@ -158,14 +159,20 @@ async fn serve_grpc(
 async fn serve_http(
   port: u16,
   public_url: Option<String>,
+  http_event_limit_bytes: usize,
   repository: Arc<storage::repository::Repository>,
   sse_manager: Arc<sse::manager::SseManager>,
   ingestor: EventIngestor,
   shutdown: watch::Receiver<bool>,
 ) -> anyhow::Result<()> {
   let address = SocketAddr::from(([0, 0, 0, 0], port));
-  let router =
-    http::server::create_router_with_public_url(repository, sse_manager, ingestor, public_url);
+  let router = http::server::create_router_with_http_event_limit(
+    repository,
+    sse_manager,
+    ingestor,
+    public_url,
+    http_event_limit_bytes,
+  );
   info!(%address, "HTTP server listening");
   let listener = tokio::net::TcpListener::bind(address).await?;
   axum::serve(

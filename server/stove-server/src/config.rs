@@ -22,6 +22,7 @@ pub enum LogFormat {
 /// override values loaded from the optional TOML or JSON configuration file.
 #[allow(clippy::struct_excessive_bools)] // CLI flags are naturally bool-heavy
 pub struct Config {
+  pub http_event_limit_bytes: usize,
   pub log_format: LogFormat,
   pub public_url: Option<String>,
   pub port: u16,
@@ -95,6 +96,10 @@ struct CliConfig {
   #[arg(long, env = "STOVE_RETENTION_RULES")]
   retention_rules: Option<String>,
 
+  /// Maximum HTTP event request size in MiB (default 64).
+  #[arg(long, env = "STOVE_HTTP_EVENT_LIMIT_MIB")]
+  http_event_limit_mib: Option<u16>,
+
   /// Idle seconds before deleting an inactive running run. Zero disables expiry; Admin changes persist across restarts.
   #[arg(long, env = "STOVE_RUN_IDLE_TIMEOUT_SECONDS")]
   run_idle_timeout_seconds: Option<u64>,
@@ -124,6 +129,7 @@ struct CliConfig {
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FileConfig {
+  http_event_limit_mib: Option<u16>,
   log_format: Option<LogFormat>,
   run_idle_timeout_seconds: Option<u64>,
   public_url: Option<String>,
@@ -260,7 +266,16 @@ impl Config {
         .unwrap_or_default(),
     };
     retention.validate()?;
+    let http_event_limit_mib = cli
+      .http_event_limit_mib
+      .or_else(|| file.as_ref().and_then(|config| config.http_event_limit_mib))
+      .unwrap_or(crate::http::server::DEFAULT_HTTP_EVENT_LIMIT_MIB);
+    anyhow::ensure!(
+      (1..=2047).contains(&http_event_limit_mib),
+      "HTTP event limit must be between 1 and 2047 MiB"
+    );
     Ok(Self {
+      http_event_limit_bytes: usize::from(http_event_limit_mib) * 1024 * 1024,
       log_format: cli
         .log_format
         .or_else(|| file.as_ref().and_then(|config| config.log_format))
