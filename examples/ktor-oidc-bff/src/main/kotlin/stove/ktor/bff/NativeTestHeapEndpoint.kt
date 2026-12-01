@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpServer
 import org.graalvm.nativeimage.VMRuntime
 import java.net.InetSocketAddress
 import java.nio.file.Files
+import java.security.MessageDigest
 
 /** The native E2E runner supplies both settings. The browser-facing server has no heap route. */
 internal fun nativeTestHeapEndpoint(environment: Map<String, String> = System.getenv()): AutoCloseable? {
@@ -17,7 +18,7 @@ internal fun nativeTestHeapEndpoint(environment: Map<String, String> = System.ge
 }
 
 private fun HttpExchange.sendNativeHeap(token: String) {
-  if (requestMethod != "GET" || requestURI.path != "/heap" || requestHeaders.getFirst("Authorization") != "Bearer $token") {
+  if (requestMethod != "GET" || requestURI.path != "/heap" || !authorized(token)) {
     sendResponseHeaders(404, -1)
     return
   }
@@ -31,6 +32,11 @@ private fun HttpExchange.sendNativeHeap(token: String) {
     Files.copy(dump, responseBody)
   } finally {
     Files.deleteIfExists(dump)
-    Files.delete(directory)
+    Files.deleteIfExists(directory)
   }
+}
+
+private fun HttpExchange.authorized(token: String): Boolean {
+  val presented = requestHeaders.getFirst("Authorization").orEmpty().toByteArray()
+  return MessageDigest.isEqual(presented, "Bearer $token".toByteArray())
 }

@@ -333,6 +333,15 @@ class HeapDiagnosticsTest : FunSpec({
     }
   }
 
+  test("scales the analyzer budget with the dump size and caps it") {
+    heapWorkerMemoryMb(0) shouldBe 256
+    heapWorkerTimeout(0) shouldBe 30.seconds
+    heapWorkerMemoryMb(512L shl 20) shouldBe 384
+    heapWorkerTimeout(512L shl 20) shouldBe 62.seconds
+    heapWorkerMemoryMb(Long.MAX_VALUE / 2) shouldBe 2048
+    heapWorkerTimeout(Long.MAX_VALUE / 2) shouldBe 600.seconds
+  }
+
   test("kills an analyzer that exceeds its allotted time") {
     val sleeper = SleepingHeapWorker::class.java
     val classpath = listOf(sleeper, Unit::class.java).joinToString(File.pathSeparator) {

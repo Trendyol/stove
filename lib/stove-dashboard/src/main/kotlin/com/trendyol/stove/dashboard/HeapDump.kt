@@ -35,13 +35,15 @@ internal class HeapDump private constructor(private val path: Path, private val 
 
   private fun analyzeDump(): HeapRetention.Builder {
     val output = path.resolveSibling("retained.pb")
-    val worker = startHeapWorker(path.parent, "retain", path.toString(), output.toString())
-    val exit = worker.awaitHeapWorker(WORKER_TIMEOUT)
+    val dumpBytes = Files.size(path)
+    val timeout = heapWorkerTimeout(dumpBytes)
+    val worker = startHeapWorker(path.parent, dumpBytes, "retain", path.toString(), output.toString())
+    val exit = worker.awaitHeapWorker(timeout)
     if (exit == null) {
-      logger.warn("Stove heap analysis exceeded 30 seconds")
+      logger.warn("Stove heap analysis exceeded {}", timeout)
       return HeapRetention.newBuilder().setStatus(Status.ANALYSIS_TIMED_OUT)
     }
-    check(exit == 0) { "Heap analyzer exited with code $exit" }
+    check(exit == 0) { "Heap analyzer exited with code $exit: ${workerLog(path.parent)}" }
     val retained = readRetention(output)
     return HeapRetention.newBuilder().setStatus(Status.COMPLETED).addAllObjects(retained.objectsList)
   }
@@ -52,6 +54,9 @@ internal class HeapDump private constructor(private val path: Path, private val 
     fun capture(path: Path): HeapDump {
       val started = TimeSource.Monotonic.markNow()
       val captured = Either.catchOrThrow<Exception, _> {
+        // A live dump is at most the used heap; fail as CAPTURE_FAILED rather than fill the disk.
+        val used = ManagementFactory.getMemoryMXBean().heapMemoryUsage.used
+        check(Files.getFileStore(path.parent).usableSpace > used) { "Not enough disk space for a $used byte heap dump" }
         ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean::class.java).dumpHeap(path.toString(), true)
       }.onLeft { logger.warn("Stove could not capture the shutdown heap dump", it) }.isRight()
       return HeapDump(path, started.elapsedNow().inWholeMilliseconds, captured)
@@ -72,9 +77,13 @@ internal fun compareEndpointHeap(
   val started = TimeSource.Monotonic.markNow()
   val args = mutableListOf(format.name, baseline.toString(), beforeStop.toString(), output.toString())
   if (retain) args.add(retention.toString())
-  val worker = startHeapWorker(directory, *args.toTypedArray())
-  val exit = worker.awaitHeapWorker(WORKER_TIMEOUT)
-  check(Files.exists(output)) { if (exit == null) "Heap comparison timed out" else "Heap comparison failed" }
+  val dumpBytes = Files.size(baseline) + Files.size(beforeStop)
+  val timeout = heapWorkerTimeout(dumpBytes)
+  val worker = startHeapWorker(directory, dumpBytes, *args.toTypedArray())
+  val exit = worker.awaitHeapWorker(timeout)
+  check(Files.exists(output)) {
+    if (exit == null) "Heap comparison exceeded $timeout" else "Heap comparison failed: ${workerLog(directory)}"
+  }
   check(Files.size(output) <= MAX_COMPARISON_BYTES) { "Heap comparison exceeded its size limit" }
   val report = HeapDiagnosticsEvent.parseFrom(Files.readAllBytes(output)).toBuilder()
   if (!retain) return report
@@ -82,13 +91,36 @@ internal fun compareEndpointHeap(
   val evidence = if (exit == 0) {
     readRetention(retention).toBuilder().setStatus(Status.COMPLETED)
   } else {
+    workerLogger.warn("Stove retained-object analysis did not complete (exit {}): {}", exit, workerLog(directory))
     val status = if (exit == null) Status.ANALYSIS_TIMED_OUT else Status.ANALYSIS_FAILED
     HeapRetention.newBuilder().setStatus(status).setAnalysisMs(started.elapsedNow().inWholeMilliseconds)
   }
   return report.setRetention(evidence.setCaptureMs(captureMs))
 }
 
-private val WORKER_TIMEOUT = 30.seconds
+private val workerLogger = LoggerFactory.getLogger(HeapDump::class.java)
+private const val WORKER_LOG = "heap-worker.log"
+
+// shortcut: linear guesses from dump size; retune if large heaps still time out or run out of memory.
+internal fun heapWorkerMemoryMb(dumpBytes: Long): Long =
+  (WORKER_BASE_MEMORY_MB + dumpBytes / DUMP_BYTES_PER_WORKER_MB).coerceAtMost(WORKER_MAX_MEMORY_MB)
+
+internal fun heapWorkerTimeout(dumpBytes: Long): Duration =
+  (WORKER_BASE_TIMEOUT_SECONDS + dumpBytes / DUMP_BYTES_PER_TIMEOUT_SECOND).coerceAtMost(WORKER_MAX_TIMEOUT_SECONDS).seconds
+
+private const val WORKER_BASE_MEMORY_MB = 256L
+private const val WORKER_MAX_MEMORY_MB = 2048L
+private const val DUMP_BYTES_PER_WORKER_MB = 4L shl 20
+private const val WORKER_BASE_TIMEOUT_SECONDS = 30L
+private const val WORKER_MAX_TIMEOUT_SECONDS = 600L
+private const val DUMP_BYTES_PER_TIMEOUT_SECOND = 16L shl 20
+private const val WORKER_LOG_TAIL_CHARS = 2000
+
+private fun workerLog(directory: Path): String {
+  val log = directory.resolve(WORKER_LOG)
+  return if (Files.exists(log)) Files.readString(log).takeLast(WORKER_LOG_TAIL_CHARS).trim() else ""
+}
+
 private const val MAX_COMPARISON_BYTES = 128L * 1024
 private const val MAX_RETENTION_BYTES = 64L * 1024
 
@@ -97,7 +129,7 @@ private fun readRetention(output: Path): HeapRetention {
   return HeapRetention.parseFrom(Files.readAllBytes(output))
 }
 
-private fun startHeapWorker(directory: Path, vararg args: String): Process {
+private fun startHeapWorker(directory: Path, dumpBytes: Long, vararg args: String): Process {
   // Test launchers can put only a bootstrap JAR on java.class.path.
   val classpath = listOf(
     HeapDumpAnalyzer::class.java,
@@ -107,11 +139,12 @@ private fun startHeapWorker(directory: Path, vararg args: String): Process {
     MessageLite::class.java,
     Unit::class.java
   )
-    .map { Path.of(it.protectionDomain.codeSource.location.toURI()) }
+    .mapNotNull { it.protectionDomain.codeSource?.location?.toURI()?.let(Path::of)?.toString() }
+    .plus(System.getProperty("java.class.path"))
     .distinct().joinToString(File.pathSeparator)
   val worker = ProcessBuilder(
     heapWorkerJava(),
-    "-Xmx256m",
+    "-Xmx${heapWorkerMemoryMb(dumpBytes)}m",
     "-XX:+UseSerialGC",
     "-Djava.io.tmpdir=$directory",
     "-cp",
@@ -119,8 +152,8 @@ private fun startHeapWorker(directory: Path, vararg args: String): Process {
     HeapDumpAnalyzer::class.java.name,
     *args
   ).directory(directory.toFile())
-    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-    .redirectError(ProcessBuilder.Redirect.DISCARD)
+    .redirectErrorStream(true)
+    .redirectOutput(directory.resolve(WORKER_LOG).toFile())
   worker.environment().keys.removeAll(listOf("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"))
   return worker.start()
 }
