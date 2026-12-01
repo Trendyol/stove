@@ -52,6 +52,8 @@ internal class HeapDiagnosticsSystem(
 ) : AfterRunAware, ApplicationResource {
   private val logger = LoggerFactory.getLogger(javaClass)
   private val directory = lazy { Files.createTempDirectory("stove-heap-") }
+
+  @Volatile
   private var captures: Captures? = null
 
   override suspend fun afterRun() {
