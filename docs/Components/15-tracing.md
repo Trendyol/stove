@@ -13,6 +13,8 @@ Test failed. Need to know what happened *inside the app*, not just at the test b
 
 ### 1. Gradle plugin (recommended)
 
+The configuration below uses Stove 0.29.0 or later. On 0.28.0, apply `com.trendyol.stove.tracing` and set `serviceName` and `testTaskNames` in `stoveTracing { ... }`; tracing is on by default. See [the migration guide](../release-notes/0.29.0.md#one-stove-gradle-plugin) when upgrading.
+
 ```kotlin hl_lines="2 6 7 8"
 plugins {
     id("com.trendyol.stove") version "$stoveVersion"

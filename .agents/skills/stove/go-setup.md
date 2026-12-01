@@ -8,7 +8,9 @@ The same `StoveConfig.kt` can serve both modes by branching on a system property
 
 ## Native profiling
 
-Stove 0.28.0 supports native Go profiling through `go/stove-profiler` and dashboard-exposed run configuration. Follow [profiling.md](profiling.md#native-go-application) for the wrapper, process/container environment mappings, graceful shutdown, and HTTPS/authentication. `stove.profiling` configures the Kotlin test JVM's Java agent; use the Go wrapper for the Go AUT. See [tracing.md](tracing.md) for application spans.
+Stove 0.28.0+ supports continuous Go profiling through `go/stove-profiler`. Follow [profiling.md](profiling.md#native-go-application) for the wrapper, process/container environment mappings, graceful shutdown, and HTTPS/authentication. The Gradle plugin attaches the Java profiler to the test JVM only. See [tracing.md](tracing.md) for application spans.
+
+From 0.29.0, use [heap diagnostics](dashboard.md#compare-heap-snapshots) with a Go pprof heap endpoint to compare startup and shutdown memory. This uses a separate capture path and does not need the continuous profiler wrapper.
 
 ## Setup Checklist
 

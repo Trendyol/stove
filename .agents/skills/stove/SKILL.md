@@ -1,6 +1,6 @@
 ---
 name: stove
-description: Use when configuring, writing, debugging, or migrating Stove end-to-end tests and database chaos testing, including Cucumber feature files and suspend steps; choosing JVM, process, container, or provided-application runners; wiring Stove systems and OIDC authentication; enabling tracing, profiling, dashboard, or MCP; or extending Stove with custom systems.
+description: Use when configuring, writing, debugging, or migrating Stove end-to-end tests and database chaos testing, including Cucumber feature files and suspend steps; choosing JVM, process, container, or provided-application runners; wiring Stove systems and OIDC authentication; enabling tracing, profiling, heap diagnostics, dashboard metrics, or MCP; or extending Stove with custom systems.
 ---
 
 # Stove Skill Router
@@ -44,7 +44,9 @@ Native access is correct when it is the documented API contract: Redis currently
 | Go or other non-JVM process mode | [other-languages.md](other-languages.md), then [go-setup.md](go-setup.md) for Go |
 | Docker-image AUT / Testcontainers runner | [container.md](container.md) |
 | OpenTelemetry setup, Gradle plugin wiring, and trace assertions | [tracing.md](tracing.md), then [gradle-config.md](gradle-config.md) for task wiring |
-| Continuous profiling, Drill Down, CPU/allocation analysis, or profiling runtime support | [profiling.md](profiling.md) |
+| Continuous profiling, CPU, allocation and live-object hotspots, or profiling runtime support | [profiling.md](profiling.md) |
+| Prometheus metrics snapshots, series filters, or scrape failures | [dashboard.md#capture-application-metrics](dashboard.md#capture-application-metrics) |
+| Heap snapshots, retained objects, or recurring memory growth | [dashboard.md#compare-heap-snapshots](dashboard.md#compare-heap-snapshots) |
 | Dashboard metadata, shared server, PostgreSQL, retention, or administration | [dashboard.md](dashboard.md) |
 | Agent queries and failed-run triage over MCP | [mcp.md](mcp.md) |
 | New Stove system implementation | [custom-systems.md](custom-systems.md) |

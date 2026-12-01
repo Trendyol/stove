@@ -391,6 +391,7 @@ The server intentionally has no authentication or authorization and accepts remo
 | `0.22 → 0.23` | Dashboard launched | Opt-in, non-blocking |
 | `0.23 → 0.24` | Polyglot leap (provided app, keyed systems, process/container, Go, MCP) | All additive |
 | `0.27.x → 0.28.0` | Managed database chaos, Cucumber suspend steps, Quarkus Bridge, JVM/Go profiling, Redis database selection fix | [Release notes and migration guidance](release-notes/0.28.0.md) |
+| `0.28.0 → 0.29.0` | Unified Gradle plugin and explicit tracing opt-in; Quarkus now requires Java 21; Dashboard constructor change | [Breaking changes and migration](release-notes/0.29.0.md#breaking-changes-and-migration) |
 
 Pin the BOM, all `com.trendyol:stove-*` dependencies, the Stove Gradle plugin, and `stove-server` to one Stove version.
 Mixed versions are a common cause of class-load errors and empty dashboard data.

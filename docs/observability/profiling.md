@@ -1,6 +1,6 @@
 # Profiling and Drill Down
 
-**Available in 0.28.0.** The unified plugin DSL below requires the release after 0.28.0. Use matching Stove libraries, Gradle plugin, and Stove Server builds that include profiling. Stove 0.27.x does not include this feature.
+Continuous JVM and Go profiling is available from **0.28.0**. The unified Gradle plugin, [run history trends](#spot-recurring-bottlenecks-across-run-outcomes), and [heap diagnostics](heap-diagnostics.md) are available from **0.29.0**. Use matching Stove libraries, Gradle plugin, and server. If you use 0.28.0, follow the [legacy Gradle setup](#legacy-gradle-setup).
 
 Stove collects continuous JVM and Go profiles during end-to-end tests and shows them in **Drill Down**. CPU, allocation, surviving-object, and lock samples help locate methods worth investigating before a performance problem reaches production. The existing Stove Server receives, converts, stores, and queries the recordings. Downstream users do not need to deploy Pyroscope or another profiling backend.
 
@@ -20,7 +20,7 @@ Profiles are sampled evidence. A hot method is an investigation starting point; 
 
 Having Gradle in a project does not make the application a JVM process. `stove.profiling` installs the **Pyroscope Java agent in the selected Gradle test JVMs**. It does not attach to child processes or discover applications in containers.
 
-| Application under test | What the plugin profiles | Application profiling in Stove 0.28.0 |
+| Application under test | What the plugin profiles | Application profiling options |
 |---|---|---|
 | Spring Boot, Ktor, Micronaut, or Quarkus running inside the test JVM | Application, test harness, and other work in that JVM | Automatic setup below |
 | JVM app in a separate process, container, or deployed environment | Test JVM only | Custom Java-agent setup with JFR upload and explicit Stove run/instance association; no automatic runner integration |
@@ -169,9 +169,27 @@ dashboard {
 }
 ```
 
-Use the project's normal Kotest or JUnit lifecycle and pair Stove startup with `Stove.stop()`. The dashboard creates the run ID, starts profiling for that run, and flushes the last partial recording before ending it. Do not start a second Pyroscope agent independently in the same JVM; Stove needs ownership of that lifecycle.
+Use the project's normal Kotest or JUnit lifecycle and pair Stove startup with `Stove.stop()`. The dashboard starts profiling with the run ID and flushes the last partial recording before the run ends. Do not start a second Pyroscope agent independently in the same JVM; Stove needs ownership of that lifecycle.
 
 Profiling is independent of `stove.tracing.enabled`: setting `tracing.enabled.set(false)` disables OTel Java-agent wiring while an enabled `profiling` block still works. `tracing { enableSpanReceiver() }` is needed for receiving spans, not for uploading profiles.
+
+### Legacy Gradle setup
+
+On 0.28.0, apply `com.trendyol.stove.tracing` and use `stoveTracing` with explicit profiling enablement. Tracing is on by default with that plugin; set `enabled.set(false)` on `stoveTracing` for profiling alone. The [0.29.0 migration guide](../release-notes/0.29.0.md#one-stove-gradle-plugin) shows how to move this configuration when upgrading.
+
+```kotlin
+plugins { id("com.trendyol.stove.tracing") version "0.28.0" }
+
+stoveTracing {
+    serviceName.set("checkout-api")
+    testTaskNames.set(listOf("e2eTest"))
+    profiling {
+        enabled.set(true)
+        serverUrl.set("http://localhost:4040")
+        allocations.set(true)
+    }
+}
+```
 
 ### Running from IntelliJ and CI
 
@@ -388,7 +406,7 @@ Hotspot and coverage findings include evidence and suggestions. Use them to iden
 
 ## Spot recurring bottlenecks across run outcomes
 
-Open **Drill Down → Run history**. Stove checks up to 10 retained runs for the selected application using the dashboard's metadata filters. It keeps services, metrics, and units separate, and skips missing profiles, profiles with fewer than 20 sample records, and runs whose profile query was truncated. Passed, failed, and active runs are eligible. Active profiles can be partial, and failed runs may cover less work.
+From 0.29.0, open **Drill Down → Run history → Profiles**. Stove checks up to 10 retained runs for the selected application using the dashboard's metadata filters. It keeps services, metrics, and units separate, and skips missing profiles, profiles with fewer than 20 sample records, and runs whose profile query was truncated. Passed, failed, and active runs are eligible. Active profiles can be partial, and failed runs may cover less work.
 
 A method is a **recurring hotspot** when its own work, excluding callees, accounts for at least 20% of the sampled value in at least two runs and at least half of the usable runs. Each run contributes its own percentage, so a large profile does not outweigh a smaller one. Expand a hotspot to see its run IDs, totals, and per-run shares. The chart shows the shares oldest to newest; the change is in percentage points from the first run to the last.
 

@@ -25,7 +25,7 @@ The dashboard ingestion port is not an OTLP endpoint.
 
 ### JVM application running inside the test JVM
 
-Apply `com.trendyol.stove` with the version declared in the project's plugin management or version catalog. Configure the actual test task names:
+On 0.29.0 or later, apply `com.trendyol.stove` with the version declared in the project's plugin management or version catalog. Configure the actual test task names:
 
 ```kotlin
 plugins { id("com.trendyol.stove") }
@@ -38,6 +38,8 @@ stove {
 ```
 
 The plugin attaches the OpenTelemetry Java agent to those Gradle `Test` JVMs. It chooses an available port per task and sets `STOVE_TRACING_PORT` and the agent exporter endpoint together. Keep `enableSpanReceiver()` without a hardcoded port so the receiver reads the same value. Verify every custom test task is included and that concurrent forks do not share one receiver port.
+
+On 0.28.0, apply `com.trendyol.stove.tracing` instead. It enables tracing by default. Set `serviceName` and `testTaskNames` in `stoveTracing { ... }` and keep the same runtime receiver. See the [plugin migration guide](https://trendyol.github.io/stove/release-notes/0.29.0/#one-stove-gradle-plugin) when upgrading.
 
 ### Process, container, or provided application
 
@@ -54,7 +56,7 @@ Configure W3C Trace Context propagation and preserve context across async work a
 
 ## 3. JVM plugin options
 
-Tracing is off until the Gradle build declares `stove { tracing {} }`. The table uses paths relative to `stove`; tracing defaults apply inside the enabled block. Defaults describe current source; check the project's resolved plugin version.
+With 0.29.0 or later, the Gradle plugin attaches the agent when the build declares `stove { tracing {} }`. The table uses paths relative to `stove`; tracing defaults apply inside the enabled block.
 
 | Option | Default | Description |
 |---|---|---|
@@ -107,8 +109,8 @@ Source: `lib/stove-tracing/`, `plugins/stove-gradle-plugin/`.
 
 ## Continuous profiling
 
-For 0.28.0, the same Gradle extension supports opt-in Pyroscope Java
-profiling. Follow [profiling.md](profiling.md) for configuration, HTTPS, lifecycle,
+From 0.28.0, the Gradle plugin also supports opt-in Pyroscope Java
+profiling. Follow [profiling.md](profiling.md) for the version-specific DSL, HTTPS, lifecycle,
 IntelliJ execution, and Drill Down. The plugin profiles the test JVM only. Native Go profiling uses the separate
 `go/stove-profiler` wrapper and dashboard environment mappings described in that guide.
 Other native runtime formats remain unsupported.

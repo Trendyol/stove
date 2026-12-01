@@ -79,11 +79,11 @@ Tests are written in **Kotlin**, even when the application is Java, Scala, Go, P
 
 ### Add Stove to your application
 
-The current release is **0.28.0**. Keep the libraries, tracing plugin, and Stove Server on the same version; see the [release notes](https://trendyol.github.io/stove/release-notes/0.28.0/).
+The example below targets **0.29.0**. See the [release notes](docs/release-notes/0.29.0.md) for changes and migration steps, and [GitHub Releases](https://github.com/Trendyol/stove/releases) for published versions. Keep the libraries, Gradle plugin, and Stove Server on the same version.
 
 ```kotlin
 // build.gradle.kts
-val stoveVersion = "0.28.0"
+val stoveVersion = "0.29.0"
 
 dependencies {
   testImplementation(platform("com.trendyol:stove-bom:$stoveVersion"))

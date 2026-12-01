@@ -50,7 +50,7 @@ Stove().with {
 
 ### Set up generation
 
-Apply the Stove Gradle plugin at the same version as your Stove libraries (unreleased after 0.28.0). Keep your existing `stove-wiremock` dependency and normal WireMock registration. Register each contract in your Kotlin/JVM test project:
+Apply the Stove Gradle plugin at the same version as your Stove libraries (0.29.0 or later). Keep your existing `stove-wiremock` dependency and normal WireMock registration. Register each contract in your Kotlin/JVM test project:
 
 ```kotlin
 plugins { id("com.trendyol.stove") version "$stoveVersion" }

@@ -22,7 +22,7 @@ annotation-style alternatives, and scenario isolation.
 The wizard runs entirely in your browser. Nothing is sent anywhere. Your selections are reflected in the URL, so you can share or bookmark a configuration.
 
 !!! note "Review before pasting"
-    Replace `<stove-version>` with the release you use. The unified Gradle plugin requires a release after 0.28.0. Before committing it, review package names, imports, your application runner, fixed ports, property names, and version alignment between the Stove BOM, `stove` plugin, Stove dependencies, and `stove-server`.
+    Replace `<stove-version>` with the release you use. The unified Gradle plugin requires 0.29.0 or later. Before committing it, review package names, imports, your application runner, fixed ports, property names, and version alignment between the Stove BOM, `stove` plugin, Stove dependencies, and `stove-server`.
 
 <div id="stove-wizard" markdown="0">
   <noscript>

@@ -1,6 +1,6 @@
 # Heap diagnostics
 
-Stove can compare the heap at the start and end of an end-to-end run. Choose one capture source in your Stove setup and use matching Stove Dashboard and Server builds. For an application in the HotSpot test JVM:
+From **0.29.0**, Stove can compare the heap at the start and end of an end-to-end run. Choose one capture source in your Stove setup and use matching Stove Dashboard and Server builds. For an application in the HotSpot test JVM:
 
 ```kotlin
 import com.trendyol.stove.dashboard.DashboardSystemOptions
@@ -55,7 +55,7 @@ Keep these endpoints private to the test environment. If authentication is requi
 
 ## Investigate what keeps objects alive
 
-Use `retainedObjects = true` with the HotSpot test JVM or an HPROF endpoint. In the test JVM, Stove writes one extra HPROF just before stopping the application. With an endpoint, it reuses the second download. Stove uses the [VisualVM heap library](https://visualvm.github.io/) in a separate JVM, with a 256 MiB Java heap and a 30 second analysis timeout. Endpoint comparisons and any retention analysis share that budget. There is no separate CI step or backend. An abrupt process kill can leave temporary files behind.
+Use `retainedObjects = true` with the HotSpot test JVM or an HPROF endpoint. In the test JVM, Stove checks free disk space and writes one extra HPROF just before stopping the application. With an endpoint, it reuses the second download. Stove uses the [VisualVM heap library](https://visualvm.github.io/) in a separate JVM. The worker's heap limit starts at 256 MiB and its deadline at 30 seconds. Both grow with dump size, up to 2 GiB and ten minutes. Endpoint comparison and any retention analysis share that budget. An abrupt process kill can leave temporary files behind.
 
 The Memory view shows up to five objects with the largest **retained size** and up to eight references toward a GC root for each. Retained size estimates how many bytes could be freed if that object became unreachable. Sizes can overlap. Paths show class and field names when available and can stop before reaching a root. Only the shutdown snapshot has this evidence.
 
@@ -73,7 +73,7 @@ With **499.3–507.5 MiB** Spring Boot Actuator dumps, class comparison added le
 
 The startup baseline took **0.54 s** median, separately from shutdown. The shutdown capture took **0.57 s** median and is already included in the stop timings. With large arrays, the worker finished while Spring was stopping. With the linked cache, total stop time reached **30.66 s** median. All 18 measured runs with diagnostics published the expected class change; the serialized reports were 9.1–11.3 KiB. For routine CI, use comparison only. Enable `retainedObjects = true` when an investigation needs GC root paths.
 
-**Reproduce:** run `./gradlew :lib:stove-dashboard:benchmarkHeapDiagnostics` from the repository root. It starts a fresh Spring context per trial in one JVM, downloads two fresh live dumps over loopback, measures the files on disk, and checks capture cleanup. Round 0 is a warmup; rounds 1–3 rotate the mode order. [Raw timings](../assets/data/heap-diagnostics-benchmark.csv) were collected on an 18-core Apple M5 Pro with 48 GiB RAM, macOS 27.2.1, Temurin 25.0.5 and Spring Boot 3.5.16. The fixture used a 1.5 GiB JVM heap limit and the default 256 MiB analyzer with its 30 s deadline. Remote network, CI disk and Stove Server delivery times were not measured.
+**Reproduce:** run `./gradlew :lib:stove-dashboard:benchmarkHeapDiagnostics` from the repository root. It starts a fresh Spring context per trial in one JVM, downloads two fresh live dumps over loopback, measures the files on disk, and checks capture cleanup. Round 0 is a warmup; rounds 1–3 rotate the mode order. [Raw timings](../assets/data/heap-diagnostics-benchmark.csv) were collected on an 18-core Apple M5 Pro with 48 GiB RAM, macOS 27.2.1, Temurin 25.0.5 and Spring Boot 3.5.16. The fixture used a 1.5 GiB JVM heap limit and the earlier fixed analyzer limits of 256 MiB and 30 seconds. Current results can differ because the worker now scales its limits. Remote network, CI disk and Stove Server delivery times were not measured.
 
 The task runs only when invoked and needs several GiB of free disk. Its CSV is written to `lib/stove-dashboard/build/reports/heap-benchmark/timings.csv`; `report_bytes = 0` means no report was published.
 

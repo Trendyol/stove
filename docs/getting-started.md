@@ -81,7 +81,7 @@ Systems are á-la-carte. Each dependency adds one DSL block and, when needed, on
 | `stove-grpc` | gRPC client |
 | `stove-tracing`, `stove-dashboard` | observability |
 
-The unified Gradle plugin is new after 0.28.0. Applying it alone attaches no agents and generates no code. Choose any combination in one Gradle `stove { ... }` block:
+The unified Gradle plugin is available from 0.29.0. Applying it alone attaches no agents and generates no code. Choose any combination in one Gradle `stove { ... }` block:
 
 | Block | What it affects |
 |---|---|
@@ -89,7 +89,7 @@ The unified Gradle plugin is new after 0.28.0. Applying it alone attaches no age
 | [`profiling {}`](observability/profiling.md) | Attaches the Pyroscope agent independently. Trace correlation requires tracing and profiling together. |
 | [`wiremock { api(...) { ... } }`](Components/04-wiremock.md#typed-mocks-from-openapi) | Generates Kotlin mocks for a source set; no agent is required. |
 
-`serviceName` and `testTaskNames` are shared agent settings. An empty task list selects all Gradle `Test` tasks. For conditional builds, set `enabled` inside the tracing or profiling block. WireMock selects a Kotlin source set separately. If upgrading an existing build, follow the [migration notes](release-notes/unreleased.md#one-stove-gradle-plugin).
+`serviceName` and `testTaskNames` are shared agent settings. An empty task list selects all Gradle `Test` tasks. For conditional builds, set `enabled` inside the tracing or profiling block. WireMock selects a Kotlin source set separately. If upgrading an existing build, follow the [migration notes](release-notes/0.29.0.md#one-stove-gradle-plugin).
 
 !!! tip "Enable tracing with the Gradle plugin"
     `stove-tracing` is wired by the **`com.trendyol.stove`** Gradle plugin. For in-process JVM applications launched by Stove, it attaches the OpenTelemetry Java agent to your test JVM, starts an OTLP gRPC receiver, and exposes the endpoint to your AUT without application-code changes.

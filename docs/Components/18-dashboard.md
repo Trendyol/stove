@@ -27,7 +27,7 @@ The demo stores its data only in browser memory. **Reset demo** restores the sam
 
 ## Run environment and lifecycle
 
-**Run environment** lists every registered system, keyed instance, and the application under test (AUT), including components with no observed activity. Expand a component to inspect preparation, startup, and cleanup phases with their status, duration, and failure. Registration describes the run's scope; test evidence shows what actually happened.
+From 0.29.0, **Run environment** lists every registered system, keyed instance, and the application under test (AUT), including components with no observed activity. Expand a component to inspect preparation, startup, and cleanup phases with their status, duration, and failure. Registration describes the run's scope; test evidence shows what actually happened.
 
 Reading `stove.runComponents()` during configuration previews the current registrations. The inventory is captured when `run()` starts, updated live, and persisted by `stove-server` in SQLite or PostgreSQL. Failed startup and cleanup mark the run failed without inventing failed tests. Startup failures remain visible alongside successful cleanup. Older runs without inventory fall back to their reported system names.
 
@@ -120,13 +120,11 @@ See the [monitoring guide, scrape configuration, alert rules, and PromQL example
 
 === "Docker"
 
-    Pull a versioned multi-platform image from GHCR:
+    Pull the published GHCR image that matches the Stove version used by your tests:
 
     ```bash
-    docker pull ghcr.io/trendyol/stove-server:0.28.0
+    docker pull ghcr.io/trendyol/stove-server:0.29.0
     ```
-
-    Replace `0.28.0` with the Stove version used by your tests.
 
 Verify: `stove --version`.
 
@@ -228,7 +226,7 @@ docker run -d \
   -p 4040:4040 \
   -p 4041:4041 \
   -v stove-data:/data \
-  ghcr.io/trendyol/stove-server:0.28.0
+  ghcr.io/trendyol/stove-server:0.29.0
 ```
 
 ### Build the image
@@ -253,13 +251,15 @@ cd server/stove-server
 just postgres-up
 ```
 
-This builds the local Stove image, starts PostgreSQL 18, waits for it to become healthy, applies Stove migrations, and exposes:
+This builds the local Stove image, starts PostgreSQL 19, waits for it to become healthy, applies Stove migrations, and exposes:
 
 - dashboard, REST, admin, and MCP at `http://localhost:4040`;
 - gRPC ingestion at `localhost:4041`;
 - PostgreSQL at `localhost:5433`, using `stove` for the local-only database, user, and password.
 
 The PostgreSQL volume survives normal restarts. Use `just postgres-logs` to follow Stove, `just postgres-down` to stop both containers, or `just postgres-reset` to stop them and permanently delete the local database volume. Override ports or retention with `STOVE_HTTP_PORT`, `STOVE_GRPC_PORT`, `STOVE_POSTGRES_PORT`, `STOVE_RETENTION_PASSED_RUNS_PER_APP`, `STOVE_RETENTION_FAILED_RUNS_PER_APP`, and `STOVE_RETENTION_RULES` before running `just postgres-up`.
+
+If the volume contains a PostgreSQL 18 cluster, keep `postgres:18-alpine` in `compose.postgres.yml` until you migrate the cluster or restore a backup into PostgreSQL 19.
 
 For a shared installation, mount a PostgreSQL URL secret and choose how many completed runs to retain per application:
 
@@ -273,7 +273,7 @@ docker run -d \
   -e STOVE_DATABASE_URL_FILE=/run/secrets/stove-database-url \
   -e STOVE_RETENTION_PASSED_RUNS_PER_APP=3 \
   -e STOVE_RETENTION_FAILED_RUNS_PER_APP=5 \
-  ghcr.io/trendyol/stove-server:0.28.0
+  ghcr.io/trendyol/stove-server:0.29.0
 ```
 
 The container applies database migrations when it starts. PostgreSQL uses TLS by default; append `?sslmode=disable` only when the database intentionally has no TLS and the connection stays inside a trusted private network. No `/data` volume is needed with PostgreSQL.
@@ -316,7 +316,7 @@ spec:
       terminationGracePeriodSeconds: 15
       containers:
         - name: stove
-          image: ghcr.io/trendyol/stove-server:0.28.0
+          image: ghcr.io/trendyol/stove-server:0.29.0
           args: ["--config-file", "/etc/stove/stove.toml", "--no-skills-check"]
           ports:
             - { name: http, containerPort: 4040 }
@@ -345,7 +345,7 @@ After deployment:
 - Agents connect to the Streamable HTTP MCP endpoint at `http://stove.internal:4040/mcp`.
 - Test processes set `ingestion = DashboardIngestion.Grpc(host = "stove.internal", port = 4041)` so events reach the exposed gRPC port.
 
-The release workflow publishes exact (`0.28.0`), minor (`0.28`), major (`0`), and `latest` tags for stable releases. Pin the exact tag in production so a restart cannot pull a different server version. Keep that version aligned with the Stove dependencies used by the test process.
+The release workflow publishes exact (`0.29.0`), minor (`0.29`), major (`0`), and `latest` tags for stable releases. Pin the exact tag in production so a restart cannot pull a different server version. Keep that version aligned with the Stove dependencies used by the test process.
 
 !!! warning "Trusted networks only"
     The container does not add authentication or authorization. Expose ports `4040` and `4041` only through an internal network, firewall, VPN, or private ingress. Do not publish either port directly to the internet.
@@ -419,7 +419,7 @@ For profiling on the same deployment, configure `stove.profiling.serverUrl` sepa
 
 ## Application metrics
 
-Set `metricsUrl` to the full URL of a Prometheus text endpoint the test runner can reach:
+From 0.29.0, set `metricsUrl` to the full URL of a Prometheus text endpoint the test runner can reach:
 
 ```kotlin
 dashboard {
@@ -492,7 +492,7 @@ stove --database-url-file /run/secrets/stove/database-url
 
 PostgreSQL connections use TLS by default. Add `?sslmode=disable` only for a trusted PostgreSQL endpoint that intentionally has no TLS. Stove applies versioned migrations at startup. [Refinery](https://github.com/rust-db/refinery) owns migration discovery and history (`refinery_schema_history`); backend-specific SQL lives in parallel `server/stove-server/src/storage/migrations/sqlite/` and `server/stove-server/src/storage/migrations/postgres/` directories. [Diesel](https://github.com/diesel-rs/diesel) owns normal reads and writes. Raw SQL is limited to backend-specific coordination and queries whose CTE, JSON attribution, aggregation, or SQLite `rowid` behavior is not usefully expressed by the ORM.
 
-This storage rewrite is intentionally a clean break. Databases created by a server version that recorded migrations in `schema_migrations` are not upgraded or imported. Delete the local SQLite database, or recreate the PostgreSQL database/schema, before starting this version. Run metadata is stored as `JSONB` with a GIN `jsonb_path_ops` index, so dynamic exact-subset filters remain efficient without predeclaring keys.
+The [0.27 storage rewrite](../release-notes/0.27.x.md) did not import databases from versions that recorded migrations in `schema_migrations`. Those older installations need a new database or schema. Refinery-managed databases receive new migrations in place. Run metadata is stored as `JSONB` with a GIN `jsonb_path_ops` index, so dynamic exact-subset filters remain efficient without predeclaring keys.
 
 `--db` and `--fresh-start` are SQLite-only; Stove rejects `--fresh-start` when PostgreSQL is selected. `--clear` operates on the selected backend.
 

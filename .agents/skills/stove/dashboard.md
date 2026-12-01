@@ -1,9 +1,6 @@
-# Stove Dashboard — Metadata, Storage, and Administration
+# Stove Dashboard — Run Evidence, Storage, and Administration
 
-Use this guide when configuring run metadata, operating a shared Stove server, choosing SQLite or PostgreSQL, setting retention, filtering runs, or administering stored evidence. For agent tool calls after selecting a run, continue with [mcp.md](mcp.md).
-
-For continuous profiling and **Drill Down**, follow [profiling.md](profiling.md).
-Its upload URL is configured independently of dashboard event ingestion.
+Use this guide for run metadata, application metrics, heap snapshots, and shared server setup. For agent queries after choosing a run, see [mcp.md](mcp.md). For CPU and allocation profiles, see [profiling.md](profiling.md).
 
 ## Publish run metadata
 
@@ -54,6 +51,39 @@ and prefixed paths; the gateway can preserve or strip `/observe`. Public URLs ac
 query, or fragment. Event ingestion posts to `<baseUrl>/api/v1/events`; its base URL must not already include that
 endpoint, a query, or a fragment. Verify ingestion with a real test and open its returned citation through the gateway.
 Configure profiling uploads separately as described in [profiling.md](profiling.md).
+
+## Capture application metrics
+
+Application metrics snapshots start in 0.29.0. Check that the resolved `stove-dashboard` exposes `DashboardSystemOptions.metricsUrl` and that the target server lists `GET /api/v1/runs/{run_id}/application-metrics` in `/api-docs/openapi.json`. If either is missing, tell the user which build lacks support.
+
+Add `metricsUrl` to the existing dashboard setup:
+
+```kotlin
+dashboard {
+    DashboardSystemOptions(
+        appName = "checkout-api",
+        metricsUrl = "http://127.0.0.1:8080/actuator/prometheus"
+    )
+}
+```
+
+Use the full HTTP(S) URL of a Prometheus text endpoint, such as `/metrics` or `/actuator/prometheus`. The test runner makes the request; for a container, use the port published to the runner. Use a direct URL without credentials or a fragment. Stove does not follow redirects.
+
+During normal `Stove.stop()` teardown, Stove scrapes once before stopping the app. The deadline is five seconds and the response limit is 512 KiB. Open the exact run in **Drill Down → This run → Application Metrics** to search metrics, filter series by label, inspect histogram buckets, copy a metric link, or download the scrape.
+
+A scrape error appears in that view and leaves the test outcome unchanged. If the tab is absent, check that normal teardown ran and that the server received the capture. The run's REST endpoint returns `null` when no capture was recorded. Counters and histogram buckets may include activity from before the run. The dashboard stores the scrape and its label values with the run; choose data that dashboard readers may access.
+
+## Compare heap snapshots
+
+Heap diagnostics starts in 0.29.0. Use matching dashboard client and server builds. Keep the existing dashboard and runner, and import `heapDiagnostics` from `com.trendyol.stove.dashboard`. Add one capture source inside `Stove().with { ... }`:
+
+- **In-process HotSpot app:** `heapDiagnostics()` compares live object counts and shallow bytes for the entire test JVM.
+- **Separate JVM:** `heapDiagnostics(endpoint = "http://127.0.0.1:8080/actuator/heapdump")` pulls live HPROF from the app.
+- **Go app:** `heapDiagnostics(endpoint = "http://127.0.0.1:6060/debug/pprof/heap?gc=1", format = HeapEndpointFormat.GO_PPROF)` pulls binary heap profiles. Import `HeapEndpointFormat` from the same package. The result estimates live bytes and objects by allocation site. Here `gc=1` requests GC before each capture.
+
+Both endpoint captures must reach the same instance. No profiling agent is needed. Enable `retainedObjects = true` for HotSpot or HPROF when you need GC root paths. Heap capture can pause the app; keep endpoints private to the test environment.
+
+Open **Drill Down → This run → Memory** for startup versus shutdown changes and **Run history → Memory** for recurring growth. Compare similar workloads and runtimes before diagnosing a leak. See the [heap diagnostics guide](https://trendyol.github.io/stove/observability/heap-diagnostics/) for endpoint setup, or [MCP heap investigation](mcp.md#heap-investigation) for agent queries.
 
 ## Choose a storage backend
 

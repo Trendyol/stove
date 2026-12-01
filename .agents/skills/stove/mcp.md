@@ -165,6 +165,9 @@ Interactions with no `test_id` are unattributed by design (attribution is proven
 | `stove_interactions` | Mock exchanges + warnings for a test or whole run, incl. the unattributed lane |
 | `stove_raw_evidence` | Capped raw lookup for one entry, span, snapshot, interaction, or warning |
 | `stove_profiles` | Discover correlated recordings and bounded profiling queries; see [profiling.md](profiling.md) |
+| `stove_profile_trends` | Compare recurring sampled hotspots across retained runs |
+| `stove_heap_diagnostics` | Compare the startup and shutdown heap for one run |
+| `stove_heap_trends` | Find recurring heap growth in comparable runs |
 
 ## Token Budgeting
 
@@ -221,14 +224,21 @@ until the execution can be identified; do not silently switch runs.
 - Component docs: `docs/Components/21-mcp.md`
 - Dashboard component (data source): `docs/Components/18-dashboard.md`
 
+## Heap investigation
+
+Heap tools are available from 0.29.0. When the connected server advertises them, query `stove_heap_diagnostics` with the exact `run_id`. To find recurring growth, call `stove_heap_trends` with `app_name` and optional exact `metadata` selectors, then inspect a supporting run. Compare reports with the same capture source, runtime, and workload.
+
+Check `report.source` and `response_truncated`. JVM captures report class changes and can show GC root paths; Go captures estimate live bytes and objects by allocation site. A null report means there was no capture. A null delta means the change was not reported. For Prometheus snapshots, use [the dashboard or run REST endpoint](dashboard.md#capture-application-metrics).
+
 ## Profile-driven investigation
 
 Introduced in 0.28.0. For collection setup and JVM/Go support boundaries,
 read [profiling.md](profiling.md) before changing application configuration.
 
-If the server advertises `stove_profile_trends`, use it with an exact `app_name`
+From 0.29.0, if the server advertises `stove_profile_trends`, use it with an exact `app_name`
 and metadata selectors for comparable workloads to find recurring hotspots in
-retained passing runs. Optional `service` and `metric` narrow the survey. The
+recent retained runs. Active runs can have partial recordings, and failed runs
+may cover less work. Optional `service` and `metric` narrow the survey. The
 per-run shares align with the returned oldest-first run list for each series.
 Check `truncated` and coverage, then inspect the relevant run with
 `stove_profiles`. A rise in sampled share alone does not establish a slowdown.
