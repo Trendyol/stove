@@ -674,6 +674,15 @@ fn recorded_wire_cases() -> Vec<(proto::dashboard_event::Event, &'static str)> {
   };
   vec![
     (
+      Event::ApplicationMetrics(proto::ApplicationMetricsEvent {
+        captured_at: Some(ts(1_704_067_200)),
+        result: Some(proto::application_metrics_event::Result::Scrape(
+          "app_ready 1\n".into(),
+        )),
+      }),
+      "application_metrics",
+    ),
+    (
       Event::HeapDiagnostics(proto::HeapDiagnosticsEvent {
         runtime: "HotSpot".into(),
         baseline: Some(sample),
@@ -804,4 +813,41 @@ fn server_deletion_variant_matches_wire_and_schema() {
       .iter()
       .any(|variant| variant["properties"]["event_type"]["enum"][0] == event.event_type())
   );
+}
+
+#[test]
+fn application_metrics_are_stored_without_broadcasting_samples() {
+  use proto::{application_metrics_event::Result, dashboard_event::Event};
+  let svc = test_service();
+  let run_id = "metrics-capture";
+  let mut event = proto::DashboardEvent {
+    run_id: run_id.into(),
+    event: Some(Event::RunStarted(proto::RunStartedEvent {
+      app_name: "checkout".into(),
+      timestamp: Some(ts(1_704_067_200)),
+      ..Default::default()
+    })),
+    ..Default::default()
+  };
+  svc.ingest(&event).unwrap();
+  assert!(
+    svc
+      .repository
+      .get_application_metrics(run_id)
+      .unwrap()
+      .is_none()
+  );
+
+  let scrape = "# TYPE checkouts_total counter\ncheckouts_total 8\n";
+  event.event = Some(Event::ApplicationMetrics(proto::ApplicationMetricsEvent {
+    captured_at: Some(ts(1_704_067_200)),
+    result: Some(Result::Scrape(scrape.into())),
+  }));
+  let prepared = svc.prepare_event(&event).unwrap();
+  let live = serde_json::to_value(&prepared.live).unwrap();
+  assert_eq!(live["event_type"], "application_metrics");
+  assert_eq!(live["payload"], serde_json::json!({}));
+  svc.ingest(&event).unwrap();
+  let report = svc.repository.get_application_metrics(run_id).unwrap();
+  assert_eq!(serde_json::to_value(report).unwrap()["scrape"], scrape);
 }

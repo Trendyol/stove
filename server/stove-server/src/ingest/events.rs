@@ -33,6 +33,10 @@ pub enum PersistedDashboardEvent {
     run_id: String,
     environment: crate::proto::RunEnvironmentEvent,
   },
+  ApplicationMetrics {
+    run_id: String,
+    report_json: String,
+  },
   HeapDiagnostics {
     run_id: String,
     report_json: String,
@@ -139,6 +143,7 @@ impl LiveDashboardEvent {
       LiveDashboardPayload::MockInteraction(payload) => payload.id = temp_id,
       LiveDashboardPayload::MockWarning(payload) => payload.id = temp_id,
       LiveDashboardPayload::RunEnvironment(_)
+      | LiveDashboardPayload::ApplicationMetrics(_)
       | LiveDashboardPayload::HeapDiagnostics(_)
       | LiveDashboardPayload::RunDeleted(_)
       | LiveDashboardPayload::RunStarted(_)
@@ -154,6 +159,7 @@ impl LiveDashboardEvent {
 #[serde(tag = "event_type", content = "payload", rename_all = "snake_case")]
 pub enum LiveDashboardPayload {
   RunEnvironment(crate::proto::RunEnvironmentEvent),
+  ApplicationMetrics(LiveApplicationMetricsPayload),
   HeapDiagnostics(LiveHeapDiagnosticsPayload),
   RunStarted(LiveRunStartedPayload),
   RunDeleted(LiveRunDeletedPayload),
@@ -171,6 +177,7 @@ impl LiveDashboardPayload {
   const fn event_type(&self) -> &'static str {
     match self {
       Self::RunEnvironment(_) => "run_environment",
+      Self::ApplicationMetrics(_) => "application_metrics",
       Self::HeapDiagnostics(_) => "heap_diagnostics",
       Self::RunStarted(_) => "run_started",
       Self::RunDeleted(_) => "run_deleted",
@@ -188,6 +195,9 @@ impl LiveDashboardPayload {
 
 #[derive(Clone, Debug, Serialize, ToSchema)]
 pub struct LiveHeapDiagnosticsPayload {}
+
+#[derive(Clone, Debug, Serialize, ToSchema)]
+pub struct LiveApplicationMetricsPayload {}
 
 #[derive(Clone, Debug, Serialize, ToSchema)]
 pub struct LiveRunStartedPayload {

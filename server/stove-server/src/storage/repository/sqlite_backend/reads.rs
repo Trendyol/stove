@@ -18,6 +18,18 @@ use crate::storage::schema::sqlite::{
 };
 
 impl SqliteBackend {
+  pub fn get_application_metrics(&self, run_id: &str) -> Result<Option<String>> {
+    use crate::storage::schema::sqlite::run_application_metrics as metrics;
+    let mut db = self.lock_read();
+    Ok(
+      runs::table
+        .left_join(metrics::table.on(metrics::run_id.eq(runs::id)))
+        .filter(runs::id.eq(run_id))
+        .select(metrics::report.nullable())
+        .first(db.conn())?,
+    )
+  }
+
   pub fn get_heap_report(&self, run_id: &str) -> Result<Option<String>> {
     use crate::storage::schema::sqlite::run_heap_diagnostics as heap;
     let mut db = self.lock_read();

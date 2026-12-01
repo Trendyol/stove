@@ -1,6 +1,11 @@
 import type { MetadataFilter } from "../utils/metadata-filter";
 import type { RunListFilter } from "./run-queries";
 
+export const applicationMetricsKeys = {
+  all: ["application-metrics"] as const,
+  detail: (runId?: string) => [...applicationMetricsKeys.all, runId] as const,
+};
+
 export const heapKeys = {
   all: ["heap"] as const,
   detail: (runId: string) => ["heap", "run", runId] as const,
@@ -48,6 +53,7 @@ const DASHBOARD_ROOTS = new Set([
   "mock-warnings",
   "trace",
   "heap",
+  applicationMetricsKeys.all[0],
 ]);
 
 export function isDashboardDataQuery({ queryKey }: { queryKey: readonly unknown[] }): boolean {

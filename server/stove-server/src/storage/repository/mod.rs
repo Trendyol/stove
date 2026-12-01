@@ -24,6 +24,7 @@ mod explorer;
 mod heap;
 mod lifecycle;
 mod mapping;
+mod metrics;
 mod monitoring;
 mod postgres_backend;
 mod profiles;

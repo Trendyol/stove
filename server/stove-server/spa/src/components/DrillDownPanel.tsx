@@ -14,6 +14,7 @@ import {
   profileSeriesKey,
   shortMethod,
 } from "../utils/profiles";
+import { ApplicationMetricsPanel, useApplicationMetrics } from "./ApplicationMetricsPanel";
 import { HeapTrendsPanel, RunHeapPanel } from "./HeapDiagnosticsPanel";
 import { Icon } from "./Icon";
 import { ProfileFlameGraph } from "./ProfileFlameGraph";
@@ -54,7 +55,9 @@ export function DrillDownPanel({
   const inspection = view.kind === "inspection" ? view : undefined;
   const memoryInspection = view.kind === "memory-inspection" ? view.run : undefined;
   const historicalRun = inspection?.run ?? memoryInspection;
-  const [evidence, setEvidence] = useState<"profiles" | "memory">("profiles");
+  const [selectedEvidence, setEvidence] = useState<"profiles" | "memory" | "metrics">("profiles");
+  const metrics = useApplicationMetrics(!historicalRun ? run?.id : undefined);
+  const evidence = selectedEvidence === "metrics" && !metrics.data ? "profiles" : selectedEvidence;
   let title = "Drill Down";
   if (inspection) title = "Historical run profile";
   if (memoryInspection) title = "Historical run memory";
@@ -130,7 +133,10 @@ export function DrillDownPanel({
               type="button"
               className="profile-button"
               aria-pressed={view.kind === "history"}
-              onClick={() => onViewChange({ kind: "history" })}
+              onClick={() => {
+                if (evidence === "metrics") setEvidence("profiles");
+                onViewChange({ kind: "history" });
+              }}
             >
               Run history
             </button>
@@ -153,6 +159,16 @@ export function DrillDownPanel({
             >
               Memory
             </button>
+            {view.kind === "run" && metrics.data && (
+              <button
+                type="button"
+                className="profile-button"
+                aria-pressed={evidence === "metrics"}
+                onClick={() => setEvidence("metrics")}
+              >
+                Application Metrics
+              </button>
+            )}
           </fieldset>
         </div>
       )}
@@ -179,6 +195,9 @@ export function DrillDownPanel({
           }}
         />
       </div>
+      {view.kind === "run" && evidence === "metrics" && metrics.data && run && (
+        <ApplicationMetricsPanel key={run.id} capture={metrics.data} runId={run.id} />
+      )}
       {showRunMemory && run && <RunHeapPanel key={run.id} runId={run.id} live={live} />}
       <div hidden={!showMemoryHistory}>
         <HeapTrendsPanel

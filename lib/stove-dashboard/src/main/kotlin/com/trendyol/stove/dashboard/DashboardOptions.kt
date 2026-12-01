@@ -45,15 +45,26 @@ sealed interface DashboardIngestion {
  * @param appName Application name shown in the dashboard
  * @param metadata Key-value pairs attached to the run (e.g. team, pipeline id) for filtering in the dashboard
  * @param externalProfiling Native profiler settings exposed to process/container environment mappers.
+ * @param metricsUrl Optional Prometheus text endpoint reachable from the test runner.
  * @param ingestion Event transport. Defaults to plaintext gRPC at `localhost:4041`.
  */
 data class DashboardSystemOptions(
   val appName: String,
   val metadata: Map<String, String> = emptyMap(),
   val ingestion: DashboardIngestion = DashboardIngestion.Grpc(),
-  val externalProfiling: DashboardExternalProfilingOptions? = null
+  val externalProfiling: DashboardExternalProfilingOptions? = null,
+  val metricsUrl: String? = null
 ) : SystemOptions {
   init {
+    metricsUrl?.let {
+      val uri = runCatching { URI(it) }.getOrNull()
+      require(
+        uri != null && uri.scheme in setOf("http", "https") && uri.host != null &&
+          uri.rawUserInfo == null && uri.rawFragment == null
+      ) {
+        "Metrics endpoint must be an HTTP(S) URL without credentials or a fragment"
+      }
+    }
     externalProfiling?.let { requireValidProfilingServiceName(it.serviceName ?: appName) }
   }
 }

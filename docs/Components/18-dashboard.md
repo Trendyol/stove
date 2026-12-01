@@ -417,6 +417,23 @@ For profiling on the same deployment, configure `stove.profiling.serverUrl` sepa
   </div>
 </div>
 
+## Application metrics
+
+Set `metricsUrl` to the full URL of a Prometheus text endpoint the test runner can reach:
+
+```kotlin
+dashboard {
+    DashboardSystemOptions(
+        appName = "checkout-api",
+        metricsUrl = "http://127.0.0.1:8080/actuator/prometheus"
+    )
+}
+```
+
+Stove scrapes once, just before it stops the app. It waits up to five seconds and accepts up to 512 KiB. Open **Drill Down → This run → Application Metrics** to find a metric, filter its series by label, inspect histogram buckets, or download the scrape. If the scrape fails, the same view shows why and your test results stay the same.
+
+Counters and histogram buckets can include traffic from before the run. Stove saves the scrape with the run, including label values, so use an endpoint you’re comfortable sharing with dashboard readers.
+
 ## Data model
 
 ```

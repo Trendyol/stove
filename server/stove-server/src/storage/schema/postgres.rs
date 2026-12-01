@@ -200,3 +200,12 @@ diesel::table! {
 }
 
 diesel::allow_tables_to_appear_in_same_query!(runs, run_heap_diagnostics);
+
+diesel::table! {
+  run_application_metrics (run_id) {
+    run_id -> Text,
+    report -> Text,
+  }
+}
+
+diesel::allow_tables_to_appear_in_same_query!(runs, run_application_metrics);

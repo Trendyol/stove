@@ -19,6 +19,18 @@ use crate::storage::schema::postgres::{
 };
 
 impl PostgresBackend {
+  pub fn get_application_metrics(&self, run_id: &str) -> Result<Option<String>> {
+    use crate::storage::schema::postgres::run_application_metrics as metrics;
+    let mut db = self.checkout_read()?;
+    Ok(
+      runs::table
+        .left_join(metrics::table.on(metrics::run_id.eq(runs::id)))
+        .filter(runs::id.eq(run_id))
+        .select(metrics::report.nullable())
+        .first(&mut *db)?,
+    )
+  }
+
   pub fn get_heap_report(&self, run_id: &str) -> Result<Option<String>> {
     use crate::storage::schema::postgres::run_heap_diagnostics as heap;
     let mut db = self.checkout_read()?;

@@ -1,6 +1,7 @@
 import { appPath, type EvidenceFocus } from "../utils/location";
 import type { MetadataFilter } from "../utils/metadata-filter";
 import { isRunEnvironment } from "./environment";
+import type { components } from "./generated/schema";
 import * as schema from "./response-schemas";
 import type { RunListRequest } from "./run-queries";
 import type { TestListRequest } from "./test-queries";
@@ -94,6 +95,18 @@ export const api = {
       signal,
     );
   },
+  applicationMetrics: (runId: string, signal?: AbortSignal) =>
+    get(
+      `/runs/${encodePath(runId)}/application-metrics`,
+      nullable(
+        (value): value is components["schemas"]["MetricsCapture"] =>
+          isRecord(value) &&
+          typeof value.captured_at === "string" &&
+          ((value.status === "captured" && typeof value.scrape === "string") ||
+            (value.status === "failed" && typeof value.error === "string")),
+      ),
+      signal,
+    ),
   heapDiagnostics: (runId: string, signal?: AbortSignal) =>
     get(`/runs/${encodePath(runId)}/heap-diagnostics`, schema.isHeapDiagnostics, signal),
   heapTrends: (appName: string, metadata: MetadataFilter, signal?: AbortSignal) => {

@@ -13,7 +13,7 @@ import {
   mergeSpans,
   upsertTest,
 } from "./live-cache/records";
-import { dashboardKeys, heapKeys } from "./query-keys";
+import { applicationMetricsKeys, dashboardKeys, heapKeys } from "./query-keys";
 import { matchesRun, type RunListFilter, type RunPages } from "./run-queries";
 import type { TestPages } from "./test-queries";
 import type {
@@ -84,9 +84,17 @@ export function applyLiveDashboardEvents(
       .filter((event) => event.event_type === EVENT_TYPE.HEAP_DIAGNOSTICS)
       .map((event) => event.run_id),
   );
-  for (const runId of captures) refreshHeapQuery(queryClient, heapKeys.detail(runId));
+  for (const event of events) {
+    if (
+      event.event_type === EVENT_TYPE.APPLICATION_METRICS ||
+      event.event_type === EVENT_TYPE.RUN_ENDED
+    ) {
+      refreshEvidenceQuery(queryClient, applicationMetricsKeys.detail(event.run_id));
+    }
+  }
+  for (const runId of captures) refreshEvidenceQuery(queryClient, heapKeys.detail(runId));
   if (captures.size || events.some((event) => event.event_type === EVENT_TYPE.RUN_ENDED)) {
-    refreshHeapQuery(queryClient, heapKeys.historyRoot);
+    refreshEvidenceQuery(queryClient, heapKeys.historyRoot);
   }
   if (
     events.some(
@@ -103,7 +111,7 @@ export function applyLiveDashboardEvents(
   }
 }
 
-function refreshHeapQuery(client: QueryClient, queryKey: QueryKey) {
+function refreshEvidenceQuery(client: QueryClient, queryKey: QueryKey) {
   // A first request with no cached result can otherwise outlive this event.
   void client.cancelQueries({ queryKey });
   void client.invalidateQueries({ queryKey });
@@ -111,6 +119,7 @@ function refreshHeapQuery(client: QueryClient, queryKey: QueryKey) {
 
 function applyEvent(cache: LiveCacheBuffer, event: LiveDashboardEvent) {
   switch (event.event_type) {
+    case EVENT_TYPE.APPLICATION_METRICS:
     case EVENT_TYPE.HEAP_DIAGNOSTICS:
       return;
     case EVENT_TYPE.RUN_ENVIRONMENT:
@@ -270,8 +279,9 @@ function applyMockWarning(cache: LiveCacheBuffer, event: LiveEventOf<"mock_warni
 
 export function invalidateDashboardQueries(queryClient: QueryClient, runId?: string) {
   if (!runId) {
-    // A reconnect can race the first, still-empty request for either memory view.
+    // A reconnect can race the first, still-empty request for these evidence views.
     void queryClient.cancelQueries({ queryKey: heapKeys.all });
+    void queryClient.cancelQueries({ queryKey: applicationMetricsKeys.all });
     void queryClient.invalidateQueries();
     return;
   }
@@ -279,8 +289,9 @@ export function invalidateDashboardQueries(queryClient: QueryClient, runId?: str
   queryClient.invalidateQueries({ queryKey: ["runs"] });
   queryClient.invalidateQueries({ queryKey: ["run"] });
   queryClient.invalidateQueries({ queryKey: ["run-metadata"] });
-  refreshHeapQuery(queryClient, heapKeys.detail(runId));
-  refreshHeapQuery(queryClient, heapKeys.historyRoot);
+  refreshEvidenceQuery(queryClient, heapKeys.detail(runId));
+  refreshEvidenceQuery(queryClient, applicationMetricsKeys.detail(runId));
+  refreshEvidenceQuery(queryClient, heapKeys.historyRoot);
   queryClient.invalidateQueries({ queryKey: environmentKey(runId) });
   queryClient.invalidateQueries({ queryKey: ["linked", runId] });
   queryClient.invalidateQueries({ queryKey: ["focus", runId] });

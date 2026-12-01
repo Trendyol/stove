@@ -22,6 +22,7 @@ class DashboardSystem(
   private val options: DashboardSystemOptions
 ) : RunObserver,
   RunAware,
+  ApplicationResource,
   ExposesConfiguration,
   ReportEventListener,
   SpanEventListener,
@@ -137,6 +138,13 @@ class DashboardSystem(
   override fun onSpanRecorded(span: SpanInfo) = stove.publish(SpanRecorded(span))
   override fun onInteraction(interaction: MockInteraction) = stove.publish(InteractionObserved(interaction))
   override fun onWarning(warning: MockWarning) = stove.publish(WarningObserved(warning))
+
+  override suspend fun beforeApplicationStop() {
+    val url = options.metricsUrl ?: return
+    val run = lock.withLock { state as? ActiveRun } ?: return
+    val metrics = scrapeApplicationMetrics(url)
+    lock.withLock { if (state === run) run.emit { applicationMetrics = metrics } }
+  }
 
   override suspend fun stop() = close()
 

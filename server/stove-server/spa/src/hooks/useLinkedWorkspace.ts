@@ -44,6 +44,10 @@ export function useLinkedWorkspace(location: EvidenceLocation) {
     retry: false,
     refetchInterval: connected ? false : 5000,
   });
-  const tests = useTestPages(!testId && !location.focus ? runId : undefined, {}, connected);
+  const tests = useTestPages(
+    !testId && !location.focus && !location.metrics ? runId : undefined,
+    {},
+    connected,
+  );
   return { run, test, tests, connected };
 }

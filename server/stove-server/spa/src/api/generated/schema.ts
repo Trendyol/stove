@@ -311,6 +311,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{run_id}/application-metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/environment": {
         parameters: {
             query?: never;
@@ -921,6 +937,7 @@ export interface components {
              */
             run_idle_timeout_seconds: number;
         };
+        LiveApplicationMetricsPayload: Record<string, never>;
         LiveDashboardEvent: components["schemas"]["LiveDashboardPayload"] & {
             run_id: string;
             /** Format: int64 */
@@ -930,6 +947,10 @@ export interface components {
             /** @enum {string} */
             event_type: "run_environment";
             payload: components["schemas"]["RunEnvironmentEvent"];
+        } | {
+            /** @enum {string} */
+            event_type: "application_metrics";
+            payload: components["schemas"]["LiveApplicationMetricsPayload"];
         } | {
             /** @enum {string} */
             event_type: "heap_diagnostics";
@@ -1115,6 +1136,17 @@ export interface components {
         MetaResponse: {
             mcp: components["schemas"]["McpMeta"];
             stove_server_version: string;
+        };
+        MetricsCapture: {
+            captured_at: string;
+            scrape: string;
+            /** @enum {string} */
+            status: "captured";
+        } | {
+            captured_at: string;
+            error: string;
+            /** @enum {string} */
+            status: "failed";
         };
         /**
          * @description One completed exchange observed by a mock system (`WireMock` / gRPC Mock).
@@ -1974,6 +2006,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Run"] | null;
                 };
+            };
+        };
+    };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Exact Stove run */
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricsCapture"] | null;
+                };
+            };
+            /** @description Run not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

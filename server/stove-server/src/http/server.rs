@@ -54,7 +54,11 @@ pub fn create_router_with_public_url(
       run_routes()
         .merge(mock_routes())
         .merge(admin_routes())
-        .merge(crate::heap::http::routes()),
+        .merge(crate::heap::http::routes())
+        .route(
+          "/runs/{run_id}/application-metrics",
+          get(crate::application_metrics::get),
+        ),
     )
     .merge(crate::profiling::routes())
     .merge(super::openapi::router())

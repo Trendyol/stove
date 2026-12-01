@@ -422,6 +422,7 @@ export function createDemoBackend(SQL: SqlJsStatic, version: string) {
             const run = runs().find((item) => item.id === runId)!;
             return ok(demoProfileReport(run, rows("spans"), url.searchParams));
           }
+          if (!testId && suffix === "/application-metrics") return ok(null);
           if (!testId && suffix === "/heap-diagnostics") {
             return ok(demoHeapDiagnostics(runs().find((run) => run.id === runId)!));
           }
