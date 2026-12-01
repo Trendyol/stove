@@ -54,6 +54,11 @@ dependencies {
   testImplementation(projects.lib.stoveTracing)
 }
 
+tasks.named<Test>("test") {
+  // HTTP ingestion tests exercise the 64 MiB boundary.
+  environment("STOVE_HTTP_EVENT_LIMIT_MIB", "64")
+}
+
 val heapBenchmark by sourceSets.creating
 kotlin.target.compilations.getByName(heapBenchmark.name).associateWith(kotlin.target.compilations.getByName("main"))
 kover.currentProject.sources.excludedSourceSets.add(heapBenchmark.name)
