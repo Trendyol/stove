@@ -632,6 +632,7 @@ The explorer has direct write access to Stove's tables. Confirmation in the brow
 | `--db` | `~/.stove-dashboard.db` | persistence path; also `STOVE_DB` |
 | `--database-url` | unset | PostgreSQL URL; replaces SQLite. Also configurable with `STOVE_DATABASE_URL` |
 | `--database-url-file` | unset | file containing the PostgreSQL URL; also `STOVE_DATABASE_URL_FILE` |
+| `--http-event-limit-mib` | 64 | Max request size for `POST /api/v1/events`. Also `STOVE_HTTP_EVENT_LIMIT_MIB` or file property `http_event_limit_mib`. Set the same environment variable on the Stove test runner and align any gateway request limit. |
 | `--run-idle-timeout-seconds` | 3600 (1 hour) | initial idle timeout; `0` disables expiry. Also `STOVE_RUN_IDLE_TIMEOUT_SECONDS` or file property `run_idle_timeout_seconds`; persisted Admin changes override this seed |
 | `--retention-passed-runs-per-app` | 3 | passed runs kept per app; `0` is unlimited. Env: `STOVE_RETENTION_PASSED_RUNS_PER_APP` |
 | `--retention-failed-runs-per-app` | 5 | failed runs kept per app; `0` is unlimited. Env: `STOVE_RETENTION_FAILED_RUNS_PER_APP` |

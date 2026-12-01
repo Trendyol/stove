@@ -136,6 +136,24 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn post_event_accepts_payload_larger_than_axum_default() {
+    let (base_url, _) = spawn_server().await;
+    let mut event = run_started_event("run-http-large");
+    if let Some(proto::dashboard_event::Event::RunStarted(start)) = &mut event.event {
+      start.systems.push("x".repeat(3 * 1024 * 1024));
+    }
+
+    let response = reqwest::Client::new()
+      .post(format!("{base_url}/api/v1/events"))
+      .body(event.encode_to_vec())
+      .send()
+      .await
+      .unwrap();
+
+    assert_eq!(response.status(), reqwest::StatusCode::OK);
+  }
+
+  #[tokio::test]
   async fn post_event_marks_replayed_event_as_duplicate() {
     let (base_url, repository) = spawn_server().await;
     let client = reqwest::Client::new();
