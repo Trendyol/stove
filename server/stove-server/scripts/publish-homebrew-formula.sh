@@ -29,14 +29,14 @@ done
 # publication wins the race; an unchanged formula makes reruns idempotent.
 attempt_push() {
   local checkout_dir="$publish_dir/tap-$1"
-  git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/Trendyol/homebrew-trendyol-tap.git" "$checkout_dir" &&
+  git clone --depth 1 "https://trendyol-bot:${TAP_TOKEN}@github.com/Trendyol/homebrew-trendyol-tap.git" "$checkout_dir" &&
     cp "$publish_dir/$formula.rb" "$checkout_dir/$formula.rb" &&
     git -C "$checkout_dir" add "$formula.rb" &&
     if git -C "$checkout_dir" diff --cached --quiet; then
       echo "Formula already up to date in tap — nothing to push"
     else
-      git -C "$checkout_dir" config user.name "github-actions[bot]" &&
-        git -C "$checkout_dir" config user.email "github-actions[bot]@users.noreply.github.com" &&
+      git -C "$checkout_dir" config user.name "trendyol-bot" &&
+        git -C "$checkout_dir" config user.email "trendyol-bot@users.noreply.github.com" &&
         git -C "$checkout_dir" commit -m "$formula $version" &&
         git -C "$checkout_dir" push
     fi
