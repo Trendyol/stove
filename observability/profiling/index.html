@@ -2562,6 +2562,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#legacy-gradle-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Legacy Gradle setup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#running-from-intellij-and-ci" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3492,14 +3503,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../release-notes/0.28.0/" class="md-nav__link">
+      <a href="../../release-notes/0.29.0/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    0.28.0
+    0.29.0
   
 
     
@@ -3520,14 +3531,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../release-notes/unreleased/" class="md-nav__link">
+      <a href="../../release-notes/0.28.0/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Unreleased
+    0.28.0
   
 
     
@@ -3951,6 +3962,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#legacy-gradle-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Legacy Gradle setup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#running-from-intellij-and-ci" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4223,7 +4245,7 @@
 
 
 <h1 id="profiling-and-drill-down">Profiling and Drill Down<a class="headerlink" href="#profiling-and-drill-down" title="Permanent link">&para;</a></h1>
-<p><strong>Available in 0.28.0.</strong> The unified plugin DSL below requires the release after 0.28.0. Use matching Stove libraries, Gradle plugin, and Stove Server builds that include profiling. Stove 0.27.x does not include this feature.</p>
+<p>Continuous JVM and Go profiling is available from <strong>0.28.0</strong>. The unified Gradle plugin, <a href="#spot-recurring-bottlenecks-across-run-outcomes">run history trends</a>, and <a href="../heap-diagnostics/">heap diagnostics</a> are available from <strong>0.29.0</strong>. Use matching Stove libraries, Gradle plugin, and server. If you use 0.28.0, follow the <a href="#legacy-gradle-setup">legacy Gradle setup</a>.</p>
 <p>Stove collects continuous JVM and Go profiles during end-to-end tests and shows them in <strong>Drill Down</strong>. CPU, allocation, surviving-object, and lock samples help locate methods worth investigating before a performance problem reaches production. The existing Stove Server receives, converts, stores, and queries the recordings. Downstream users do not need to deploy Pyroscope or another profiling backend.</p>
 <h2 id="choose-the-right-evidence">Choose the right evidence<a class="headerlink" href="#choose-the-right-evidence" title="Permanent link">&para;</a></h2>
 <table>
@@ -4264,7 +4286,7 @@
 <tr>
 <th>Application under test</th>
 <th>What the plugin profiles</th>
-<th>Application profiling in Stove 0.28.0</th>
+<th>Application profiling options</th>
 </tr>
 </thead>
 <tbody>
@@ -4416,8 +4438,22 @@
 </span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">    </span><span class="n">DashboardSystemOptions</span><span class="p">(</span><span class="n">appName</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"checkout-api"</span><span class="p">)</span>
 </span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>Use the project's normal Kotest or JUnit lifecycle and pair Stove startup with <code>Stove.stop()</code>. The dashboard creates the run ID, starts profiling for that run, and flushes the last partial recording before ending it. Do not start a second Pyroscope agent independently in the same JVM; Stove needs ownership of that lifecycle.</p>
+<p>Use the project's normal Kotest or JUnit lifecycle and pair Stove startup with <code>Stove.stop()</code>. The dashboard starts profiling with the run ID and flushes the last partial recording before the run ends. Do not start a second Pyroscope agent independently in the same JVM; Stove needs ownership of that lifecycle.</p>
 <p>Profiling is independent of <code>stove.tracing.enabled</code>: setting <code>tracing.enabled.set(false)</code> disables OTel Java-agent wiring while an enabled <code>profiling</code> block still works. <code>tracing { enableSpanReceiver() }</code> is needed for receiving spans, not for uploading profiles.</p>
+<h3 id="legacy-gradle-setup">Legacy Gradle setup<a class="headerlink" href="#legacy-gradle-setup" title="Permanent link">&para;</a></h3>
+<p>On 0.28.0, apply <code>com.trendyol.stove.tracing</code> and use <code>stoveTracing</code> with explicit profiling enablement. Tracing is on by default with that plugin; set <code>enabled.set(false)</code> on <code>stoveTracing</code> for profiling alone. The <a href="../../release-notes/0.29.0/#one-stove-gradle-plugin">0.29.0 migration guide</a> shows how to move this configuration when upgrading.</p>
+<div class="language-kotlin highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">plugins</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">id</span><span class="p">(</span><span class="s">"com.trendyol.stove.tracing"</span><span class="p">)</span><span class="w"> </span><span class="n">version</span><span class="w"> </span><span class="s">"0.28.0"</span><span class="w"> </span><span class="p">}</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">stoveTracing</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">    </span><span class="n">serviceName</span><span class="p">.</span><span class="na">set</span><span class="p">(</span><span class="s">"checkout-api"</span><span class="p">)</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">    </span><span class="n">testTaskNames</span><span class="p">.</span><span class="na">set</span><span class="p">(</span><span class="n">listOf</span><span class="p">(</span><span class="s">"e2eTest"</span><span class="p">))</span>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">    </span><span class="n">profiling</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">        </span><span class="n">enabled</span><span class="p">.</span><span class="na">set</span><span class="p">(</span><span class="kc">true</span><span class="p">)</span>
+</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">        </span><span class="n">serverUrl</span><span class="p">.</span><span class="na">set</span><span class="p">(</span><span class="s">"http://localhost:4040"</span><span class="p">)</span>
+</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="w">        </span><span class="n">allocations</span><span class="p">.</span><span class="na">set</span><span class="p">(</span><span class="kc">true</span><span class="p">)</span>
+</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="p">}</span>
+</span></code></pre></div>
 <h3 id="running-from-intellij-and-ci">Running from IntelliJ and CI<a class="headerlink" href="#running-from-intellij-and-ci" title="Permanent link">&para;</a></h3>
 <p>Run the configured Gradle <code>Test</code> task, for example <code>./gradlew :your-project:e2eTest</code>. In IntelliJ, delegate test execution to Gradle, or launch that task from the Gradle tool window. IntelliJ's native <strong>Run Test</strong> runner bypasses the plugin's task wiring and does not attach this agent automatically.</p>
 <p>Recordings upload every ten seconds by default and once more during orderly teardown. A shorter run can therefore appear only after it finishes. A hard process kill cannot perform the final flush. Lowering the interval can improve visibility during a run, but cannot fix missing agent attachment, unsupported formats, or a wrong server address.</p>
@@ -4488,56 +4524,56 @@
 <p>Open a span in the application's test trace view and choose <strong>Drill Down · this span</strong>. If it has no profile ID, <strong>Drill Down · this trace</strong> searches tagged samples across that trace. The panel shows the scope and offers <strong>Show entire run</strong>. A trace search may include several local root spans; it does not claim samples belong to the selected child span.</p>
 <p>Short operations may receive no samples. Coroutine, reactive, and other asynchronous thread transitions are not guaranteed to retain profiling context; OTel context propagation alone does not prove correct sample attribution. An empty result means no matching samples were found, not that the operation did no work. Refresh after upload or teardown, then inspect the whole run if needed. Allocation/live profiles still do not prove memory leaks.</p>
 <p>To keep profiling without correlation:</p>
-<div class="language-kotlin highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">stove</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">    </span><span class="n">tracing</span><span class="w"> </span><span class="p">{}</span>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">    </span><span class="n">profiling</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">        </span><span class="n">traceCorrelation</span><span class="p">.</span><span class="na">set</span><span class="p">(</span><span class="kc">false</span><span class="p">)</span>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="p">}</span>
+<div class="language-kotlin highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">stove</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">    </span><span class="n">tracing</span><span class="w"> </span><span class="p">{}</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">    </span><span class="n">profiling</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">        </span><span class="n">traceCorrelation</span><span class="p">.</span><span class="na">set</span><span class="p">(</span><span class="kc">false</span><span class="p">)</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>Leaving out the <code>tracing {}</code> block also omits the OTel agent and extension while preserving profiling. IntelliJ must delegate tests to Gradle for all this wiring; native Run Test bypasses it. This extension applies only to JVM profiling. Go still needs explicit runtime profiling labels.</p>
 <h2 id="shared-stove-server-over-https">Shared Stove Server over HTTPS<a class="headerlink" href="#shared-stove-server-over-https" title="Permanent link">&para;</a></h2>
 <p>Use the same deployment for dashboard events and profiling. The two client settings are currently independent; the profiler does <strong>not</strong> inherit <code>DashboardIngestion.Http</code> automatically.</p>
-<div class="language-kotlin highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1">// build.gradle.kts</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="n">stove</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">    </span><span class="n">serviceName</span><span class="p">.</span><span class="na">set</span><span class="p">(</span><span class="s">"checkout-api"</span><span class="p">)</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">    </span><span class="n">profiling</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">        </span><span class="n">serverUrl</span><span class="p">.</span><span class="na">set</span><span class="p">(</span><span class="s">"https://stove.example.internal"</span><span class="p">)</span>
-</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="p">}</span>
-</span></code></pre></div>
-<div class="language-kotlin highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="c1">// Inside the existing Stove setup:</span>
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="n">dashboard</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">    </span><span class="n">DashboardSystemOptions</span><span class="p">(</span>
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">        </span><span class="n">appName</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"checkout-api"</span><span class="p">,</span>
-</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">        </span><span class="n">ingestion</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DashboardIngestion</span><span class="p">.</span><span class="na">Http</span><span class="p">(</span><span class="s">"https://stove.example.internal"</span><span class="p">)</span>
-</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="w">    </span><span class="p">)</span>
+<div class="language-kotlin highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="c1">// build.gradle.kts</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="n">stove</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">    </span><span class="n">serviceName</span><span class="p">.</span><span class="na">set</span><span class="p">(</span><span class="s">"checkout-api"</span><span class="p">)</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">    </span><span class="n">profiling</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">        </span><span class="n">serverUrl</span><span class="p">.</span><span class="na">set</span><span class="p">(</span><span class="s">"https://stove.example.internal"</span><span class="p">)</span>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="w">    </span><span class="p">}</span>
 </span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="p">}</span>
+</span></code></pre></div>
+<div class="language-kotlin highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="c1">// Inside the existing Stove setup:</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="n">dashboard</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">    </span><span class="n">DashboardSystemOptions</span><span class="p">(</span>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">        </span><span class="n">appName</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"checkout-api"</span><span class="p">,</span>
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">        </span><span class="n">ingestion</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DashboardIngestion</span><span class="p">.</span><span class="na">Http</span><span class="p">(</span><span class="s">"https://stove.example.internal"</span><span class="p">)</span>
+</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">    </span><span class="p">)</span>
+</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>Provide a base URL, not <code>/ingest</code> or <code>/api/v1/events</code>. The clients append their endpoint paths. TLS can terminate at the ingress; the test JVM must trust the presented certificate. For a gateway prefix, use the same prefix in both base URLs and configure the server's <a href="../../Components/18-dashboard/#open-evidence-from-a-report">public URL</a> and gateway routing consistently.</p>
 <p>The ingress must forward <code>POST /ingest</code> with its query parameters and multipart body, preserve <code>X-Stove-Run-Id</code>, <code>X-Stove-Service-Name</code>, and <code>X-Stove-Instance-Id</code>, and allow requests up to the server's 16 MiB upload limit. Dashboard events must reach the same logical storage so the referenced run exists. HTTPS does not change the recording format.</p>
 <h3 id="use-one-deployment-setting-in-local-runs-and-ci">Use one deployment setting in local runs and CI<a class="headerlink" href="#use-one-deployment-setting-in-local-runs-and-ci" title="Permanent link">&para;</a></h3>
 <p>To avoid configuring different destinations accidentally, read one environment variable in both places. <code>STOVE_SERVER_URL</code> below is a project convention explicitly wired by these snippets, not an automatically recognized Stove setting.</p>
-<div class="language-kotlin highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="c1">// build.gradle.kts; inside the existing stove configuration:</span>
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="n">stove</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">    </span><span class="n">profiling</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">        </span><span class="n">serverUrl</span><span class="p">.</span><span class="na">set</span><span class="p">(</span><span class="n">providers</span><span class="p">.</span><span class="na">environmentVariable</span><span class="p">(</span><span class="s">"STOVE_SERVER_URL"</span><span class="p">))</span>
-</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="p">}</span>
+<div class="language-kotlin highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="c1">// build.gradle.kts; inside the existing stove configuration:</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="n">stove</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">    </span><span class="n">profiling</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">        </span><span class="n">serverUrl</span><span class="p">.</span><span class="na">set</span><span class="p">(</span><span class="n">providers</span><span class="p">.</span><span class="na">environmentVariable</span><span class="p">(</span><span class="s">"STOVE_SERVER_URL"</span><span class="p">))</span>
+</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="p">}</span>
 </span></code></pre></div>
-<div class="language-kotlin highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="c1">// Test setup; inside the existing Stove().with { ... } block:</span>
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="n">dashboard</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">    </span><span class="n">DashboardSystemOptions</span><span class="p">(</span>
-</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">        </span><span class="n">appName</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"checkout-api"</span><span class="p">,</span>
-</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="w">        </span><span class="n">ingestion</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DashboardIngestion</span><span class="p">.</span><span class="na">Http</span><span class="p">(</span>
-</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="w">            </span><span class="n">requireNotNull</span><span class="p">(</span><span class="n">System</span><span class="p">.</span><span class="na">getenv</span><span class="p">(</span><span class="s">"STOVE_SERVER_URL"</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="w">                </span><span class="s">"STOVE_SERVER_URL must point to the shared Stove deployment"</span>
-</span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="w">            </span><span class="p">}</span>
-</span><span id="__span-11-9"><a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="w">        </span><span class="p">)</span>
-</span><span id="__span-11-10"><a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="w">    </span><span class="p">)</span>
-</span><span id="__span-11-11"><a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="p">}</span>
+<div class="language-kotlin highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="c1">// Test setup; inside the existing Stove().with { ... } block:</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="n">dashboard</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">    </span><span class="n">DashboardSystemOptions</span><span class="p">(</span>
+</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">        </span><span class="n">appName</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"checkout-api"</span><span class="p">,</span>
+</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="w">        </span><span class="n">ingestion</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DashboardIngestion</span><span class="p">.</span><span class="na">Http</span><span class="p">(</span>
+</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="w">            </span><span class="n">requireNotNull</span><span class="p">(</span><span class="n">System</span><span class="p">.</span><span class="na">getenv</span><span class="p">(</span><span class="s">"STOVE_SERVER_URL"</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="w">                </span><span class="s">"STOVE_SERVER_URL must point to the shared Stove deployment"</span>
+</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="w">            </span><span class="p">}</span>
+</span><span id="__span-12-9"><a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a><span class="w">        </span><span class="p">)</span>
+</span><span id="__span-12-10"><a id="__codelineno-12-10" name="__codelineno-12-10" href="#__codelineno-12-10"></a><span class="w">    </span><span class="p">)</span>
+</span><span id="__span-12-11"><a id="__codelineno-12-11" name="__codelineno-12-11" href="#__codelineno-12-11"></a><span class="p">}</span>
 </span></code></pre></div>
-<div class="language-shell highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="nv">STOVE_SERVER_URL</span><span class="o">=</span>https://stove.example.internal<span class="w"> </span>./gradlew<span class="w"> </span>:your-project:e2eTest
+<div class="language-shell highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="nv">STOVE_SERVER_URL</span><span class="o">=</span>https://stove.example.internal<span class="w"> </span>./gradlew<span class="w"> </span>:your-project:e2eTest
 </span></code></pre></div>
 <p>Set that variable in the CI job or IntelliJ's Gradle run configuration as well. Use a base URL without credentials, query parameters, fragments, or an endpoint suffix. <code>serviceName</code> still belongs in the outer <code>stove</code> configuration. <code>appName</code> groups dashboard runs; the service name identifies the profiled service within a run. Using the same name for a single application makes navigation easier.</p>
 <h3 id="routes-ports-and-gateway-prefixes">Routes, ports, and gateway prefixes<a class="headerlink" href="#routes-ports-and-gateway-prefixes" title="Permanent link">&para;</a></h3>
@@ -4589,7 +4625,7 @@
 </tbody>
 </table>
 <p>Apply any public prefix to <strong>all</strong> of these routes. With a base URL of <code>https://stove.example.internal/observe</code>, uploads go to <code>/observe/ingest</code> and <code>/observe/api/v1/events</code>. Configure the server with:</p>
-<div class="language-toml highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">public_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"https://stove.example.internal/observe"</span>
+<div class="language-toml highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">public_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"https://stove.example.internal/observe"</span>
 </span></code></pre></div>
 <p>Stove then serves both prefixed and root routes. The gateway may preserve <code>/observe</code> or strip it exactly once before forwarding to Stove. Keep that rule consistent; do not append the prefix twice. <code>public_url</code> controls server routes and generated links; it does not configure either client, provision TLS, or add authentication. Point clients directly at the final HTTPS address instead of relying on redirects of binary POST requests.</p>
 <p>Forward query values, the multipart boundary, and binary part bytes unchanged. Do not translate uploads into JSON or route <code>/ingest</code> to an OTel receiver. Preserve <code>Content-Type</code> and these headers:</p>
@@ -4722,19 +4758,19 @@
 <p>These profiles are not heap dumps, retained-size measurements, object reference paths, or proof of a memory leak. When survival or allocation patterns look suspicious, inspect the source and compare equivalent workloads, runtime settings, process counts, and recording windows. For startup-to-shutdown heap comparisons from a test JVM, HPROF, or Go pprof endpoint, enable <a href="../heap-diagnostics/">heap diagnostics</a>. A single sampled run cannot establish a leak.</p>
 <p>Hotspot and coverage findings include evidence and suggestions. Use them to identify a concrete hypothesis, change the relevant code, and rerun a comparable scenario. Sampling and warmup differences can move totals; Stove does not automatically declare performance regressions or fail tests based on profile findings.</p>
 <h2 id="spot-recurring-bottlenecks-across-run-outcomes">Spot recurring bottlenecks across run outcomes<a class="headerlink" href="#spot-recurring-bottlenecks-across-run-outcomes" title="Permanent link">&para;</a></h2>
-<p>Open <strong>Drill Down → Run history</strong>. Stove checks up to 10 retained runs for the selected application using the dashboard's metadata filters. It keeps services, metrics, and units separate, and skips missing profiles, profiles with fewer than 20 sample records, and runs whose profile query was truncated. Passed, failed, and active runs are eligible. Active profiles can be partial, and failed runs may cover less work.</p>
+<p>From 0.29.0, open <strong>Drill Down → Run history → Profiles</strong>. Stove checks up to 10 retained runs for the selected application using the dashboard's metadata filters. It keeps services, metrics, and units separate, and skips missing profiles, profiles with fewer than 20 sample records, and runs whose profile query was truncated. Passed, failed, and active runs are eligible. Active profiles can be partial, and failed runs may cover less work.</p>
 <p>A method is a <strong>recurring hotspot</strong> when its own work, excluding callees, accounts for at least 20% of the sampled value in at least two runs and at least half of the usable runs. Each run contributes its own percentage, so a large profile does not outweigh a smaller one. Expand a hotspot to see its run IDs, totals, and per-run shares. The chart shows the shares oldest to newest; the change is in percentage points from the first run to the last.</p>
 <p>Use metadata such as branch, environment, or CI job to compare similar workloads. Profile shares show where sampled work accumulated. A larger share alone does not establish that the method became slower.</p>
 <h2 id="agent-investigation-through-mcp">Agent investigation through MCP<a class="headerlink" href="#agent-investigation-through-mcp" title="Permanent link">&para;</a></h2>
 <p>Agents use the existing Stove Server <a href="../../Components/21-mcp/">MCP endpoint</a>. No separate profiling MCP server is required. Select the exact run first, then call:</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="p">{</span>
-</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"stove_profiles"</span><span class="p">,</span>
-</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="nt">"arguments"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">    </span><span class="nt">"run_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"exact-run-id"</span><span class="p">,</span>
-</span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">    </span><span class="nt">"service"</span><span class="p">:</span><span class="w"> </span><span class="s2">"checkout-api"</span><span class="p">,</span>
-</span><span id="__span-14-6"><a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="w">    </span><span class="nt">"metric"</span><span class="p">:</span><span class="w"> </span><span class="s2">"process_cpu:cpu"</span>
-</span><span id="__span-14-7"><a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-14-8"><a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a><span class="p">}</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="p">{</span>
+</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"stove_profiles"</span><span class="p">,</span>
+</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">  </span><span class="nt">"arguments"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">    </span><span class="nt">"run_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"exact-run-id"</span><span class="p">,</span>
+</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="w">    </span><span class="nt">"service"</span><span class="p">:</span><span class="w"> </span><span class="s2">"checkout-api"</span><span class="p">,</span>
+</span><span id="__span-15-6"><a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="w">    </span><span class="nt">"metric"</span><span class="p">:</span><span class="w"> </span><span class="s2">"process_cpu:cpu"</span>
+</span><span id="__span-15-7"><a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-15-8"><a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>The tool accepts <code>service</code>, <code>instance</code>, <code>metric</code>, <code>from_ms</code>, <code>until_ms</code>, <code>trace_id</code>, and <code>span_id</code>. Use returned metric names when querying allocations or locks. Trace/span selectors require correlation labels in the recording. JVM collection supplies them through the bundled extension when <code>traceCorrelation</code> and tracing are enabled. Use the span attribute <code>pyroscope.profile.id</code> as <code>span_id</code>; omit it for a trace-wide search. MCP follow-up calls preserve the active selectors. See <a href="#jvm-trace-to-profile-correlation">JVM trace-to-profile correlation</a> for scope and sampling limits.</p>
 <p>An optional <code>baseline_run_id</code> compares another run of the same application. Baseline comparisons permit only run-wide service/metric selectors, not time, instance, trace, or span filters. The response returns evidence for both runs rather than a normalized regression verdict. <code>stove_diagnose</code> also includes profiling, but its profile summary remains run-wide even when diagnosing one test.</p>

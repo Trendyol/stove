@@ -3580,14 +3580,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../release-notes/0.28.0/" class="md-nav__link">
+      <a href="../../release-notes/0.29.0/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    0.28.0
+    0.29.0
   
 
     
@@ -3608,14 +3608,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../release-notes/unreleased/" class="md-nav__link">
+      <a href="../../release-notes/0.28.0/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Unreleased
+    0.28.0
   
 
     
@@ -4418,7 +4418,7 @@ Install <code>stove-server</code>, run <code>stove</code>, add <code>dashboard {
 ></iframe>
 </p>
 <h2 id="run-environment-and-lifecycle">Run environment and lifecycle<a class="headerlink" href="#run-environment-and-lifecycle" title="Permanent link">&para;</a></h2>
-<p><strong>Run environment</strong> lists every registered system, keyed instance, and the application under test (AUT), including components with no observed activity. Expand a component to inspect preparation, startup, and cleanup phases with their status, duration, and failure. Registration describes the run's scope; test evidence shows what actually happened.</p>
+<p>From 0.29.0, <strong>Run environment</strong> lists every registered system, keyed instance, and the application under test (AUT), including components with no observed activity. Expand a component to inspect preparation, startup, and cleanup phases with their status, duration, and failure. Registration describes the run's scope; test evidence shows what actually happened.</p>
 <p>Reading <code>stove.runComponents()</code> during configuration previews the current registrations. The inventory is captured when <code>run()</code> starts, updated live, and persisted by <code>stove-server</code> in SQLite or PostgreSQL. Failed startup and cleanup mark the run failed without inventing failed tests. Startup failures remain visible alongside successful cleanup. Older runs without inventory fall back to their reported system names.</p>
 <p>The dashboard exports observations through one <code>stove.events</code> subscription. You can also register lifecycle callbacks in the Stove configuration, even when the dashboard is disabled.</p>
 <div class="language-kotlin highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">import</span><span class="w"> </span><span class="nn">com.trendyol.stove.events.SystemStarted</span>
@@ -4485,10 +4485,9 @@ Install <code>stove-server</code>, run <code>stove</code>, add <code>dashboard {
 <p>Download the right binary from <a href="https://github.com/Trendyol/stove/releases">releases</a> and add to <code>$PATH</code>.</p>
 </div>
 <div class="tabbed-block">
-<p>Pull a versioned multi-platform image from GHCR:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>docker<span class="w"> </span>pull<span class="w"> </span>ghcr.io/trendyol/stove-server:0.28.0
+<p>Pull the published GHCR image that matches the Stove version used by your tests:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>docker<span class="w"> </span>pull<span class="w"> </span>ghcr.io/trendyol/stove-server:0.29.0
 </span></code></pre></div>
-<p>Replace <code>0.28.0</code> with the Stove version used by your tests.</p>
 </div>
 </div>
 </div>
@@ -4557,7 +4556,7 @@ Install <code>stove-server</code>, run <code>stove</code>, add <code>dashboard {
 </span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">  </span>-p<span class="w"> </span><span class="m">4040</span>:4040<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="w">  </span>-p<span class="w"> </span><span class="m">4041</span>:4041<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="w">  </span>-v<span class="w"> </span>stove-data:/data<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="w">  </span>ghcr.io/trendyol/stove-server:0.28.0
+</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="w">  </span>ghcr.io/trendyol/stove-server:0.29.0
 </span></code></pre></div>
 <h3 id="build-the-image">Build the image<a class="headerlink" href="#build-the-image" title="Permanent link">&para;</a></h3>
 <p>Build from source at the repository root:</p>
@@ -4571,13 +4570,14 @@ Install <code>stove-server</code>, run <code>stove</code>, add <code>dashboard {
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="nb">cd</span><span class="w"> </span>server/stove-server
 </span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>just<span class="w"> </span>postgres-up
 </span></code></pre></div>
-<p>This builds the local Stove image, starts PostgreSQL 18, waits for it to become healthy, applies Stove migrations, and exposes:</p>
+<p>This builds the local Stove image, starts PostgreSQL 19, waits for it to become healthy, applies Stove migrations, and exposes:</p>
 <ul>
 <li>dashboard, REST, admin, and MCP at <code>http://localhost:4040</code>;</li>
 <li>gRPC ingestion at <code>localhost:4041</code>;</li>
 <li>PostgreSQL at <code>localhost:5433</code>, using <code>stove</code> for the local-only database, user, and password.</li>
 </ul>
 <p>The PostgreSQL volume survives normal restarts. Use <code>just postgres-logs</code> to follow Stove, <code>just postgres-down</code> to stop both containers, or <code>just postgres-reset</code> to stop them and permanently delete the local database volume. Override ports or retention with <code>STOVE_HTTP_PORT</code>, <code>STOVE_GRPC_PORT</code>, <code>STOVE_POSTGRES_PORT</code>, <code>STOVE_RETENTION_PASSED_RUNS_PER_APP</code>, <code>STOVE_RETENTION_FAILED_RUNS_PER_APP</code>, and <code>STOVE_RETENTION_RULES</code> before running <code>just postgres-up</code>.</p>
+<p>If the volume contains a PostgreSQL 18 cluster, keep <code>postgres:18-alpine</code> in <code>compose.postgres.yml</code> until you migrate the cluster or restore a backup into PostgreSQL 19.</p>
 <p>For a shared installation, mount a PostgreSQL URL secret and choose how many completed runs to retain per application:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span>--name<span class="w"> </span>stove<span class="w"> </span><span class="se">\</span>
@@ -4588,7 +4588,7 @@ Install <code>stove-server</code>, run <code>stove</code>, add <code>dashboard {
 </span><span id="__span-14-7"><a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="w">  </span>-e<span class="w"> </span><span class="nv">STOVE_DATABASE_URL_FILE</span><span class="o">=</span>/run/secrets/stove-database-url<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-14-8"><a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a><span class="w">  </span>-e<span class="w"> </span><span class="nv">STOVE_RETENTION_PASSED_RUNS_PER_APP</span><span class="o">=</span><span class="m">3</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-14-9"><a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a><span class="w">  </span>-e<span class="w"> </span><span class="nv">STOVE_RETENTION_FAILED_RUNS_PER_APP</span><span class="o">=</span><span class="m">5</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-14-10"><a id="__codelineno-14-10" name="__codelineno-14-10" href="#__codelineno-14-10"></a><span class="w">  </span>ghcr.io/trendyol/stove-server:0.28.0
+</span><span id="__span-14-10"><a id="__codelineno-14-10" name="__codelineno-14-10" href="#__codelineno-14-10"></a><span class="w">  </span>ghcr.io/trendyol/stove-server:0.29.0
 </span></code></pre></div>
 <p>The container applies database migrations when it starts. PostgreSQL uses TLS by default; append <code>?sslmode=disable</code> only when the database intentionally has no TLS and the connection stays inside a trusted private network. No <code>/data</code> volume is needed with PostgreSQL.</p>
 <h3 id="run-multiple-replicas">Run multiple replicas<a class="headerlink" href="#run-multiple-replicas" title="Permanent link">&para;</a></h3>
@@ -4622,7 +4622,7 @@ Install <code>stove-server</code>, run <code>stove</code>, add <code>dashboard {
 </span><span id="__span-15-23"><a id="__codelineno-15-23" name="__codelineno-15-23" href="#__codelineno-15-23"></a><span class="w">      </span><span class="nt">terminationGracePeriodSeconds</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">15</span>
 </span><span id="__span-15-24"><a id="__codelineno-15-24" name="__codelineno-15-24" href="#__codelineno-15-24"></a><span class="w">      </span><span class="nt">containers</span><span class="p">:</span>
 </span><span id="__span-15-25"><a id="__codelineno-15-25" name="__codelineno-15-25" href="#__codelineno-15-25"></a><span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stove</span>
-</span><span id="__span-15-26"><a id="__codelineno-15-26" name="__codelineno-15-26" href="#__codelineno-15-26"></a><span class="w">          </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/trendyol/stove-server:0.28.0</span>
+</span><span id="__span-15-26"><a id="__codelineno-15-26" name="__codelineno-15-26" href="#__codelineno-15-26"></a><span class="w">          </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/trendyol/stove-server:0.29.0</span>
 </span><span id="__span-15-27"><a id="__codelineno-15-27" name="__codelineno-15-27" href="#__codelineno-15-27"></a><span class="w">          </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"--config-file"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"/etc/stove/stove.toml"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"--no-skills-check"</span><span class="p p-Indicator">]</span>
 </span><span id="__span-15-28"><a id="__codelineno-15-28" name="__codelineno-15-28" href="#__codelineno-15-28"></a><span class="w">          </span><span class="nt">ports</span><span class="p">:</span>
 </span><span id="__span-15-29"><a id="__codelineno-15-29" name="__codelineno-15-29" href="#__codelineno-15-29"></a><span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> name</span><span class="p">:</span><span class="w"> </span><span class="nv">http</span><span class="p p-Indicator">,</span><span class="nt"> containerPort</span><span class="p">:</span><span class="w"> </span><span class="nv">4040</span><span class="w"> </span><span class="p p-Indicator">}</span>
@@ -4649,7 +4649,7 @@ Install <code>stove-server</code>, run <code>stove</code>, add <code>dashboard {
 <li>Agents connect to the Streamable HTTP MCP endpoint at <code>http://stove.internal:4040/mcp</code>.</li>
 <li>Test processes set <code>ingestion = DashboardIngestion.Grpc(host = "stove.internal", port = 4041)</code> so events reach the exposed gRPC port.</li>
 </ul>
-<p>The release workflow publishes exact (<code>0.28.0</code>), minor (<code>0.28</code>), major (<code>0</code>), and <code>latest</code> tags for stable releases. Pin the exact tag in production so a restart cannot pull a different server version. Keep that version aligned with the Stove dependencies used by the test process.</p>
+<p>The release workflow publishes exact (<code>0.29.0</code>), minor (<code>0.29</code>), major (<code>0</code>), and <code>latest</code> tags for stable releases. Pin the exact tag in production so a restart cannot pull a different server version. Keep that version aligned with the Stove dependencies used by the test process.</p>
 <div class="admonition warning">
 <p class="admonition-title">Trusted networks only</p>
 <p>The container does not add authentication or authorization. Expose ports <code>4040</code> and <code>4041</code> only through an internal network, firewall, VPN, or private ingress. Do not publish either port directly to the internet.</p>
@@ -4709,7 +4709,7 @@ Install <code>stove-server</code>, run <code>stove</code>, add <code>dashboard {
 </div>
 
 <h2 id="application-metrics">Application metrics<a class="headerlink" href="#application-metrics" title="Permanent link">&para;</a></h2>
-<p>Set <code>metricsUrl</code> to the full URL of a Prometheus text endpoint the test runner can reach:</p>
+<p>From 0.29.0, set <code>metricsUrl</code> to the full URL of a Prometheus text endpoint the test runner can reach:</p>
 <div class="language-kotlin highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="n">dashboard</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">    </span><span class="n">DashboardSystemOptions</span><span class="p">(</span>
 </span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="w">        </span><span class="n">appName</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"checkout-api"</span><span class="p">,</span>
@@ -4757,7 +4757,7 @@ Install <code>stove-server</code>, run <code>stove</code>, add <code>dashboard {
 </span><span id="__span-22-3"><a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>stove<span class="w"> </span>--database-url-file<span class="w"> </span>/run/secrets/stove/database-url
 </span></code></pre></div>
 <p>PostgreSQL connections use TLS by default. Add <code>?sslmode=disable</code> only for a trusted PostgreSQL endpoint that intentionally has no TLS. Stove applies versioned migrations at startup. <a href="https://github.com/rust-db/refinery">Refinery</a> owns migration discovery and history (<code>refinery_schema_history</code>); backend-specific SQL lives in parallel <code>server/stove-server/src/storage/migrations/sqlite/</code> and <code>server/stove-server/src/storage/migrations/postgres/</code> directories. <a href="https://github.com/diesel-rs/diesel">Diesel</a> owns normal reads and writes. Raw SQL is limited to backend-specific coordination and queries whose CTE, JSON attribution, aggregation, or SQLite <code>rowid</code> behavior is not usefully expressed by the ORM.</p>
-<p>This storage rewrite is intentionally a clean break. Databases created by a server version that recorded migrations in <code>schema_migrations</code> are not upgraded or imported. Delete the local SQLite database, or recreate the PostgreSQL database/schema, before starting this version. Run metadata is stored as <code>JSONB</code> with a GIN <code>jsonb_path_ops</code> index, so dynamic exact-subset filters remain efficient without predeclaring keys.</p>
+<p>The <a href="../../release-notes/0.27.x/">0.27 storage rewrite</a> did not import databases from versions that recorded migrations in <code>schema_migrations</code>. Those older installations need a new database or schema. Refinery-managed databases receive new migrations in place. Run metadata is stored as <code>JSONB</code> with a GIN <code>jsonb_path_ops</code> index, so dynamic exact-subset filters remain efficient without predeclaring keys.</p>
 <p><code>--db</code> and <code>--fresh-start</code> are SQLite-only; Stove rejects <code>--fresh-start</code> when PostgreSQL is selected. <code>--clear</code> operates on the selected backend.</p>
 <h2 id="fault-tolerance">Fault tolerance<a class="headerlink" href="#fault-tolerance" title="Permanent link">&para;</a></h2>
 <p>Dashboard is <strong>opt-in</strong> and <strong>non-blocking</strong>:</p>

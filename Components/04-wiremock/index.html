@@ -3439,14 +3439,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../release-notes/0.28.0/" class="md-nav__link">
+      <a href="../../release-notes/0.29.0/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    0.28.0
+    0.29.0
   
 
     
@@ -3467,14 +3467,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../release-notes/unreleased/" class="md-nav__link">
+      <a href="../../release-notes/0.28.0/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Unreleased
+    0.28.0
   
 
     
@@ -4222,7 +4222,7 @@ Register <code>wiremock { WireMockSystemOptions(port = 0) }</code> (port 0 = dyn
 </table>
 <h2 id="typed-mocks-from-openapi">Typed mocks from OpenAPI<a class="headerlink" href="#typed-mocks-from-openapi" title="Permanent link">&para;</a></h2>
 <h3 id="set-up-generation">Set up generation<a class="headerlink" href="#set-up-generation" title="Permanent link">&para;</a></h3>
-<p>Apply the Stove Gradle plugin at the same version as your Stove libraries (unreleased after 0.28.0). Keep your existing <code>stove-wiremock</code> dependency and normal WireMock registration. Register each contract in your Kotlin/JVM test project:</p>
+<p>Apply the Stove Gradle plugin at the same version as your Stove libraries (0.29.0 or later). Keep your existing <code>stove-wiremock</code> dependency and normal WireMock registration. Register each contract in your Kotlin/JVM test project:</p>
 <div class="language-kotlin highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">plugins</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">id</span><span class="p">(</span><span class="s">"com.trendyol.stove"</span><span class="p">)</span><span class="w"> </span><span class="n">version</span><span class="w"> </span><span class="s">"</span><span class="si">$</span><span class="n">stoveVersion</span><span class="s">"</span><span class="w"> </span><span class="p">}</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">stove</span><span class="w"> </span><span class="p">{</span>
