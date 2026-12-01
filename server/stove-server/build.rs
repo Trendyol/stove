@@ -11,6 +11,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     "cargo:rerun-if-changed=../../lib/stove-dashboard-api/src/main/proto/stove/dashboard/v1/dashboard_service.proto"
   );
   tonic_prost_build::configure()
+    .protoc_arg("--experimental_allow_proto3_optional")
     .build_server(true)
     .type_attribute(
       "stove.dashboard.v1.RunEnvironmentEvent",
