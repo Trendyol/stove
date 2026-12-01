@@ -78,8 +78,16 @@ graalvmNative {
   }
 }
 
-val nativeExecutable = tasks.named<org.graalvm.buildtools.gradle.tasks.BuildNativeImageTask>("nativeCompile")
-  .flatMap { it.outputFile }
+val nativeExecutable = tasks.named<org.graalvm.buildtools.gradle.tasks.BuildNativeImageTask>("nativeCompile") {
+  val runnerImage = providers.environmentVariable("ImageOS")
+    .zip(providers.environmentVariable("ImageVersion")) { image, version -> "$image/$version" }
+    .zip(providers.environmentVariable("RUNNER_ARCH")) { image, arch -> "$image/$arch" }
+  if (runnerImage.isPresent && providers.environmentVariable("GRAALVM_HOME").isPresent) {
+    // The plugin tracks GraalVM; the runner image identifies the C toolchain and system libraries.
+    inputs.property("runnerImage", runnerImage)
+    outputs.cacheIf("Native build uses the same GitHub runner image") { true }
+  }
+}.flatMap { it.outputFile }
 
 tasks.register<Test>("nativeE2eTest") {
   description = "Runs the same Stove browser scenarios against the native executable."

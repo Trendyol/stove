@@ -56,7 +56,7 @@ class StoveConfig : AbstractProjectConfig() {
       }
       oidc {
         OidcSystemOptions(
-          provider = if (keycloak) keycloakProvider(origin) else OidcProvider.Mock(port = providerPort, configure = { copy(rotateRefreshToken = true) }),
+          provider = if (keycloak) keycloakProvider(origin) else OidcProvider.Mock(configure = { copy(rotateRefreshToken = true) }),
           configureExposedConfiguration = {
             providerOrigin = io.ktor.http.Url(it.issuerUrl).let { url -> "${url.protocol.name}://${url.host}:${url.port}" }
             listOf("OIDC_ISSUER=${it.issuerUrl}")
@@ -123,7 +123,6 @@ class StoveConfig : AbstractProjectConfig() {
     var resourceOrigin = "http://localhost"
       private set
     private val appPort = PortFinder.findAvailablePort()
-    private val providerPort = PortFinder.findAvailablePort()
     val origin = "http://localhost:$appPort"
 
     private fun browserHttp(baseUrl: () -> String) = HttpClientSystemOptions(

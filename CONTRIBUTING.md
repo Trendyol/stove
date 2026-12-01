@@ -338,6 +338,10 @@ images on first use. Start with your affected module before running broader suit
 
 ### JVM and recipes
 
+The JVM build and both recipe workflows use `setup-gradle`'s default cache policy.
+Only `main` saves Gradle caches to GitHub, so entries that only a single PR can
+reuse do not crowd out the caches shared by all builds.
+
 ```sh
 # Main JVM build, tests, and aggregate coverage report
 mise exec -- ./gradlew build :koverXmlReport
