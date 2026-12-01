@@ -2750,6 +2750,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#application-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Application metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#data-model" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4160,6 +4171,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#application-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Application metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#data-model" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4686,42 +4708,53 @@ Install <code>stove-server</code>, run <code>stove</code>, add <code>dashboard {
   </div>
 </div>
 
+<h2 id="application-metrics">Application metrics<a class="headerlink" href="#application-metrics" title="Permanent link">&para;</a></h2>
+<p>Set <code>metricsUrl</code> to the full URL of a Prometheus text endpoint the test runner can reach:</p>
+<div class="language-kotlin highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="n">dashboard</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">    </span><span class="n">DashboardSystemOptions</span><span class="p">(</span>
+</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="w">        </span><span class="n">appName</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"checkout-api"</span><span class="p">,</span>
+</span><span id="__span-18-4"><a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="w">        </span><span class="n">metricsUrl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"http://127.0.0.1:8080/actuator/prometheus"</span>
+</span><span id="__span-18-5"><a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="w">    </span><span class="p">)</span>
+</span><span id="__span-18-6"><a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="p">}</span>
+</span></code></pre></div>
+<p>Stove scrapes once, just before it stops the app. It waits up to five seconds and accepts up to 512 KiB. Open <strong>Drill Down → This run → Application Metrics</strong> to find a metric, filter its series by label, inspect histogram buckets, or download the scrape. If the scrape fails, the same view shows why and your test results stay the same.</p>
+<p>Counters and histogram buckets can include traffic from before the run. Stove saves the scrape with the run, including label values, so use an endpoint you’re comfortable sharing with dashboard readers.</p>
 <h2 id="data-model">Data model<a class="headerlink" href="#data-model" title="Permanent link">&para;</a></h2>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>database
-</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>└── apps (one per appName)
-</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>    └── runs (one per test suite execution)
-</span><span id="__span-18-4"><a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a>        └── tests (one per test case)
-</span><span id="__span-18-5"><a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a>            ├── entries  (HTTP, DB, Kafka, ...)
-</span><span id="__span-18-6"><a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>            ├── spans    (OTel tree)
-</span><span id="__span-18-7"><a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a>            └── snapshots (system state at failure)
+<div class="language-text highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>database
+</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>└── apps (one per appName)
+</span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>    └── runs (one per test suite execution)
+</span><span id="__span-19-4"><a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>        └── tests (one per test case)
+</span><span id="__span-19-5"><a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>            ├── entries  (HTTP, DB, Kafka, ...)
+</span><span id="__span-19-6"><a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a>            ├── spans    (OTel tree)
+</span><span id="__span-19-7"><a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>            └── snapshots (system state at failure)
 </span></code></pre></div>
 <p>Admins can choose <strong>Browse by</strong> on <code>/admin</code> and select a recorded metadata field such as <code>gitlab.team</code>. The dashboard then shows a <strong>Team</strong> selector above <strong>Application</strong>; other fields use their own label, such as <strong>Environment</strong> or <strong>Region</strong>. The full metadata key is available in the label's tooltip.</p>
 <p>Choosing a value narrows the application list and its runs, tests, and evidence. An application appears if any retained run matches, and its summary reflects its latest matching run. The choice is remembered in that browser while switching applications and reloading. <strong>All values</strong> clears it. Existing run metadata filters further narrow the selected scope. Changing the admin field clears the previous scope, and open dashboards pick up the change within the five-second refresh interval. The admin setting persists across restarts on both SQLite and PostgreSQL.</p>
 <p>The sidebar can switch between retained runs and filter them by any number of metadata key/value pairs. Keys and values are selectable from those present in the application's retained runs, so users do not have to type CI identifiers manually. Every pair uses exact string matching and all supplied pairs must match.</p>
 <p>By default, Stove keeps the newest <strong>3 passed runs and 5 failed runs per application</strong>, counted independently. A green run cannot evict a failure. Set <code>--retention-passed-runs-per-app</code> / <code>STOVE_RETENTION_PASSED_RUNS_PER_APP</code> and <code>--retention-failed-runs-per-app</code> / <code>STOVE_RETENTION_FAILED_RUNS_PER_APP</code> to change the defaults. A limit of <code>0</code> keeps unlimited history for that outcome. Active runs are excluded. Runs are ordered by start time, end time, and the backend's stable tie-breaker. Ingestion protects a just-completed run through its receipt and live-event commit; a later retention pass removes it if it is outside its quota.</p>
 <p>Metadata overrides use the same exact matching as dashboard filters: <strong>OR within a key, AND across keys</strong>. Rules are ordered; the first matching rule wins. Each rule gets its own quota per application and outcome, separate from unmatched runs. Values listed together in a rule share that quota. An omitted outcome limit inherits the default; <code>0</code> means unlimited. An omitted <code>app_name</code> matches across applications, each with a separate quota. For example, keep 12 failures for checkout or payments on the main branch:</p>
-<div class="language-toml highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="n">retention_passed_runs_per_app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
-</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="n">retention_failed_runs_per_app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span>
-</span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>
-</span><span id="__span-19-4"><a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="k">[[retention_rules]]</span>
-</span><span id="__span-19-5"><a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="n">app_name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"checkout-api"</span>
-</span><span id="__span-19-6"><a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="n">failed_runs_per_app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">12</span>
-</span><span id="__span-19-7"><a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="k">[retention_rules.metadata]</span>
-</span><span id="__span-19-8"><a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a><span class="n">team</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"checkout"</span><span class="p">,</span><span class="w"> </span><span class="s2">"payments"</span><span class="p">]</span>
-</span><span id="__span-19-9"><a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="n">branch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"main"</span><span class="p">]</span>
+<div class="language-toml highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="n">retention_passed_runs_per_app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
+</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="n">retention_failed_runs_per_app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span>
+</span><span id="__span-20-3"><a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>
+</span><span id="__span-20-4"><a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="k">[[retention_rules]]</span>
+</span><span id="__span-20-5"><a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="n">app_name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"checkout-api"</span>
+</span><span id="__span-20-6"><a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a><span class="n">failed_runs_per_app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">12</span>
+</span><span id="__span-20-7"><a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a><span class="k">[retention_rules.metadata]</span>
+</span><span id="__span-20-8"><a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a><span class="n">team</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"checkout"</span><span class="p">,</span><span class="w"> </span><span class="s2">"payments"</span><span class="p">]</span>
+</span><span id="__span-20-9"><a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a><span class="n">branch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"main"</span><span class="p">]</span>
 </span></code></pre></div>
 <p>JSON configuration uses the same fields. CLI and environment variables accept <code>retention_rules</code> as a JSON array:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>stove<span class="w"> </span>--retention-rules<span class="w"> </span><span class="s1">'[{"metadata":{"team":["checkout"]},"failed_runs_per_app":12}]'</span>
-</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="c1"># Or:</span>
-</span><span id="__span-20-3"><a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="nb">export</span><span class="w"> </span><span class="nv">STOVE_RETENTION_RULES</span><span class="o">=</span><span class="s1">'[{"metadata":{"team":["checkout"]},"failed_runs_per_app":12}]'</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>stove<span class="w"> </span>--retention-rules<span class="w"> </span><span class="s1">'[{"metadata":{"team":["checkout"]},"failed_runs_per_app":12}]'</span>
+</span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="c1"># Or:</span>
+</span><span id="__span-21-3"><a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="nb">export</span><span class="w"> </span><span class="nv">STOVE_RETENTION_RULES</span><span class="o">=</span><span class="s1">'[{"metadata":{"team":["checkout"]},"failed_runs_per_app":12}]'</span>
 </span></code></pre></div>
 <p>CLI values take precedence over environment variables, then the configuration file. These values initialize a database's policy. Admin changes persist in both SQLite and PostgreSQL and take precedence on later starts; PostgreSQL replicas share the stored policy. Existing PostgreSQL single-limit settings are migrated to equal pass/fail limits. The old single-limit CLI, environment, config, and API fields have been removed.</p>
 <p>Use <strong>Admin → Retention</strong> to edit both defaults, add metadata rules, reorder them, or remove them. Select recorded metadata values or enter future values. Applying a policy replaces the entire policy and immediately prunes excess completed runs and their evidence. Rules require at least one metadata key with a non-empty value list and at least one outcome override; at most 100 rules are allowed.</p>
 <h2 id="storage-backends">Storage backends<a class="headerlink" href="#storage-backends" title="Permanent link">&para;</a></h2>
 <p>SQLite remains the zero-configuration default and stores data at <code>~/.stove-dashboard.db</code>. For a server shared by CI jobs, teams, and agents, configure PostgreSQL with either form:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>stove<span class="w"> </span>--database-url<span class="w"> </span><span class="s1">'postgresql://stove:secret@db.example/stove'</span>
-</span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="nv">STOVE_DATABASE_URL</span><span class="o">=</span><span class="s1">'postgresql://stove:secret@db.example/stove'</span><span class="w"> </span>stove
-</span><span id="__span-21-3"><a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>stove<span class="w"> </span>--database-url-file<span class="w"> </span>/run/secrets/stove/database-url
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>stove<span class="w"> </span>--database-url<span class="w"> </span><span class="s1">'postgresql://stove:secret@db.example/stove'</span>
+</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="nv">STOVE_DATABASE_URL</span><span class="o">=</span><span class="s1">'postgresql://stove:secret@db.example/stove'</span><span class="w"> </span>stove
+</span><span id="__span-22-3"><a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>stove<span class="w"> </span>--database-url-file<span class="w"> </span>/run/secrets/stove/database-url
 </span></code></pre></div>
 <p>PostgreSQL connections use TLS by default. Add <code>?sslmode=disable</code> only for a trusted PostgreSQL endpoint that intentionally has no TLS. Stove applies versioned migrations at startup. <a href="https://github.com/rust-db/refinery">Refinery</a> owns migration discovery and history (<code>refinery_schema_history</code>); backend-specific SQL lives in parallel <code>server/stove-server/src/storage/migrations/sqlite/</code> and <code>server/stove-server/src/storage/migrations/postgres/</code> directories. <a href="https://github.com/diesel-rs/diesel">Diesel</a> owns normal reads and writes. Raw SQL is limited to backend-specific coordination and queries whose CTE, JSON attribution, aggregation, or SQLite <code>rowid</code> behavior is not usefully expressed by the ORM.</p>
 <p>This storage rewrite is intentionally a clean break. Databases created by a server version that recorded migrations in <code>schema_migrations</code> are not upgraded or imported. Delete the local SQLite database, or recreate the PostgreSQL database/schema, before starting this version. Run metadata is stored as <code>JSONB</code> with a GIN <code>jsonb_path_ops</code> index, so dynamic exact-subset filters remain efficient without predeclaring keys.</p>
@@ -4848,19 +4881,19 @@ stored <code>stove_version</code>; if it is absent, the UI says "not reported" i
 </table>
 <p>Useful for CI artifact extraction, custom analyzers, or building tooling on top.</p>
 <p>The <code>metadata</code> query value is a URL-encoded JSON object. Values may be strings or arrays of strings: any value within one key matches, and every key must match:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>curl<span class="w"> </span>--get<span class="w"> </span><span class="s1">'http://localhost:4040/api/v1/runs'</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="w">  </span>--data-urlencode<span class="w"> </span><span class="s1">'app=checkout-api'</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-22-3"><a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="w">  </span>--data-urlencode<span class="w"> </span><span class="s1">'metadata={"team":"checkout","gitlab.pipeline_id":"12345"}'</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>curl<span class="w"> </span>--get<span class="w"> </span><span class="s1">'http://localhost:4040/api/v1/runs'</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="w">  </span>--data-urlencode<span class="w"> </span><span class="s1">'app=checkout-api'</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-23-3"><a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="w">  </span>--data-urlencode<span class="w"> </span><span class="s1">'metadata={"team":"checkout","gitlab.pipeline_id":"12345"}'</span>
 </span></code></pre></div>
 <p>The response is <code>{ "runs": [...], "next_cursor": "..." }</code>. Pages default to 50 runs; <code>limit</code> accepts 1–100. Pass <code>next_cursor</code> as <code>cursor</code> with the same app, status, and metadata filters to fetch older runs, until it is null. Cursors are opaque and are not a security boundary. Pages are ordered by start time and run ID, descending. They are not a snapshot: new runs before the cursor do not appear in later pages, and deleted runs disappear. The dashboard loads older runs on demand and obtains metadata choices across retained runs from <code>GET /api/v1/runs/metadata</code>.</p>
 <p>Agents can apply the same dynamic filter through <code>stove_runs</code>:</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="p">{</span>
-</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="w">  </span><span class="nt">"app_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"checkout-api"</span><span class="p">,</span>
-</span><span id="__span-23-3"><a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="w">  </span><span class="nt">"metadata"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-23-4"><a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="w">    </span><span class="nt">"team"</span><span class="p">:</span><span class="w"> </span><span class="s2">"checkout"</span><span class="p">,</span>
-</span><span id="__span-23-5"><a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="w">    </span><span class="nt">"gitlab.pipeline_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"12345"</span>
-</span><span id="__span-23-6"><a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-23-7"><a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a><span class="p">}</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="p">{</span>
+</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="w">  </span><span class="nt">"app_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"checkout-api"</span><span class="p">,</span>
+</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="w">  </span><span class="nt">"metadata"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="w">    </span><span class="nt">"team"</span><span class="p">:</span><span class="w"> </span><span class="s2">"checkout"</span><span class="p">,</span>
+</span><span id="__span-24-5"><a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="w">    </span><span class="nt">"gitlab.pipeline_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"12345"</span>
+</span><span id="__span-24-6"><a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-24-7"><a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a><span class="p">}</span>
 </span></code></pre></div>
 <h2 id="idle-run-cleanup">Idle run cleanup<a class="headerlink" href="#idle-run-cleanup" title="Permanent link">&para;</a></h2>
 <p>Running runs left behind by cancelled CI jobs or failed runners are permanently deleted after <strong>3600 seconds (1 hour)</strong> without newly committed ingestion. A background worker checks at startup and every 60 seconds, even without incoming requests. Deletion cascades to all tests, evidence, and ingestion receipts belonging to the run. Completed runs are unaffected; no additional status is introduced.</p>
@@ -4920,11 +4953,11 @@ stored <code>stove_version</code>; if it is absent, the UI says "not reported" i
 </table>
 <h3 id="database-explorer">Database explorer<a class="headerlink" href="#database-explorer" title="Permanent link">&para;</a></h3>
 <p>The database explorer is implemented by Stove itself and runs inside the Rust process; it does not require a sidecar or separate admin service. The UI provides table and column discovery, editable SELECT/INSERT/UPDATE/DELETE templates, a result grid, and confirmation before running a statement it considers mutating. The same operations are available through REST:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>curl<span class="w"> </span>http://localhost:4040/api/v1/admin/database/schema
-</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>
-</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:4040/api/v1/admin/database/query<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-24-5"><a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"sql":"SELECT id, app_name FROM runs ORDER BY started_at DESC","max_rows":100}'</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>curl<span class="w"> </span>http://localhost:4040/api/v1/admin/database/schema
+</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>
+</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:4040/api/v1/admin/database/query<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-25-4"><a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-25-5"><a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"sql":"SELECT id, app_name FROM runs ORDER BY started_at DESC","max_rows":100}'</span>
 </span></code></pre></div>
 <p>The query endpoint accepts one statement up to 64 KiB. <code>max_rows</code> defaults to 100 and is clamped to 1–500. PostgreSQL SELECT results use a server-side cursor and fetch only <code>max_rows + 1</code> records, so the <code>truncated</code> flag does not require materializing an unbounded result in Stove. PostgreSQL statements have a 10-second timeout. SQLite uses a dedicated peer connection and stops stepping through the result after the truncation check. Non-row statements return <code>affected_rows</code>; row values are returned as strings or <code>null</code>.</p>
 <p>The explorer has direct write access to Stove's tables. Confirmation in the browser is a safety prompt, not an authorization boundary, and direct SQL changes can violate application invariants. Keep the endpoint on a trusted operator network and prefer the purpose-built retention, purge, and clear controls for routine operations.</p>
@@ -5016,8 +5049,8 @@ stored <code>stove_version</code>; if it is absent, the UI says "not reported" i
 </table>
 <h2 id="acceptance-and-load-tests">Acceptance and load tests<a class="headerlink" href="#acceptance-and-load-tests" title="Permanent link">&para;</a></h2>
 <p>From <code>server/stove-server</code>, run the public-boundary acceptance suite with a Docker-compatible daemon available:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--test<span class="w"> </span>acceptance
-</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--test<span class="w"> </span>load<span class="w"> </span>--<span class="w"> </span>--nocapture
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--test<span class="w"> </span>acceptance
+</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--test<span class="w"> </span>load<span class="w"> </span>--<span class="w"> </span>--nocapture
 </span></code></pre></div>
 <p>The acceptance suite verifies the same ingestion, filtering, retention, administration, UI, and MCP behavior against SQLite and a disposable PostgreSQL instance created with <code>testcontainers</code> 0.28.0. The separate load test seeds 50,000 PostgreSQL runs, requires the planner to use the metadata GIN index, and mixes concurrent dashboard, REST, admin, and MCP reads under a configurable p95 latency budget. See <code>server/stove-server/acceptance-tests/README.md</code> for tuning variables and the manual browser workflow.</p>
 <h2 id="pairs-well-with">Pairs well with<a class="headerlink" href="#pairs-well-with" title="Permanent link">&para;</a></h2>
