@@ -48,7 +48,7 @@ fn pending_events_and_failed_work_are_cleaned_up_on_drop() {
 fn pending_ingestion_age_exposes_a_blocked_database_writer() {
   let repository = Arc::new(Repository::connect_sqlite(":memory:", &equal_retention(0)).unwrap());
   let ingestor = EventIngestor::new(repository.clone(), Arc::new(SseManager::new()));
-  let handle = repository.with_write_db_locked(|| {
+  let handle = repository.with_write_db_locked(|_| {
     let handle = std::thread::spawn(move || {
       ingestor.ingest(&proto::DashboardEvent {
         run_id: "pending-test".into(),

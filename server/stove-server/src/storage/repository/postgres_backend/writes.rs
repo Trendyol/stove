@@ -116,7 +116,7 @@ fn save_run_start_on(conn: &mut PgConnection, run: &RunStart<'_>) -> Result<()> 
   diesel::insert_into(runs::table)
     .values((
       runs::id.eq(run.run_id),
-      runs::last_activity_at.eq(super::lifecycle::database_now(conn)?),
+      runs::last_activity_at.eq(super::lifecycle::database_now()),
       runs::app_name.eq(run.app_name),
       runs::started_at.eq(run.started_at),
       runs::stove_version.eq(run.stove_version),

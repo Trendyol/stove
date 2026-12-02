@@ -21,6 +21,26 @@ pub(crate) fn migration_count() -> usize {
 }
 
 #[test]
+fn deleting_live_events_looks_up_receipts_by_index() {
+  let mut conn = Connection::open_in_memory().unwrap();
+  conn.execute_batch("PRAGMA foreign_keys=ON").unwrap();
+  run_migrations(&mut conn).unwrap();
+  let plan = conn
+    .prepare("EXPLAIN QUERY PLAN DELETE FROM live_events WHERE run_id='expired'")
+    .unwrap()
+    .query_map([], |row| row.get::<_, String>(3))
+    .unwrap()
+    .collect::<rusqlite::Result<Vec<_>>>()
+    .unwrap();
+  assert!(
+    plan
+      .iter()
+      .any(|step| step.contains("idx_dashboard_event_inbox_live_event_id")),
+    "{plan:?}"
+  );
+}
+
+#[test]
 fn lifecycle_backfills_receipts_and_gives_legacy_runs_a_fresh_grace_period() {
   let mut connection = Connection::open_in_memory().unwrap();
   embedded::migrations::runner()

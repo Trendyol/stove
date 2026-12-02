@@ -21,6 +21,7 @@ use utoipa_swagger_ui::{Config, SwaggerUi};
     super::routes::get_top_filter,
     super::routes::update_top_filter,
     super::routes::post_event,
+    super::routes::post_event_batch,
     super::routes::get_runs,
     super::routes::get_run_metadata_facets,
     super::routes::get_run,

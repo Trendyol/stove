@@ -19,12 +19,18 @@ import io.ktor.client.statement.bodyAsBytes
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import kotlinx.coroutines.CancellationException
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
 import java.util.concurrent.TimeUnit
 
 internal interface DashboardTransport {
   val name: String
+
+  val batchSize: Int get() = 1
+
+  suspend fun sendBatch(events: List<DashboardEvent>): Boolean = false
 
   suspend fun send(event: DashboardEvent): SendOutcome
 
@@ -37,6 +43,15 @@ internal sealed interface SendOutcome {
   data class Rejected(val reason: String) : SendOutcome
 
   data class Failed(val cause: Exception) : SendOutcome
+}
+
+private fun EventAck.outcomeFor(event: DashboardEvent, matchIdentity: Boolean = false): SendOutcome {
+  val matchesEvent = eventId == event.eventId && sequence == event.sequence
+  return if (accepted && (!matchIdentity || matchesEvent)) {
+    SendOutcome.Accepted
+  } else {
+    SendOutcome.Failed(IllegalStateException("Dashboard server did not commit event ${event.eventId}"))
+  }
 }
 
 internal fun DashboardIngestion.createTransport(): DashboardTransport = when (this) {
@@ -57,20 +72,18 @@ private class GrpcDashboardTransport(
   override val name: String = "gRPC"
 
   override suspend fun send(event: DashboardEvent): SendOutcome = try {
-    val ack = stub
+    stub
       .withDeadlineAfter(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
       .sendEvent(event)
-    if (ack.accepted) {
-      SendOutcome.Accepted
-    } else {
-      SendOutcome.Failed(IllegalStateException("Dashboard server did not commit event ${event.eventId}"))
-    }
+      .outcomeFor(event)
   } catch (error: StatusException) {
     if (error.status.code == Status.Code.INVALID_ARGUMENT) {
       SendOutcome.Rejected(error.status.description ?: "invalid event")
     } else {
       SendOutcome.Failed(error)
     }
+  } catch (cancelled: CancellationException) {
+    throw cancelled
   } catch (error: Exception) {
     SendOutcome.Failed(error)
   }
@@ -108,26 +121,39 @@ private class HttpDashboardTransport(private val eventsUri: URI) : DashboardTran
   }
 
   override val name: String = "HTTP"
+  override var batchSize: Int = 1
+    private set
+
+  override suspend fun sendBatch(events: List<DashboardEvent>): Boolean {
+    val bytes = ByteArrayOutputStream()
+    events.forEach { it.writeDelimitedTo(bytes) }
+    val body = bytes.toByteArray()
+    suspend fun submit() = post(body, events.last(), batch = true)
+    // A timeout can hide a committed batch. Retry the same IDs in one round trip.
+    return when (submit()) {
+      SendOutcome.Accepted -> true
+      is SendOutcome.Rejected -> false
+      is SendOutcome.Failed -> submit() == SendOutcome.Accepted
+    }
+  }
 
   override suspend fun send(event: DashboardEvent): SendOutcome = if (event.serializedSize > eventLimitBytes) {
     SendOutcome.Rejected("event exceeds the configured $eventLimitMiB MiB HTTP limit")
   } else {
-    postEvent(event)
+    post(event.toByteArray(), event)
   }
 
-  private suspend fun postEvent(event: DashboardEvent): SendOutcome = try {
-    val response = client.post(eventsUri.toString()) {
+  private suspend fun post(bytes: ByteArray, last: DashboardEvent, batch: Boolean = false): SendOutcome = try {
+    val response = client.post(if (batch) "$eventsUri/batch" else eventsUri.toString()) {
       contentType(PROTOBUF_CONTENT_TYPE)
       accept(PROTOBUF_CONTENT_TYPE)
-      setBody(event.toByteArray())
+      setBody(bytes)
     }
     val responseBody = response.bodyAsBytes()
     when (response.status) {
-      HttpStatusCode.OK -> EventAck.parseFrom(responseBody).let { ack ->
-        if (ack.accepted) {
-          SendOutcome.Accepted
-        } else {
-          SendOutcome.Failed(IllegalStateException("Dashboard server did not commit event ${event.eventId}"))
+      HttpStatusCode.OK -> EventAck.parseFrom(responseBody).outcomeFor(last, matchIdentity = batch).also { outcome ->
+        if (outcome == SendOutcome.Accepted) {
+          batchSize = response.headers["stove-event-batch-size"]?.toIntOrNull()?.coerceIn(1, MAX_BATCH_EVENTS) ?: 1
         }
       }
 
@@ -137,6 +163,8 @@ private class HttpDashboardTransport(private val eventsUri: URI) : DashboardTran
 
       else -> SendOutcome.Failed(IOException("Dashboard server responded with HTTP ${response.status.value}"))
     }
+  } catch (cancelled: CancellationException) {
+    throw cancelled
   } catch (error: Exception) {
     SendOutcome.Failed(error)
   }
@@ -144,6 +172,7 @@ private class HttpDashboardTransport(private val eventsUri: URI) : DashboardTran
   override fun close() = client.close()
 
   private companion object {
+    private const val MAX_BATCH_EVENTS = 128
     private const val DEFAULT_EVENT_LIMIT_MIB = 64
     private val PROTOBUF_CONTENT_TYPE = ContentType.parse("application/x-protobuf")
     private const val CONNECT_TIMEOUT_MS = 5_000L

@@ -390,7 +390,18 @@ DashboardSystemOptions(
 )
 ```
 
-With `DashboardIngestion.Http`, each event is sent as a protobuf-encoded `DashboardEvent` in the body of `POST <baseUrl>/api/v1/events` (`Content-Type: application/x-protobuf`) and acknowledged with a protobuf `EventAck`. The base URL may include the gateway path prefix but must not include `/api/v1/events`, a query, or a fragment. Queueing, retry, and auto-disable semantics are identical to the default `DashboardIngestion.Grpc` transport, and the server applies the same validation, deduplication, and live broadcast pipeline to both.
+With `DashboardIngestion.Http`, the first event is posted to `<baseUrl>/api/v1/events`. A server that supports batching advertises `Stove-Event-Batch-Size` on its protobuf acknowledgement. When events are already queued, the client sends up to 128 events (1 MiB) per request to `<baseUrl>/api/v1/events/batch`. A lone event is sent immediately; larger individual events use the single-event endpoint and its configured size limit. Older clients and servers continue to use single requests.
+
+The batch body is a sequence of length-delimited protobuf `DashboardEvent` messages. The server commits them in order and acknowledges the last event only after every commit succeeds. PostgreSQL groups up to 32 consecutive events from one run per transaction; run start and run end commit separately. A failed group rolls back, and previously committed groups remain safe to replay. If the acknowledgement is lost or a request fails transiently, the client retries the batch once with its original IDs. If that also fails, or the server rejects a batch, the client replays the events individually. The server deduplicates the committed prefix. Gateways should forward both POST routes and the capability header; include any gateway prefix in the base URL, but omit the endpoint path, query, and fragment.
+
+For a slow CI drain, first check that the response to a successful single-event POST includes the batch header and that subsequent requests reach the batch route. Without that negotiation, every event costs one gateway round trip.
+
+| Control | Default | What it changes |
+| --- | --- | --- |
+| `Stove.stop(gracefulTerminationWait = …)` | 30 seconds | How long the exporter waits without progress. It keeps draining past that interval while progress continues. |
+| `STOVE_HTTP_EVENT_LIMIT_MIB` | 64 MiB | The size allowed for one event. Align the runner, server, and gateway limits for large events. Raising it does not enlarge batches. |
+| HTTP batch size | Up to 128 events and 1 MiB | The client uses the server's advertised count, capped at 128. Both ceilings are implementation limits. It never waits to fill a batch. |
+| Events per storage transaction | PostgreSQL: up to 32; SQLite: 1 | Fixed by the backend. Larger PostgreSQL groups would save commits but hold locks longer when suites run together. |
 
 The server exposes its HTTP API documentation at `/swagger-ui` and its OpenAPI document at `/api-docs/openapi.json`. The ingestion request and response are binary protobuf payloads; the shared `.proto` files in `stove-dashboard-api` remain the authoritative message schema.
 
@@ -534,6 +545,7 @@ The server exposes REST endpoints for integration:
 | `GET /api/v1/top-filter` | configured browsing field, recorded keys, values, and matching application summaries |
 | `GET /api/v1/apps` | list registered apps |
 | `POST /api/v1/events` | ingest a protobuf-encoded `DashboardEvent`; responds with a protobuf `EventAck` |
+| `POST /api/v1/events/batch` | ingest ordered, length-delimited events; responds with the last `EventAck` |
 | `GET /api/v1/runs` | list runs in cursor-paginated pages, with optional app, status, and metadata filters |
 | `GET /api/v1/runs/metadata` | list metadata values and counts across matching runs |
 | `GET /api/v1/runs/{run}/environment` | registered components and lifecycle phases; `null` for runs without inventory |

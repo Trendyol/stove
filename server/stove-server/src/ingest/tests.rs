@@ -3,7 +3,7 @@ use crate::storage::repository::equal_retention;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::EventIngestor;
+use super::{EventIngestor, EventReads};
 use crate::proto;
 use crate::sse::manager::SseManager;
 use crate::storage::repository::Repository;
@@ -24,7 +24,7 @@ async fn sqlite_ingestion_waiting_for_the_writer_does_not_starve_async_work() {
   let locked_repository = svc.repository.clone();
   let (locked_tx, locked_rx) = std::sync::mpsc::sync_channel(1);
   let blocker = std::thread::spawn(move || {
-    locked_repository.with_write_db_locked(|| {
+    locked_repository.with_write_db_locked(|_| {
       locked_tx.send(()).unwrap();
       std::thread::sleep(Duration::from_millis(300));
     });
@@ -526,10 +526,13 @@ fn assert_wire_event(
   expected_tag: &str,
 ) {
   let prepared = service
-    .prepare_event(&proto::DashboardEvent {
-      run_id: "run-wire".to_string(),
-      event: Some(payload),
-      ..Default::default()
+    .repository
+    .with_write_db_locked(|conn| {
+      conn.prepare_event(&proto::DashboardEvent {
+        run_id: "run-wire".to_string(),
+        event: Some(payload),
+        ..Default::default()
+      })
     })
     .unwrap();
   let live = prepared.live.with_seq(42);
@@ -843,7 +846,10 @@ fn application_metrics_are_stored_without_broadcasting_samples() {
     captured_at: Some(ts(1_704_067_200)),
     result: Some(Result::Scrape(scrape.into())),
   }));
-  let prepared = svc.prepare_event(&event).unwrap();
+  let prepared = svc
+    .repository
+    .with_write_db_locked(|conn| conn.prepare_event(&event))
+    .unwrap();
   let live = serde_json::to_value(&prepared.live).unwrap();
   assert_eq!(live["event_type"], "application_metrics");
   assert_eq!(live["payload"], serde_json::json!({}));

@@ -42,29 +42,33 @@ impl EventIngestor {
 
   /// Commit an event transactionally before acknowledging it to the producer.
   pub(crate) fn ingest(&self, event: &proto::DashboardEvent) -> AppResult<proto::EventAck> {
-    let measurement = self.metrics().ingest();
-    let prepared = self.prepare_event(event)?;
-    let identity = EventIdentity {
-      event_id: if event.event_id.is_empty() {
-        Uuid::new_v4().to_string()
-      } else {
-        event.event_id.clone()
-      },
-      sequence: (event.sequence > 0).then_some(event.sequence),
-    };
-    let outcome = self
-      .repository
-      .commit_dashboard_event(&identity, &prepared)?;
-    if !outcome.duplicate {
-      self.sse_manager.notify_commit();
-    }
-    measurement.finish(outcome.duplicate);
-    Ok(proto::EventAck {
-      event_id: event.event_id.clone(),
-      sequence: event.sequence,
-      duplicate: outcome.duplicate,
+    self.ingest_batch(std::slice::from_ref(event))
+  }
+
+  pub(crate) fn ingest_batch(
+    &self,
+    events: &[proto::DashboardEvent],
+  ) -> AppResult<proto::EventAck> {
+    let last = events
+      .last()
+      .ok_or_else(|| AppError::InvalidEvent("empty event batch".into()))?;
+    let mut ack = proto::EventAck {
+      event_id: last.event_id.clone(),
+      sequence: last.sequence,
       ..Self::accepted_ack()
-    })
+    };
+    for group in self.repository.event_groups(events) {
+      let measurements: Vec<_> = group.iter().map(|_| self.metrics().ingest()).collect();
+      let duplicates = self.repository.commit_dashboard_group(group)?;
+      ack.duplicate = duplicates == group.len();
+      if !ack.duplicate {
+        self.sse_manager.notify_commit();
+      }
+      for (index, measurement) in measurements.into_iter().enumerate() {
+        measurement.finish(index < duplicates);
+      }
+    }
+    Ok(ack)
   }
 
   pub(crate) fn accepted_ack() -> proto::EventAck {
@@ -73,8 +77,31 @@ impl EventIngestor {
       ..Default::default()
     }
   }
+}
 
-  fn prepare_event(&self, event: &proto::DashboardEvent) -> AppResult<PreparedDashboardEvent> {
+impl From<&proto::DashboardEvent> for EventIdentity {
+  fn from(event: &proto::DashboardEvent) -> Self {
+    Self {
+      event_id: if event.event_id.is_empty() {
+        Uuid::new_v4().to_string()
+      } else {
+        event.event_id.clone()
+      },
+      sequence: (event.sequence > 0).then_some(event.sequence),
+    }
+  }
+}
+
+pub(crate) trait EventReads {
+  fn open_assertion(
+    &mut self,
+    run: &str,
+    test: &str,
+    key: &str,
+  ) -> AppResult<Option<crate::storage::models::OpenAssertion>>;
+  fn trace_test_id(&mut self, run: &str, trace: &str) -> AppResult<Option<String>>;
+
+  fn prepare_event(&mut self, event: &proto::DashboardEvent) -> AppResult<PreparedDashboardEvent> {
     let Some(inner_event) = &event.event else {
       warn!("Received DashboardEvent with no event payload");
       return Err(AppError::InvalidEvent(
@@ -107,15 +134,11 @@ impl EventIngestor {
       proto::dashboard_event::Event::EntryRecorded(inner) => {
         let correlation_key = preparers::assertion_correlation_key(inner)?;
         let open_assertion =
-          self
-            .repository
-            .get_open_assertion(&event.run_id, &inner.test_id, &correlation_key)?;
+          self.open_assertion(&event.run_id, &inner.test_id, &correlation_key)?;
         preparers::prepare_entry_recorded(&event.run_id, inner, open_assertion)
       }
       proto::dashboard_event::Event::SpanRecorded(inner) => {
-        let trace_test_id = self
-          .repository
-          .get_test_id_for_trace(&event.run_id, &inner.trace_id)?;
+        let trace_test_id = self.trace_test_id(&event.run_id, &inner.trace_id)?;
         preparers::prepare_span_recorded(&event.run_id, inner, trace_test_id)
       }
       proto::dashboard_event::Event::Snapshot(inner) => {

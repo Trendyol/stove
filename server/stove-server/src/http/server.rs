@@ -123,6 +123,12 @@ fn run_routes(http_event_limit_bytes: usize) -> Router<AppState> {
       "/events",
       post(super::routes::post_event).layer(DefaultBodyLimit::max(http_event_limit_bytes)),
     )
+    .route(
+      "/events/batch",
+      post(super::routes::post_event_batch).layer(DefaultBodyLimit::max(
+        http_event_limit_bytes.min(1024 * 1024),
+      )),
+    )
     .route("/runs", get(super::routes::get_runs))
     .route(
       "/runs/metadata",

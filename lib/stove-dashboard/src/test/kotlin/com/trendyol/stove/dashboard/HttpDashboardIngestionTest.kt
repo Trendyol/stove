@@ -4,25 +4,22 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import com.trendyol.stove.dashboard.api.DashboardEvent
 import com.trendyol.stove.dashboard.api.EventAck
-import com.trendyol.stove.dashboard.api.RunStartedEvent
 import com.trendyol.stove.system.Stove
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
-import kotlinx.coroutines.delay
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.time.Duration.Companion.milliseconds
 
 class HttpDashboardIngestionTest :
   FunSpec({
 
     test("dashboard system selects HTTP ingestion explicitly") {
       val received = CopyOnWriteArrayList<DashboardEvent>()
-      val server = startMockServer(received = received)
-
-      try {
+      startMockServer(received).use { server ->
         val system = DashboardSystem(
           Stove(),
           DashboardSystemOptions(
@@ -36,8 +33,6 @@ class HttpDashboardIngestionTest :
 
         received.first().hasRunStarted() shouldBe true
         received.last().hasRunEnded() shouldBe true
-      } finally {
-        server.stop(0)
       }
     }
 
@@ -62,28 +57,102 @@ class HttpDashboardIngestionTest :
 
     test("emits events to a running HTTP server") {
       val received = CopyOnWriteArrayList<DashboardEvent>()
-      val server = startMockServer(received = received)
-
-      try {
+      startMockServer(received).use { server ->
         val emitter = DashboardEmitter(DashboardIngestion.Http(server.baseUrl))
-        val event = DashboardEvent.newBuilder()
-          .setRunId("run-1")
-          .setRunStarted(RunStartedEvent.newBuilder().setAppName("test-app").build())
-          .build()
+        val event = runStartedEvent(1)
 
         emitter.tryEmit(event)
         emitter.tryEmit(event)
 
-        // Wait for async drain
-        delay(500.milliseconds)
         emitter.close()
 
         received.size shouldBe 2
         received[0].runId shouldBe "run-1"
         received.map { it.sequence } shouldBe listOf(1L, 2L)
         received.map { it.eventId }.toSet().size shouldBe 2
-      } finally {
-        server.stop(0)
+      }
+    }
+
+    test("retries an ambiguous batch with its original IDs in a single request") {
+      val received = CopyOnWriteArrayList<DashboardEvent>()
+      val queued = CountDownLatch(1)
+      val requests = CopyOnWriteArrayList<Boolean>()
+      val attempts = mutableListOf<String>()
+      startMockServer(received, batch = true, onRequest = { batched ->
+        requests += batched
+        queued.await(5, TimeUnit.SECONDS)
+      }) { event ->
+        if (event.sequence == 10L) attempts += event.eventId
+        if (event.sequence == 10L && attempts.size == 1) 503 else 200
+      }.use { server ->
+        val emitter = DashboardEmitter(DashboardIngestion.Http(server.baseUrl))
+        repeat(20) { emitter.tryEmit(runStartedEvent(1)) }
+        queued.countDown()
+        emitter.close()
+
+        requests.toList() shouldBe listOf(false, true, true)
+        attempts.size shouldBe 2
+        attempts.first() shouldBe attempts.last()
+        received.map { it.sequence } shouldBe (1L..20L).toList()
+      }
+    }
+
+    test("batches a backlog and replays a partially rejected batch without duplicates or sequence gaps") {
+      val received = CopyOnWriteArrayList<DashboardEvent>()
+      val batches = AtomicInteger()
+      val requests = AtomicInteger()
+      val duplicates = AtomicInteger()
+      val queued = CountDownLatch(1)
+      startMockServer(received, batch = true, onRequest = { batched ->
+        if (batched) batches.incrementAndGet()
+        requests.incrementAndGet()
+        queued.await(5, TimeUnit.SECONDS)
+      }) { event ->
+        when {
+          event.runStarted.appName == "invalid" -> 400
+
+          received.any { it.eventId == event.eventId } -> {
+            duplicates.incrementAndGet()
+            200
+          }
+
+          event.sequence != received.size + 1L -> 400
+
+          else -> 200
+        }
+      }.use { server ->
+        val emitter = DashboardEmitter(DashboardIngestion.Http(server.baseUrl))
+        repeat(150) { index ->
+          emitter.tryEmit(runStartedEvent(1, if (index == 10) "invalid" else index.toString()))
+        }
+        queued.countDown()
+        emitter.close()
+        received.map { it.runStarted.appName } shouldBe (0 until 150).filter { it != 10 }.map(Int::toString)
+        received.map { it.sequence } shouldBe (1L..149L).toList()
+        (duplicates.get() > 0) shouldBe true
+        (batches.get() >= 3) shouldBe true
+        (requests.get() < 75) shouldBe true
+      }
+    }
+
+    test("splits the backlog by size and run while preserving each run's sequence") {
+      val received = CopyOnWriteArrayList<DashboardEvent>()
+      val requests = CopyOnWriteArrayList<Boolean>()
+      val queued = CountDownLatch(1)
+      startMockServer(received, batch = true, onRequest = { batched ->
+        requests += batched
+        queued.await(5, TimeUnit.SECONDS)
+      }).use { server ->
+        val emitter = DashboardEmitter(DashboardIngestion.Http(server.baseUrl))
+        val large = runStartedEvent(1, "x".repeat(600 * 1024))
+        val events = listOf(runStartedEvent(1), runStartedEvent(1), large, large, runStartedEvent(2), runStartedEvent(1))
+        events.forEach(emitter::tryEmit)
+        queued.countDown()
+        emitter.close()
+
+        requests.toList() shouldBe listOf(false, true, false, false, false)
+        received.map { it.runId } shouldBe events.map { it.runId }
+        received.map { it.sequence } shouldBe listOf(1L, 2L, 3L, 4L, 1L, 5L)
       }
     }
 
@@ -94,21 +163,8 @@ class HttpDashboardIngestionTest :
         maxFailures = 2
       )
 
-      // These should not throw
-      repeat(10) {
-        emitter.tryEmit(
-          DashboardEvent.newBuilder()
-            .setRunId("run-1")
-            .setRunStarted(RunStartedEvent.newBuilder().setAppName("test").build())
-            .build()
-        )
-      }
-
-      // Wait for the drain loop to process and fail
-      delay(2000.milliseconds)
+      repeat(10) { emitter.tryEmit(runStartedEvent(it)) }
       emitter.close()
-
-      // If we get here without exception, the test passes
     }
 
     test("keeps emitting after per-event rejections (HTTP 400 and 413)") {
@@ -116,41 +172,33 @@ class HttpDashboardIngestionTest :
       // These are per-event validation errors, not transport outages, so they must NOT trip
       // the consecutive-failure auto-disable. A subsequent valid event must still be delivered.
       val received = CopyOnWriteArrayList<DashboardEvent>()
-      val server = startMockServer(received = received) { event ->
+      startMockServer(received) { event ->
         when (event.runStarted.appName) {
           "bad" -> 400
           "oversized" -> 413
           else -> 200
         }
-      }
-
-      try {
+      }.use { server ->
         val emitter = DashboardEmitter(DashboardIngestion.Http(server.baseUrl), maxFailures = 2)
-        val event = runStartedEvent(1)
-        emitter.tryEmit(event)
+        emitter.tryEmit(runStartedEvent(1))
         for (name in listOf("bad", "bad", "oversized", "x".repeat(64 * 1024 * 1024))) {
-          emitter.tryEmit(event.toBuilder().setRunStarted(event.runStarted.toBuilder().setAppName(name)).build())
+          emitter.tryEmit(runStartedEvent(1, name))
         }
-        emitter.tryEmit(event.toBuilder().setRunStarted(event.runStarted.toBuilder().setAppName("x".repeat(3 * 1024 * 1024))).build())
+        emitter.tryEmit(runStartedEvent(1, "x".repeat(3 * 1024 * 1024)))
 
-        delay(1000.milliseconds)
         emitter.close()
 
         received.map { it.sequence } shouldBe listOf(1L, 2L)
-      } finally {
-        server.stop(0)
       }
     }
 
     test("auto-disables on consecutive server failures (HTTP 500)") {
       val attempts = AtomicInteger(0)
       val received = CopyOnWriteArrayList<DashboardEvent>()
-      val server = startMockServer(received = received) {
+      startMockServer(received) {
         attempts.incrementAndGet()
         500
-      }
-
-      try {
+      }.use { server ->
         val emitter = DashboardEmitter(
           DashboardIngestion.Http(server.baseUrl),
           maxFailures = 3
@@ -158,24 +206,19 @@ class HttpDashboardIngestionTest :
 
         repeat(10) { index -> emitter.tryEmit(runStartedEvent(index)) }
 
-        delay(1500.milliseconds)
         emitter.close()
 
         // Once disabled after maxFailures, no further events are attempted against the server.
         attempts.get() shouldBe 3
-      } finally {
-        server.stop(0)
       }
     }
 
     test("close drains queued events before shutting down") {
       val received = CopyOnWriteArrayList<DashboardEvent>()
-      val server = startMockServer(received = received) {
+      startMockServer(received) {
         Thread.sleep(12)
         200
-      }
-
-      try {
+      }.use { server ->
         val emitter = DashboardEmitter(DashboardIngestion.Http(server.baseUrl))
         val totalEvents = 350
 
@@ -186,34 +229,48 @@ class HttpDashboardIngestionTest :
         emitter.close()
 
         received.size shouldBe totalEvents
-      } finally {
-        server.stop(0)
       }
     }
   })
 
-private class MockHttpServer(val server: HttpServer, val baseUrl: String) {
-  fun stop(delay: Int) = server.stop(delay)
+private class MockHttpServer(private val server: HttpServer) : AutoCloseable {
+  val baseUrl = "http://127.0.0.1:${server.address.port}"
+
+  override fun close() = server.stop(0)
 }
 
 private fun startMockServer(
   received: MutableList<DashboardEvent>,
+  batch: Boolean = false,
+  onRequest: (Boolean) -> Unit = {},
   respond: (DashboardEvent) -> Int = { 200 }
 ): MockHttpServer {
   val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
   server.createContext("/api/v1/events") { exchange: HttpExchange ->
-    val event = DashboardEvent.parseFrom(exchange.requestBody.readBytes())
-    val status = respond(event)
+    val batched = exchange.requestURI.path.endsWith("/batch")
+    onRequest(batched)
+    val events = if (batched && batch) {
+      generateSequence { DashboardEvent.parseDelimitedFrom(exchange.requestBody) }.toList()
+    } else {
+      listOf(DashboardEvent.parseFrom(exchange.requestBody.readBytes()))
+    }
+    var status = 200
+    for (event in events) {
+      status = respond(event)
+      if (status != 200) break
+      if (!batch || received.none { it.eventId == event.eventId }) received.add(event)
+    }
     if (status == 200) {
-      received.add(event)
+      val event = events.last()
+      if (batch) exchange.responseHeaders.add("stove-event-batch-size", "64")
       val ack = EventAck.newBuilder()
         .setAccepted(true)
         .setEventId(event.eventId)
         .setSequence(event.sequence)
         .build()
       exchange.responseHeaders.add("Content-Type", "application/x-protobuf")
-      exchange.sendResponseHeaders(200, ack.toByteArray().size.toLong())
-      exchange.responseBody.use { it.write(ack.toByteArray()) }
+      exchange.sendResponseHeaders(200, ack.serializedSize.toLong())
+      exchange.responseBody.use(ack::writeTo)
     } else {
       val body = "rejected".toByteArray()
       exchange.sendResponseHeaders(status, body.size.toLong())
@@ -221,15 +278,5 @@ private fun startMockServer(
     }
   }
   server.start()
-  return MockHttpServer(server, "http://127.0.0.1:${server.address.port}")
+  return MockHttpServer(server)
 }
-
-private fun runStartedEvent(index: Int): DashboardEvent =
-  DashboardEvent.newBuilder()
-    .setRunId("run-$index")
-    .setRunStarted(
-      RunStartedEvent.newBuilder()
-        .setAppName("test-app")
-        .build()
-    )
-    .build()

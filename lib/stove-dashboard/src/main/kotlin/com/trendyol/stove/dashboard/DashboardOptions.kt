@@ -16,7 +16,7 @@ sealed interface DashboardIngestion {
     }
   }
 
-  /** Uses `POST <baseUrl>/api/v1/events` over HTTP(S). */
+  /** Uses HTTP(S), batching queued events when the server advertises support. */
   data class Http(val baseUrl: String) : DashboardIngestion {
     internal val eventsUri: URI
 

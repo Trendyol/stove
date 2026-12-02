@@ -20,7 +20,7 @@ import kotlin.time.Duration.Companion.seconds
 class DashboardObservationsTest : FunSpec({
   test("test duration and timestamps use observation time even when exported together") {
     val received = CopyOnWriteArrayList<DashboardEvent>()
-    val server = startMockServer(received, port = 0)
+    val server = startGrpcServer(received)
     try {
       Stove().use { stove ->
         val dashboard = DashboardSystem(stove, DashboardSystemOptions("time", ingestion = DashboardIngestion.Grpc(port = server.port)))
@@ -46,7 +46,7 @@ class DashboardObservationsTest : FunSpec({
 
   test("closing rejects an event handler and discards conversion that finishes after finalization") {
     val received = CopyOnWriteArrayList<DashboardEvent>()
-    val server = startMockServer(received, port = 0)
+    val server = startGrpcServer(received)
     val entered = CompletableFuture<Unit>()
     val release = CompletableFuture<Unit>()
     lateinit var dashboard: DashboardSystem
@@ -81,7 +81,7 @@ class DashboardObservationsTest : FunSpec({
 
   test("a failed observation drain still finalizes the run once") {
     val received = CopyOnWriteArrayList<DashboardEvent>()
-    val server = startMockServer(received, port = 0)
+    val server = startGrpcServer(received)
     try {
       val stove = Stove()
       val dashboard = DashboardSystem(stove, DashboardSystemOptions("drain", ingestion = DashboardIngestion.Grpc(port = server.port)))

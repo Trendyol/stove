@@ -5,6 +5,7 @@ use diesel::sql_types::Text;
 
 use super::SqliteBackend;
 use crate::error::Result;
+use crate::ingest::EventReads;
 use crate::storage::models::{
   AppSummary, Entry, MockInteraction, MockWarning, OpenAssertion, Run, Snapshot, Span, Test,
 };
@@ -314,46 +315,8 @@ impl SqliteBackend {
     )
   }
 
-  pub fn get_open_assertion(
-    &self,
-    run_id: &str,
-    test_id: &str,
-    correlation_key: &str,
-  ) -> Result<Option<OpenAssertion>> {
-    let mut db = self.lock_read();
-    let row = diesel::sql_query(
-      "WITH latest AS (
-         SELECT assertion_id, result FROM entries
-          WHERE run_id = ? AND test_id = ? AND correlation_key = ?
-          ORDER BY id DESC LIMIT 1
-       )
-       SELECT latest.assertion_id AS assertion_id, COUNT(entries.id) AS attempt_count,
-              SUM(CASE WHEN entries.result IN ('FAILED', 'ERROR') THEN 1 ELSE 0 END) AS failure_count
-         FROM latest JOIN entries ON entries.run_id = ? AND entries.test_id = ?
-          AND entries.assertion_id = latest.assertion_id
-        WHERE latest.result IN ('FAILED', 'ERROR') GROUP BY latest.assertion_id",
-    )
-    .bind::<Text, _>(run_id)
-    .bind::<Text, _>(test_id)
-    .bind::<Text, _>(correlation_key)
-    .bind::<Text, _>(run_id)
-    .bind::<Text, _>(test_id)
-    .get_result::<OpenAssertionRow>(db.conn())
-    .optional()?;
-    Ok(row.map(OpenAssertion::from))
-  }
-
   pub fn get_test_id_for_trace(&self, run_id: &str, trace_id: &str) -> Result<Option<String>> {
-    let mut db = self.lock_read();
-    Ok(
-      entries::table
-        .filter(entries::run_id.eq(run_id))
-        .filter(entries::trace_id.eq(trace_id))
-        .order(entries::id.desc())
-        .select(entries::test_id)
-        .first(db.conn())
-        .optional()?,
-    )
+    self.lock_read().conn().trace_test_id(run_id, trace_id)
   }
 
   pub fn get_apps(&self) -> Result<Vec<AppSummary>> {
@@ -734,4 +697,33 @@ fn positioned_tests(
     );
   }
   query
+}
+
+impl EventReads for SqliteConnection {
+  fn open_assertion(
+    &mut self,
+    run_id: &str,
+    test_id: &str,
+    correlation_key: &str,
+  ) -> Result<Option<OpenAssertion>> {
+    let row = diesel::sql_query(crate::storage::repository::evidence_sql::OPEN_ASSERTION)
+      .bind::<Text, _>(run_id)
+      .bind::<Text, _>(test_id)
+      .bind::<Text, _>(correlation_key)
+      .get_result::<OpenAssertionRow>(self)
+      .optional()?;
+    Ok(row.map(OpenAssertion::from))
+  }
+
+  fn trace_test_id(&mut self, run_id: &str, trace_id: &str) -> Result<Option<String>> {
+    Ok(
+      entries::table
+        .filter(entries::run_id.eq(run_id))
+        .filter(entries::trace_id.eq(trace_id))
+        .order(entries::id.desc())
+        .select(entries::test_id)
+        .first(self)
+        .optional()?,
+    )
+  }
 }

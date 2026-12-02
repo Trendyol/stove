@@ -1,7 +1,7 @@
 use super::{Backend, Repository};
 use crate::error::Result;
 use crate::storage::models::{
-  AppSummary, Entry, MockInteraction, MockWarning, OpenAssertion, Run, Snapshot, Span, Test,
+  AppSummary, Entry, MockInteraction, MockWarning, Run, Snapshot, Span, Test,
 };
 
 #[derive(Clone, Copy)]
@@ -134,18 +134,6 @@ impl Repository {
     self.with_backend("related_warnings", "read", |backend| match backend {
       Backend::Sqlite(sqlite) => sqlite.related_warnings(run_id, test_id, stub_id, limit),
       Backend::Postgres(postgres) => postgres.related_warnings(run_id, test_id, stub_id, limit),
-    })
-  }
-
-  pub(crate) fn get_open_assertion(
-    &self,
-    run_id: &str,
-    test_id: &str,
-    correlation_key: &str,
-  ) -> Result<Option<OpenAssertion>> {
-    self.with_backend("get_open_assertion", "read", |backend| match backend {
-      Backend::Sqlite(sqlite) => sqlite.get_open_assertion(run_id, test_id, correlation_key),
-      Backend::Postgres(postgres) => postgres.get_open_assertion(run_id, test_id, correlation_key),
     })
   }
 

@@ -309,7 +309,7 @@ Both HTTP clients use the server's HTTP port, **4040** by default. An ingress ty
 
 | Public route | Request / response | Used by |
 |---|---|---|
-| `POST /api/v1/events` | `application/x-protobuf` dashboard event; protobuf acknowledgement | Test dashboard transport |
+| `POST /api/v1/events`, `POST /api/v1/events/batch` | `application/x-protobuf` dashboard events; protobuf acknowledgement | Test dashboard transport |
 | `POST /ingest?format=jfr&name=…&from=…&until=…&sampleRate=…` | `multipart/form-data` with its boundary, JFR and optional label parts; HTTP 200 on success | Pyroscope Java uploader |
 | `GET /api/v1/runs/{run_id}/profiles` | JSON profile report | Drill Down and API clients |
 | `GET /api/v1/health` | Server health response | Deployment verification |

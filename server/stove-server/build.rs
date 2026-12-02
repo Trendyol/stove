@@ -3,6 +3,7 @@ use std::process::Command;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
   build_profiling_bridge();
+  println!("cargo:rerun-if-changed=src/storage/migrations");
   // ── Proto codegen ──────────────────────────────────────────────
   println!(
     "cargo:rerun-if-changed=../../lib/stove-dashboard-api/src/main/proto/stove/dashboard/v1/dashboard_events.proto"

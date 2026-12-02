@@ -778,6 +778,21 @@ async fn two_postgres_pods_share_ordered_live_events_deduplication_and_retention
   assert_eq!(live["seq"], live_id);
   shared_events.push((live_id, live));
 
+  for sequence in [1, 3] {
+    let invalid = identified(
+      test_started(
+        "distributed-run",
+        "invalid",
+        1_704_067_201,
+        "invalid position",
+      ),
+      "out-of-order-event",
+      sequence,
+    );
+    let error = second_grpc.send_event(invalid).await.unwrap_err();
+    assert_eq!(error.code(), tonic::Code::InvalidArgument);
+  }
+
   send_events(
     &mut second_grpc,
     [identified(
@@ -904,6 +919,97 @@ async fn two_postgres_pods_share_ordered_live_events_deduplication_and_retention
   assert_eq!(entries[0]["failure_count"], 1);
 
   assert_exact_concurrent_retention(&database.url, &second).await?;
+  Ok(())
+}
+
+#[tokio::test]
+async fn postgres_http_group_rolls_back_and_replays_across_pods() -> Result<()> {
+  use prost::Message;
+  let database = PostgresTestDatabase::start().await?;
+  let (first, second) = tokio::try_join!(
+    RunningStove::start_postgres(&database.url, Some(0)),
+    RunningStove::start_postgres(&database.url, Some(0)),
+  )?;
+  let run = "grouped";
+  let test = "retried-assertion";
+  let mut stream = SseStream::connect(&second, None).await?;
+  let mut span = failed_span(run);
+  if let Some(proto::dashboard_event::Event::SpanRecorded(s)) = &mut span.event {
+    s.attributes.clear(); // Attribution must come from the entry written in this group.
+  }
+  let events = [
+    identified(run_started(run, "app", 1, &[]), "start", 1),
+    identified(test_started(run, test, 2, "retry"), "test", 2),
+    identified(failed_entry(run, test, 3), "attempt-1", 3),
+    identified(failed_entry(run, test, 4), "attempt-2", 4),
+    identified(span, "span", 5),
+  ];
+  let post = |server: &RunningStove, events: &[proto::DashboardEvent]| {
+    let mut body = Vec::new();
+    for event in events {
+      event.encode_length_delimited(&mut body).unwrap();
+    }
+    server
+      .client
+      .post(server.api_url("/events/batch"))
+      .body(body)
+      .send()
+  };
+
+  let mut invalid = events.clone();
+  invalid[4].event = None; // Fails after the group has written the test and both entries.
+  assert_eq!(post(&first, &invalid).await?.status(), 400);
+  let mut conflicting = events.clone();
+  conflicting[4].event_id.clone_from(&events[3].event_id);
+  assert_eq!(post(&first, &conflicting).await?.status(), 400);
+
+  // Only the run start, which has its own transaction, should survive either request.
+  database
+    .with_client(|db| {
+      let counts = db.query_one(
+        "SELECT (SELECT count(*) FROM dashboard_event_inbox), (SELECT count(*) FROM entries),
+              (SELECT count(*) FROM tests), (SELECT count(*) FROM live_events)",
+        &[],
+      )?;
+      for (index, expected) in [1, 0, 0, 1].into_iter().enumerate() {
+        assert_eq!(counts.get::<_, i64>(index), expected);
+      }
+      Ok(())
+    })
+    .await?;
+
+  post(&first, &events[..2]).await?.error_for_status()?;
+  // Both pods race to replay the committed prefix and append the same suffix.
+  let (a, b) = tokio::try_join!(post(&first, &events), post(&second, &events))?;
+  let a = proto::EventAck::decode(a.error_for_status()?.bytes().await?)?;
+  let b = proto::EventAck::decode(b.error_for_status()?.bytes().await?)?;
+  for ack in [&a, &b] {
+    assert!(ack.accepted);
+    assert_eq!((&*ack.event_id, ack.sequence), ("span", 5));
+  }
+  assert_ne!(a.duplicate, b.duplicate);
+  let mut previous = 0;
+  for kind in [
+    "run_started",
+    "test_started",
+    "entry_recorded",
+    "entry_recorded",
+    "span_recorded",
+  ] {
+    let (id, event) = stream.next().await?;
+    assert!(id > previous);
+    assert_eq!(event["seq"], id);
+    assert_eq!(event["event_type"], kind);
+    if kind == "span_recorded" {
+      assert_eq!(event["payload"]["test_id"], test);
+    }
+    previous = id;
+  }
+  let entries = second
+    .get_json(&format!("/runs/{run}/tests/{test}/entries"))
+    .await?;
+  assert_eq!(entries.as_array().map(Vec::len), Some(1));
+  assert_eq!(entries[0]["attempt_count"], 2);
   Ok(())
 }
 

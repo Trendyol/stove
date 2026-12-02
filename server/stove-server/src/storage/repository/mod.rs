@@ -118,12 +118,11 @@ impl Repository {
   }
 
   #[cfg(test)]
-  pub(crate) fn with_write_db_locked<T>(&self, operation: impl FnOnce() -> T) -> T {
-    let _guard = match &self.backend {
-      Backend::Sqlite(sqlite) => sqlite.lock_write(),
-      Backend::Postgres(_) => panic!("SQLite test connection requested from PostgreSQL repository"),
-    };
-    operation()
+  pub(crate) fn with_write_db_locked<T>(
+    &self,
+    operation: impl FnOnce(&mut diesel::SqliteConnection) -> T,
+  ) -> T {
+    operation(self.lock_write_db().conn())
   }
 
   #[cfg(test)]

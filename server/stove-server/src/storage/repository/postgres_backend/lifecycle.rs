@@ -1,6 +1,6 @@
 use super::super::lifecycle::{IdleTimeout, SWEEP_BATCH_SIZE};
 use super::PostgresBackend;
-use super::distributed::append_live_event;
+use super::distributed::{PendingEvent, append_locked_live_events, lock_live_event_order};
 use crate::error::{AppError, Result};
 use crate::ingest::LiveDashboardEvent;
 use crate::storage::schema::postgres::{dashboard_settings, runs};
@@ -17,19 +17,15 @@ pub(super) fn idle_timeout_on(conn: &mut PgConnection) -> Result<IdleTimeout> {
   IdleTimeout::from_stored(value.as_deref())
 }
 
-pub(super) fn database_now(conn: &mut PgConnection) -> Result<String> {
-  Ok(
-    diesel::select(diesel::dsl::sql::<Text>(
-      "to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')",
-    ))
-    .get_result(conn)?,
+pub(super) fn database_now() -> diesel::expression::SqlLiteral<Text> {
+  diesel::dsl::sql(
+    "to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')",
   )
 }
 
 pub(super) fn touch_run(conn: &mut PgConnection, run_id: &str) -> Result<()> {
-  let now = database_now(conn)?;
   diesel::update(runs::table.find(run_id))
-    .set(runs::last_activity_at.eq(now))
+    .set(runs::last_activity_at.eq(database_now()))
     .execute(conn)?;
   Ok(())
 }
@@ -86,7 +82,9 @@ impl PostgresBackend {
   }
 }
 fn sweep_on(conn: &mut PgConnection) -> Result<usize> {
-  let Some(cutoff) = idle_timeout_on(conn)?.expiry_cutoff(|| database_now(conn))? else {
+  let Some(cutoff) = idle_timeout_on(conn)?
+    .expiry_cutoff(|| Ok(diesel::select(database_now()).get_result(conn)?))?
+  else {
     return Ok(0);
   };
   let candidates = runs::table
@@ -148,7 +146,15 @@ fn delete_idle_run(conn: &mut PgConnection, run_id: &str, cutoff: &str) -> Resul
   if changed > 0 {
     // The nullable outbox reference lets this notification outlive the deleted run.
     let live = LiveDashboardEvent::run_deleted(run_id);
-    append_live_event(conn, &uuid::Uuid::new_v4().to_string(), &live)?;
+    lock_live_event_order(conn)?;
+    append_locked_live_events(
+      conn,
+      &[PendingEvent {
+        id: uuid::Uuid::new_v4().to_string(),
+        sequence: None,
+        live,
+      }],
+    )?;
   }
   Ok(changed)
 }

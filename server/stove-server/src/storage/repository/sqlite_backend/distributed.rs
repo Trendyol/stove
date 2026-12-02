@@ -3,22 +3,24 @@ use diesel::prelude::*;
 
 use super::SqliteBackend;
 use super::writes::apply_persisted_event;
-use crate::error::{AppError, Result};
-use crate::ingest::{CommitOutcome, EventIdentity, PreparedDashboardEvent, StoredLiveEvent};
+use crate::error::Result;
+use crate::ingest::{CommitOutcome, EventIdentity, EventReads, StoredLiveEvent};
 use crate::storage::repository::distributed::{
   StoredEventIdentity, duplicate_outcome, live_event_id_to_u64, sequence_to_i64,
+  verify_next_sequence,
 };
 use crate::storage::schema::sqlite::{dashboard_event_inbox, live_events};
 
 impl SqliteBackend {
   pub fn commit_dashboard_event(
     &self,
-    identity: &EventIdentity,
-    event: &PreparedDashboardEvent,
+    event: &crate::proto::DashboardEvent,
   ) -> Result<CommitOutcome> {
+    let identity = EventIdentity::from(event);
     let sequence = sequence_to_i64(identity.sequence, "SQLite")?;
     let mut database = self.lock_write();
     database.conn().transaction(|conn| {
+      let event = conn.prepare_event(event)?;
       let stored = dashboard_event_inbox::table
         .find(&identity.event_id)
         .select((
@@ -28,7 +30,12 @@ impl SqliteBackend {
         ))
         .first::<StoredEventIdentity>(conn)
         .optional()?;
-      if let Some(outcome) = duplicate_outcome(identity, &event.live.run_id, sequence, stored)? {
+      if let Some(outcome) = duplicate_outcome(
+        &identity.event_id,
+        &event.live.run_id,
+        sequence,
+        stored.as_ref(),
+      )? {
         return Ok(outcome);
       }
 
@@ -91,29 +98,20 @@ fn verify_sequence(
   let Some(sequence) = sequence else {
     return Ok(());
   };
-  if let Some(existing_event_id) = dashboard_event_inbox::table
-    .filter(dashboard_event_inbox::run_id.eq(run_id))
-    .filter(dashboard_event_inbox::sequence.eq(sequence))
-    .select(dashboard_event_inbox::event_id)
-    .first::<String>(conn)
-    .optional()?
-  {
-    return Err(AppError::InvalidEvent(format!(
-      "sequence {sequence} for run `{run_id}` belongs to event `{existing_event_id}`, not `{event_id}`"
-    )));
-  }
-  let previous = dashboard_event_inbox::table
-    .filter(dashboard_event_inbox::run_id.eq(run_id))
+  let receipts = dashboard_event_inbox::table.filter(dashboard_event_inbox::run_id.eq(run_id));
+  let previous = receipts
     .select(max(dashboard_event_inbox::sequence))
     .first::<Option<i64>>(conn)?
     .unwrap_or_default();
-  if sequence != previous + 1 {
-    return Err(AppError::InvalidEvent(format!(
-      "expected sequence {} for run `{run_id}`, received {sequence}",
-      previous + 1
-    )));
-  }
-  Ok(())
+  verify_next_sequence(run_id, event_id, previous, sequence, || {
+    Ok(
+      receipts
+        .filter(dashboard_event_inbox::sequence.eq(sequence))
+        .select(dashboard_event_inbox::event_id)
+        .first(conn)
+        .optional()?,
+    )
+  })
 }
 
 pub(super) fn append_live_event(

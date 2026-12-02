@@ -87,18 +87,55 @@ class DashboardEmitter(
 
   private suspend fun drainLoop() {
     val sequenceByRun = mutableMapOf<String, Long>()
-    for (event in eventQueue) {
-      if (!scope.isActive || disabled.get()) break
-      val sequence = sequenceByRun.getOrDefault(event.runId, 0L) + 1
-      val identifiedEvent = event.toBuilder()
-        .setEventId(UUID.randomUUID().toString())
-        .setSequence(sequence)
-        .build()
-      // A rejected event never reaches the inbox, so it must not leave a sequence gap.
-      if (sendUntilAcknowledged(identifiedEvent)) sequenceByRun[event.runId] = sequence
-      drainProgress.trySend(Unit)
+    var pending: DashboardEvent? = null
+    while (scope.isActive && !disabled.get()) {
+      val first = pending ?: eventQueue.receiveCatching().getOrNull() ?: break
+      val sequence = sequenceByRun.getOrDefault(first.runId, 0L) + 1
+      val batch = mutableListOf(first.identified(sequence))
+      pending = fillFromBacklog(batch)
+      sequenceByRun[first.runId] = deliver(batch)
     }
   }
+
+  /** Returns the first queued event that belongs in the following request. */
+  private fun fillFromBacklog(batch: MutableList<DashboardEvent>): DashboardEvent? {
+    if (transport.batchSize == 1) return null
+    val first = batch.first()
+    var bytes = first.framedSize
+    while (batch.size < transport.batchSize && bytes < MAX_BATCH_BYTES) {
+      val next = eventQueue.tryReceive().getOrNull() ?: break
+      if (next.runId != first.runId) return next
+      val identified = next.identified(batch.last().sequence + 1)
+      bytes += identified.framedSize
+      if (bytes > MAX_BATCH_BYTES) return next
+      batch += identified
+    }
+    return null
+  }
+
+  private suspend fun deliver(batch: List<DashboardEvent>): Long {
+    if (batch.size > 1 && transport.sendBatch(batch)) {
+      drainProgress.trySend(Unit)
+      return batch.last().sequence
+    }
+    // A failed batch may have a committed prefix. Replay its IDs; only a rejected
+    // event releases its sequence number for the next event.
+    var sequence = batch.first().sequence - 1
+    for (event in batch) {
+      if (disabled.get() || !scope.isActive) break
+      val next = if (event.sequence == sequence + 1) event else event.toBuilder().setSequence(sequence + 1).build()
+      if (sendUntilAcknowledged(next)) sequence++
+      drainProgress.trySend(Unit)
+    }
+    return sequence
+  }
+
+  private val DashboardEvent.framedSize: Long get() = serializedSize.toLong() + FRAME_BYTES
+
+  private fun DashboardEvent.identified(sequence: Long): DashboardEvent = toBuilder()
+    .setEventId(UUID.randomUUID().toString())
+    .setSequence(sequence)
+    .build()
 
   private suspend fun sendUntilAcknowledged(event: DashboardEvent): Boolean {
     for (attempt in 1..maxFailures) {
@@ -141,6 +178,8 @@ class DashboardEmitter(
   }
 
   private companion object {
+    private const val MAX_BATCH_BYTES = 1024 * 1024
+    private const val FRAME_BYTES = 5 // Maximum protobuf length prefix for an Int-sized message.
     private const val RETRY_BASE_DELAY_MS = 100L
   }
 }

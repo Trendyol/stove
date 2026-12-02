@@ -1,7 +1,6 @@
 package com.trendyol.stove.dashboard
 
 import com.trendyol.stove.dashboard.api.*
-import com.trendyol.stove.dashboard.api.DashboardEventServiceGrpcKt.DashboardEventServiceCoroutineImplBase
 import com.trendyol.stove.interactions.InteractionAttribution
 import com.trendyol.stove.interactions.MockInteraction
 import com.trendyol.stove.interactions.MockInteractionListener
@@ -13,13 +12,11 @@ import com.trendyol.stove.interactions.MockWarningPublisher
 import com.trendyol.stove.reporting.*
 import com.trendyol.stove.system.Stove
 import com.trendyol.stove.system.abstractions.PluggedSystem
-import io.grpc.*
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -41,7 +38,7 @@ class DashboardSystemTest : FunSpec({
 
   test("lifecycle: registers as listener, emits events, unregisters on stop") {
     val received = CopyOnWriteArrayList<DashboardEvent>()
-    val server = startMockServer(received, port = 0)
+    val server = startGrpcServer(received)
     val port = server.port
 
     try {
@@ -108,7 +105,7 @@ class DashboardSystemTest : FunSpec({
 
   test("stop finalizes tests still marked running") {
     val received = CopyOnWriteArrayList<DashboardEvent>()
-    val server = startMockServer(received, port = 0)
+    val server = startGrpcServer(received)
     val port = server.port
 
     try {
@@ -144,7 +141,7 @@ class DashboardSystemTest : FunSpec({
 
   test("eventually-style attempts all reach the server while final test status stays passed") {
     val received = CopyOnWriteArrayList<DashboardEvent>()
-    val server = startMockServer(received, port = 0)
+    val server = startGrpcServer(received)
 
     try {
       val stove = Stove()
@@ -197,7 +194,7 @@ class DashboardSystemTest : FunSpec({
 
   test("exhausted attempts all reach the server and final test failure remains authoritative") {
     val received = CopyOnWriteArrayList<DashboardEvent>()
-    val server = startMockServer(received, port = 0)
+    val server = startGrpcServer(received)
 
     try {
       val stove = Stove()
@@ -246,7 +243,7 @@ class DashboardSystemTest : FunSpec({
 
   test("stop does not re-finalize a test whose end callback is already in progress") {
     val received = CopyOnWriteArrayList<DashboardEvent>()
-    val server = startMockServer(received, port = 0)
+    val server = startGrpcServer(received)
     val port = server.port
 
     try {
@@ -296,7 +293,7 @@ class DashboardSystemTest : FunSpec({
 
   test("mock interaction forwarding preserves diagnostic metadata") {
     val received = CopyOnWriteArrayList<DashboardEvent>()
-    val server = startMockServer(received, port = 0)
+    val server = startGrpcServer(received)
 
     try {
       val stove = Stove()
@@ -352,7 +349,7 @@ class DashboardSystemTest : FunSpec({
 
   test("mock diagnostics stay inside the dashboard run lifecycle") {
     val received = CopyOnWriteArrayList<DashboardEvent>()
-    val server = startMockServer(received, port = 0)
+    val server = startGrpcServer(received)
 
     try {
       val stove = Stove()
@@ -383,25 +380,6 @@ class DashboardSystemTest : FunSpec({
     }
   }
 })
-
-internal fun startMockServer(received: MutableList<DashboardEvent>, port: Int): Server {
-  val service = object : DashboardEventServiceCoroutineImplBase() {
-    override suspend fun sendEvent(request: DashboardEvent): EventAck {
-      received.add(request)
-      return EventAck.newBuilder().setAccepted(true).build()
-    }
-
-    override suspend fun streamEvents(requests: Flow<DashboardEvent>): EventAck {
-      requests.collect { received.add(it) }
-      return EventAck.newBuilder().setAccepted(true).build()
-    }
-  }
-
-  return ServerBuilder.forPort(port)
-    .addService(service)
-    .build()
-    .start()
-}
 
 private class BlockingSnapshotSystem(
   override val stove: Stove
