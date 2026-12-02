@@ -8,6 +8,7 @@ use std::sync::Arc;
 use tracing::warn;
 use uuid::Uuid;
 
+use crate::config::EventBatching;
 use crate::error::AppError;
 use crate::error::Result as AppResult;
 use crate::proto;
@@ -23,6 +24,7 @@ pub use events::*;
 /// transports apply identical validation, deduplication, and broadcast rules.
 #[derive(Clone)]
 pub struct EventIngestor {
+  pub(crate) batching: EventBatching,
   repository: Arc<Repository>,
   sse_manager: Arc<SseManager>,
 }
@@ -31,9 +33,16 @@ impl EventIngestor {
   #[must_use]
   pub fn new(repository: Arc<Repository>, sse_manager: Arc<SseManager>) -> Self {
     Self {
+      batching: EventBatching::default(),
       repository,
       sse_manager,
     }
+  }
+
+  #[must_use]
+  pub fn with_batching(mut self, batching: EventBatching) -> Self {
+    self.batching = batching;
+    self
   }
 
   pub(crate) fn metrics(&self) -> &Arc<crate::metrics::AppMetrics> {
@@ -57,7 +66,10 @@ impl EventIngestor {
       sequence: last.sequence,
       ..Self::accepted_ack()
     };
-    for group in self.repository.event_groups(events) {
+    for group in self
+      .repository
+      .event_groups(events, self.batching.postgres_group_size)
+    {
       let measurements: Vec<_> = group.iter().map(|_| self.metrics().ingest()).collect();
       let duplicates = self.repository.commit_dashboard_group(group)?;
       ack.duplicate = duplicates == group.len();

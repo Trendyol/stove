@@ -19,13 +19,11 @@ use crate::error::{AppError, Result};
 use crate::http::server::AppState;
 use crate::proto;
 
-const MAX_BATCH_EVENTS: usize = 128;
-
-fn ack_response(ack: &proto::EventAck) -> Response {
+fn ack_response(ack: &proto::EventAck, batch_size: usize) -> Response {
   (
     [
       ("content-type", "application/x-protobuf".to_owned()),
-      ("stove-event-batch-size", MAX_BATCH_EVENTS.to_string()),
+      ("stove-event-batch-size", batch_size.to_string()),
     ],
     ack.encode_to_vec(),
   )
@@ -58,7 +56,7 @@ pub async fn post_event(State(state): State<AppState>, body: Bytes) -> Result<im
   let event = proto::DashboardEvent::decode(body.as_ref())
     .map_err(|error| AppError::InvalidEvent(format!("invalid protobuf DashboardEvent: {error}")))?;
   let ack = state.ingestor.ingest(&event)?;
-  Ok(ack_response(&ack))
+  Ok(ack_response(&ack, state.ingestor.batching.http_batch_size))
 }
 
 /// Length-delimited dashboard events in queue order. A failed request may have a committed prefix.
@@ -67,7 +65,7 @@ pub async fn post_event(State(state): State<AppState>, body: Bytes) -> Result<im
   path = "/api/v1/events/batch",
   tag = "ingestion",
   request_body(content = inline(crate::http::openapi::ProtobufBody), content_type = "application/x-protobuf",
-    description = "Up to 128 length-delimited DashboardEvents, each with a stable event ID and sequence"),
+    description = "Length-delimited DashboardEvents with stable IDs and sequences, up to the advertised Stove-Event-Batch-Size"),
   responses(
     (status = 200, description = "Every event committed; acknowledgement identifies the last event",
       body = inline(crate::http::openapi::ProtobufBody), content_type = "application/x-protobuf"),
@@ -81,9 +79,10 @@ pub async fn post_event_batch(
   State(state): State<AppState>,
   mut body: Bytes,
 ) -> Result<impl IntoResponse> {
+  let batch_size = state.ingestor.batching.http_batch_size;
   let mut events = Vec::new();
   while !body.is_empty() {
-    if events.len() == MAX_BATCH_EVENTS {
+    if events.len() == batch_size {
       return Err(AppError::InvalidEvent("too many events in batch".into()));
     }
     let event = proto::DashboardEvent::decode_length_delimited(&mut body)
@@ -98,7 +97,7 @@ pub async fn post_event_batch(
   let ack = tokio::task::spawn_blocking(move || state.ingestor.ingest_batch(&events))
     .await
     .map_err(|e| AppError::Startup(format!("event batch task failed: {e}")))??;
-  Ok(ack_response(&ack))
+  Ok(ack_response(&ack, batch_size))
 }
 
 #[cfg(test)]
@@ -114,9 +113,16 @@ mod tests {
   use crate::storage::repository::Repository;
 
   async fn spawn_server() -> (String, Arc<Repository>) {
+    spawn_server_with_batching(crate::config::EventBatching::default()).await
+  }
+
+  async fn spawn_server_with_batching(
+    batching: crate::config::EventBatching,
+  ) -> (String, Arc<Repository>) {
     let repository = Arc::new(Repository::connect_sqlite(":memory:", &equal_retention(1)).unwrap());
     let sse_manager = Arc::new(SseManager::new());
-    let ingestor = EventIngestor::new(repository.clone(), sse_manager.clone());
+    let ingestor =
+      EventIngestor::new(repository.clone(), sse_manager.clone()).with_batching(batching);
     let router = create_router(repository.clone(), sse_manager, ingestor);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -227,14 +233,15 @@ mod tests {
 
   #[tokio::test]
   async fn batch_rejects_empty_unidentified_and_excess_events_before_committing() {
-    let (base, repository) = spawn_server().await;
+    let (base, repository) =
+      spawn_server_with_batching(crate::config::EventBatching::new(2, 1).unwrap()).await;
     let event = run_started_event("run-batch");
     let frame = event.encode_length_delimited_to_vec();
     for body in [
       vec![],
       vec![0xff],
       proto::DashboardEvent::default().encode_length_delimited_to_vec(),
-      frame.repeat(MAX_BATCH_EVENTS + 1),
+      frame.repeat(3),
     ] {
       let response = reqwest::Client::new()
         .post(format!("{base}/api/v1/events/batch"))
@@ -245,6 +252,22 @@ mod tests {
       assert_eq!(response.status(), 400);
     }
     assert_eq!(repository.latest_live_event_id().unwrap(), 0);
+
+    let response = reqwest::Client::new()
+      .post(format!("{base}/api/v1/events"))
+      .body(event.encode_to_vec())
+      .send()
+      .await
+      .unwrap();
+    assert_eq!(response.headers()["stove-event-batch-size"], "2");
+    let response = reqwest::Client::new()
+      .post(format!("{base}/api/v1/events/batch"))
+      .body(frame.repeat(2))
+      .send()
+      .await
+      .unwrap();
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.headers()["stove-event-batch-size"], "2");
   }
 
   #[tokio::test]

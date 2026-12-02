@@ -78,7 +78,7 @@ class HttpDashboardIngestionTest :
       val queued = CountDownLatch(1)
       val requests = CopyOnWriteArrayList<Boolean>()
       val attempts = mutableListOf<String>()
-      startMockServer(received, batch = true, onRequest = { batched ->
+      startMockServer(received, batchSize = 256, onRequest = { batched ->
         requests += batched
         queued.await(5, TimeUnit.SECONDS)
       }) { event ->
@@ -86,14 +86,14 @@ class HttpDashboardIngestionTest :
         if (event.sequence == 10L && attempts.size == 1) 503 else 200
       }.use { server ->
         val emitter = DashboardEmitter(DashboardIngestion.Http(server.baseUrl))
-        repeat(20) { emitter.tryEmit(runStartedEvent(1)) }
+        repeat(257) { emitter.tryEmit(runStartedEvent(1)) }
         queued.countDown()
         emitter.close()
 
         requests.toList() shouldBe listOf(false, true, true)
         attempts.size shouldBe 2
         attempts.first() shouldBe attempts.last()
-        received.map { it.sequence } shouldBe (1L..20L).toList()
+        received.map { it.sequence } shouldBe (1L..257L).toList()
       }
     }
 
@@ -103,7 +103,7 @@ class HttpDashboardIngestionTest :
       val requests = AtomicInteger()
       val duplicates = AtomicInteger()
       val queued = CountDownLatch(1)
-      startMockServer(received, batch = true, onRequest = { batched ->
+      startMockServer(received, batchSize = 64, onRequest = { batched ->
         if (batched) batches.incrementAndGet()
         requests.incrementAndGet()
         queued.await(5, TimeUnit.SECONDS)
@@ -139,7 +139,7 @@ class HttpDashboardIngestionTest :
       val received = CopyOnWriteArrayList<DashboardEvent>()
       val requests = CopyOnWriteArrayList<Boolean>()
       val queued = CountDownLatch(1)
-      startMockServer(received, batch = true, onRequest = { batched ->
+      startMockServer(received, batchSize = 64, onRequest = { batched ->
         requests += batched
         queued.await(5, TimeUnit.SECONDS)
       }).use { server ->
@@ -241,7 +241,7 @@ private class MockHttpServer(private val server: HttpServer) : AutoCloseable {
 
 private fun startMockServer(
   received: MutableList<DashboardEvent>,
-  batch: Boolean = false,
+  batchSize: Int? = null,
   onRequest: (Boolean) -> Unit = {},
   respond: (DashboardEvent) -> Int = { 200 }
 ): MockHttpServer {
@@ -249,7 +249,7 @@ private fun startMockServer(
   server.createContext("/api/v1/events") { exchange: HttpExchange ->
     val batched = exchange.requestURI.path.endsWith("/batch")
     onRequest(batched)
-    val events = if (batched && batch) {
+    val events = if (batched && batchSize != null) {
       generateSequence { DashboardEvent.parseDelimitedFrom(exchange.requestBody) }.toList()
     } else {
       listOf(DashboardEvent.parseFrom(exchange.requestBody.readBytes()))
@@ -258,11 +258,11 @@ private fun startMockServer(
     for (event in events) {
       status = respond(event)
       if (status != 200) break
-      if (!batch || received.none { it.eventId == event.eventId }) received.add(event)
+      if (batchSize == null || received.none { it.eventId == event.eventId }) received.add(event)
     }
     if (status == 200) {
       val event = events.last()
-      if (batch) exchange.responseHeaders.add("stove-event-batch-size", "64")
+      batchSize?.let { exchange.responseHeaders.add("stove-event-batch-size", it.toString()) }
       val ack = EventAck.newBuilder()
         .setAccepted(true)
         .setEventId(event.eventId)

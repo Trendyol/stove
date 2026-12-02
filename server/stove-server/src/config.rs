@@ -18,10 +18,45 @@ pub enum LogFormat {
   Text,
 }
 
+/// Event counts per HTTP request and per ordered PostgreSQL transaction.
+#[derive(Clone, Copy, Debug)]
+pub struct EventBatching {
+  pub(crate) http_batch_size: usize,
+  pub(crate) postgres_group_size: usize,
+}
+
+impl Default for EventBatching {
+  fn default() -> Self {
+    Self {
+      http_batch_size: 128,
+      postgres_group_size: 32,
+    }
+  }
+}
+
+impl EventBatching {
+  pub fn new(http_batch_size: usize, postgres_group_size: usize) -> Result<Self> {
+    for (name, value) in [
+      ("http_batch_size", http_batch_size),
+      ("postgres_group_size", postgres_group_size),
+    ] {
+      anyhow::ensure!(
+        (1..=1024).contains(&value),
+        "{name} must be between 1 and 1024, got {value}"
+      );
+    }
+    Ok(Self {
+      http_batch_size,
+      postgres_group_size,
+    })
+  }
+}
+
 /// Resolved server configuration. Command-line arguments and environment variables
 /// override values loaded from the optional TOML or JSON configuration file.
 #[allow(clippy::struct_excessive_bools)] // CLI flags are naturally bool-heavy
 pub struct Config {
+  pub event_batching: EventBatching,
   pub http_event_limit_bytes: usize,
   pub log_format: LogFormat,
   pub public_url: Option<String>,
@@ -96,6 +131,14 @@ struct CliConfig {
   #[arg(long, env = "STOVE_RETENTION_RULES")]
   retention_rules: Option<String>,
 
+  /// Maximum events per HTTP batch, advertised to clients (1..=1024; default 128).
+  #[arg(long, env = "STOVE_HTTP_BATCH_SIZE")]
+  http_batch_size: Option<usize>,
+
+  /// Maximum events per PostgreSQL ingestion transaction (1..=1024; default 32).
+  #[arg(long, env = "STOVE_POSTGRES_GROUP_SIZE")]
+  postgres_group_size: Option<usize>,
+
   /// Maximum HTTP event request size in MiB (default 64).
   #[arg(long, env = "STOVE_HTTP_EVENT_LIMIT_MIB")]
   http_event_limit_mib: Option<u16>,
@@ -129,6 +172,8 @@ struct CliConfig {
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FileConfig {
+  http_batch_size: Option<usize>,
+  postgres_group_size: Option<usize>,
   http_event_limit_mib: Option<u16>,
   log_format: Option<LogFormat>,
   run_idle_timeout_seconds: Option<u64>,
@@ -274,7 +319,19 @@ impl Config {
       (1..=2047).contains(&http_event_limit_mib),
       "HTTP event limit must be between 1 and 2047 MiB"
     );
+    let batch_defaults = EventBatching::default();
+    let event_batching = EventBatching::new(
+      cli
+        .http_batch_size
+        .or_else(|| file.as_ref().and_then(|c| c.http_batch_size))
+        .unwrap_or(batch_defaults.http_batch_size),
+      cli
+        .postgres_group_size
+        .or_else(|| file.as_ref().and_then(|c| c.postgres_group_size))
+        .unwrap_or(batch_defaults.postgres_group_size),
+    )?;
     Ok(Self {
+      event_batching,
       http_event_limit_bytes: usize::from(http_event_limit_mib) * 1024 * 1024,
       log_format: cli
         .log_format
@@ -522,6 +579,28 @@ mod tests {
     .unwrap();
     assert_eq!(config.public_url.as_deref(), Some("https://other.example"));
     assert!(Config::try_parse_from(["stove", "--public-url", "/relative"]).is_err());
+  }
+
+  #[test]
+  fn batch_limits_use_cli_over_file_and_reject_out_of_range_values() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("stove.toml");
+    fs::write(&path, "http_batch_size = 512\npostgres_group_size = 64").unwrap();
+    let config = Config::try_parse_from([
+      "stove",
+      "--config-file",
+      path.to_str().unwrap(),
+      "--http-batch-size",
+      "256",
+    ])
+    .unwrap();
+    assert_eq!(config.event_batching.http_batch_size, 256);
+    assert_eq!(config.event_batching.postgres_group_size, 64);
+    for flag in ["--http-batch-size", "--postgres-group-size"] {
+      for invalid in ["0", "1025"] {
+        assert!(Config::try_parse_from(["stove", flag, invalid]).is_err());
+      }
+    }
   }
 
   #[test]

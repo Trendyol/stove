@@ -57,7 +57,8 @@ async fn run(config: config::Config) -> anyhow::Result<()> {
 
   let sse_manager = Arc::new(sse::manager::SseManager::new());
   let live_event_relay = sse::relay::spawn(repository.clone(), sse_manager.clone());
-  let ingestor = EventIngestor::new(repository.clone(), sse_manager.clone());
+  let ingestor = EventIngestor::new(repository.clone(), sse_manager.clone())
+    .with_batching(config.event_batching);
   let (shutdown_tx, shutdown_rx) = watch::channel(false);
   let expiry = stove::run_expiry::spawn(repository.clone(), shutdown_rx.clone());
 

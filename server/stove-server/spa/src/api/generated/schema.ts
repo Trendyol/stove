@@ -1901,7 +1901,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Up to 128 length-delimited DashboardEvents, each with a stable event ID and sequence */
+        /** @description Length-delimited DashboardEvents with stable IDs and sequences, up to the advertised Stove-Event-Batch-Size */
         requestBody: {
             content: {
                 "application/x-protobuf": string;

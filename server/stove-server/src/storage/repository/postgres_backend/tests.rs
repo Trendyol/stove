@@ -66,6 +66,39 @@ fn postgres_round_trip_retention_admin_and_migrations() {
 }
 
 #[test]
+fn configured_group_size_sets_the_rollback_boundary() {
+  use crate::{config::EventBatching, ingest::EventIngestor, proto, sse::manager::SseManager};
+  use std::sync::Arc;
+
+  let Some(database) = TestSchema::from_env() else {
+    return;
+  };
+  let repo = Arc::new(database.repository());
+  repo
+    .save_run_start("run", "app", "2024-06-01T10:00:00Z", &[])
+    .unwrap();
+  let ingestor = EventIngestor::new(repo.clone(), Arc::new(SseManager::new()))
+    .with_batching(EventBatching::new(256, 2).unwrap());
+  let mut events: Vec<_> = (1..=4)
+    .map(|sequence| proto::DashboardEvent {
+      run_id: "run".into(),
+      event_id: format!("event-{sequence}"),
+      sequence,
+      event: Some(proto::dashboard_event::Event::TestStarted(
+        proto::TestStartedEvent {
+          test_id: sequence.to_string(),
+          ..Default::default()
+        },
+      )),
+    })
+    .collect();
+  events[3].event = None;
+  assert!(ingestor.ingest_batch(&events).is_err());
+  assert!(repo.get_test("run", "2").unwrap().is_some());
+  assert!(repo.get_test("run", "3").unwrap().is_none());
+}
+
+#[test]
 fn postgres_heap_history_reads_both_outcomes_and_drops_purged_captures() {
   use crate::{heap, ingest::EventIngestor, proto, sse::manager::SseManager};
   use std::sync::Arc;

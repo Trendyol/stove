@@ -390,9 +390,9 @@ DashboardSystemOptions(
 )
 ```
 
-With `DashboardIngestion.Http`, the first event is posted to `<baseUrl>/api/v1/events`. A server that supports batching advertises `Stove-Event-Batch-Size` on its protobuf acknowledgement. When events are already queued, the client sends up to 128 events (1 MiB) per request to `<baseUrl>/api/v1/events/batch`. A lone event is sent immediately; larger individual events use the single-event endpoint and its configured size limit. Older clients and servers continue to use single requests.
+With `DashboardIngestion.Http`, the first event is posted to `<baseUrl>/api/v1/events`. A server that supports batching advertises `Stove-Event-Batch-Size` on its protobuf acknowledgement. When events are already queued, the client sends up to the advertised count (default 128) or 1 MiB per request to `<baseUrl>/api/v1/events/batch`. A lone event is sent immediately; larger individual events use the single-event endpoint and its configured size limit. Older clients and servers continue to use single requests.
 
-The batch body is a sequence of length-delimited protobuf `DashboardEvent` messages. The server commits them in order and acknowledges the last event only after every commit succeeds. PostgreSQL groups up to 32 consecutive events from one run per transaction; run start and run end commit separately. A failed group rolls back, and previously committed groups remain safe to replay. If the acknowledgement is lost or a request fails transiently, the client retries the batch once with its original IDs. If that also fails, or the server rejects a batch, the client replays the events individually. The server deduplicates the committed prefix. Gateways should forward both POST routes and the capability header; include any gateway prefix in the base URL, but omit the endpoint path, query, and fragment.
+The batch body is a sequence of length-delimited protobuf `DashboardEvent` messages. The server commits them in order and acknowledges the last event only after every commit succeeds. By default PostgreSQL groups up to 32 consecutive events from one run per transaction; run start and run end commit separately. A failed group rolls back, and previously committed groups remain safe to replay. If the acknowledgement is lost or a request fails transiently, the client retries the batch once with its original IDs. If that also fails, or the server rejects a batch, the client replays the events individually. The server deduplicates the committed prefix. Gateways should forward both POST routes and the capability header; include any gateway prefix in the base URL, but omit the endpoint path, query, and fragment.
 
 For a slow CI drain, first check that the response to a successful single-event POST includes the batch header and that subsequent requests reach the batch route. Without that negotiation, every event costs one gateway round trip.
 
@@ -400,8 +400,10 @@ For a slow CI drain, first check that the response to a successful single-event 
 | --- | --- | --- |
 | `Stove.stop(gracefulTerminationWait = …)` | 30 seconds | How long the exporter waits without progress. It keeps draining past that interval while progress continues. |
 | `STOVE_HTTP_EVENT_LIMIT_MIB` | 64 MiB | The size allowed for one event. Align the runner, server, and gateway limits for large events. Raising it does not enlarge batches. |
-| HTTP batch size | Up to 128 events and 1 MiB | The client uses the server's advertised count, capped at 128. Both ceilings are implementation limits. It never waits to fill a batch. |
-| Events per storage transaction | PostgreSQL: up to 32; SQLite: 1 | Fixed by the backend. Larger PostgreSQL groups would save commits but hold locks longer when suites run together. |
+| `STOVE_HTTP_BATCH_SIZE` | 128 events | Server-advertised maximum per HTTP request (1–1024). Set to 1 to use single requests. The 1 MiB batch cap still applies; the client never waits to fill a batch. |
+| `STOVE_POSTGRES_GROUP_SIZE` | 32 events | Maximum per PostgreSQL transaction (1–1024), within a single received batch. Set to 1 to commit each event separately. SQLite always commits one at a time. |
+
+Set these counts on **every server replica** and restart them. For example, start at `128 / 32`, try `256 / 32` to isolate the HTTP cost, then `256 / 64` to isolate the transaction cost. Compare last test to process exit across repeated runs at the same concurrency, checking that every event was received.
 
 The server exposes its HTTP API documentation at `/swagger-ui` and its OpenAPI document at `/api-docs/openapi.json`. The ingestion request and response are binary protobuf payloads; the shared `.proto` files in `stove-dashboard-api` remain the authoritative message schema.
 
@@ -644,6 +646,8 @@ The explorer has direct write access to Stove's tables. Confirmation in the brow
 | `--db` | `~/.stove-dashboard.db` | persistence path; also `STOVE_DB` |
 | `--database-url` | unset | PostgreSQL URL; replaces SQLite. Also configurable with `STOVE_DATABASE_URL` |
 | `--database-url-file` | unset | file containing the PostgreSQL URL; also `STOVE_DATABASE_URL_FILE` |
+| `--http-batch-size` | 128 | Events per HTTP batch (1–1024). Also `STOVE_HTTP_BATCH_SIZE` or file property `http_batch_size`. |
+| `--postgres-group-size` | 32 | Events per PostgreSQL transaction (1–1024). Also `STOVE_POSTGRES_GROUP_SIZE` or file property `postgres_group_size`. |
 | `--http-event-limit-mib` | 64 | Max request size for `POST /api/v1/events`. Also `STOVE_HTTP_EVENT_LIMIT_MIB` or file property `http_event_limit_mib`. Set the same environment variable on the Stove test runner and align any gateway request limit. |
 | `--run-idle-timeout-seconds` | 3600 (1 hour) | initial idle timeout; `0` disables expiry. Also `STOVE_RUN_IDLE_TIMEOUT_SECONDS` or file property `run_idle_timeout_seconds`; persisted Admin changes override this seed |
 | `--retention-passed-runs-per-app` | 3 | passed runs kept per app; `0` is unlimited. Env: `STOVE_RETENTION_PASSED_RUNS_PER_APP` |

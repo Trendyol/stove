@@ -172,7 +172,7 @@ private class HttpDashboardTransport(private val eventsUri: URI) : DashboardTran
   override fun close() = client.close()
 
   private companion object {
-    private const val MAX_BATCH_EVENTS = 128
+    private const val MAX_BATCH_EVENTS = 1024
     private const val DEFAULT_EVENT_LIMIT_MIB = 64
     private val PROTOBUF_CONTENT_TYPE = ContentType.parse("application/x-protobuf")
     private const val CONNECT_TIMEOUT_MS = 5_000L

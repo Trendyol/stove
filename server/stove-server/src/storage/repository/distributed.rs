@@ -79,6 +79,7 @@ impl Repository {
   pub(crate) fn event_groups<'a>(
     &self,
     events: &'a [DashboardEvent],
+    postgres_group_size: usize,
   ) -> impl Iterator<Item = &'a [DashboardEvent]> {
     use crate::proto::dashboard_event::Event::{RunEnded, RunStarted};
     // Lifecycle events take different locks; legacy unsequenced events stand alone.
@@ -86,7 +87,7 @@ impl Repository {
       |e: &DashboardEvent| e.sequence > 0 && !matches!(e.event, Some(RunStarted(_) | RunEnded(_)));
     let limit = match self.backend {
       Backend::Sqlite(_) => 1,
-      Backend::Postgres(_) => 32,
+      Backend::Postgres(_) => postgres_group_size,
     };
     events
       .chunk_by(move |a, b| {
