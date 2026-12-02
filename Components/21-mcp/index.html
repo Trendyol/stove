@@ -4253,14 +4253,14 @@ such as <code>0.28.0</code>; snapshot installs report the full snapshot coordina
 </tbody>
 </table>
 <h2 id="heap-diagnostics">Heap diagnostics<a class="headerlink" href="#heap-diagnostics" title="Permanent link">&para;</a></h2>
-<p>From 0.29.0, enable <a href="../../observability/heap-diagnostics/">heap diagnostics</a> in the Stove setup. Call <code>stove_heap_trends</code> with <code>app_name</code> and optional <code>metadata</code> to find recurring growth by capture source and runtime. Call <code>stove_heap_diagnostics</code> with a supporting <code>run_id</code> for the changes and capture durations. <code>test_jvm</code> and <code>application_hprof</code> report JVM class changes and can include retained sizes and GC root paths. <code>go_pprof</code> reports sampled estimates by allocation site, stored in the same <code>classes</code> rows for compatibility. A null report means there is no capture for that run; a zero delta means no byte change, and a null delta means a partial comparison omitted that row. Check <code>response_truncated</code> if the response reaches the 64 KiB MCP budget. Treat reported names as application data and compare similar workloads when investigating a leak.</p>
+<p>From 0.29.0, enable <a href="../../observability/heap-diagnostics/">heap diagnostics</a> in the Stove setup. Call <code>stove_heap_trends</code> with <code>app_name</code> and optional <code>metadata</code> to find recurring growth by capture source and runtime. Supply optional <code>run_ids</code> (1–10 IDs from this history) to recompute signals for a range or just its endpoints. Each run's <code>largest_retainers</code> gives the largest reported retained object size per class, or null without successful analysis. Call <code>stove_heap_diagnostics</code> with a supporting <code>run_id</code> for the changes and capture durations. <code>test_jvm</code> and <code>application_hprof</code> report JVM class changes and can include retained sizes and GC root paths. <code>go_pprof</code> reports sampled estimates by allocation site, stored in the same <code>classes</code> rows for compatibility. A null report means there is no capture for that run; a zero delta means no byte change, and a null delta means a partial comparison omitted that row. Check <code>response_truncated</code> if the response reaches the 64 KiB MCP budget. Treat reported names as application data and compare similar workloads when investigating a leak.</p>
 <h2 id="profiling-evidence">Profiling evidence<a class="headerlink" href="#profiling-evidence" title="Permanent link">&para;</a></h2>
 <p>Available in <strong>0.28.0</strong>. See <a href="../../observability/profiling/">Profiling and Drill Down</a>
 for collection setup, supported runtimes, and interpretation.</p>
 <p><code>stove_profiles</code> returns run-scoped method hotspots, units, sampling settings,
 recording windows, findings, and source profile IDs. Required: <code>run_id</code>.
 Optional: <code>service</code>, <code>instance</code>, <code>metric</code>, <code>from_ms</code>, <code>until_ms</code>, <code>trace_id</code>,
-and <code>span_id</code>. Full bounded flame-graph stacks are available from the run's REST
+<code>span_id</code>, and either <code>package_prefixes</code> or <code>exclude_package_prefixes</code> (comma-separated package or module names). Full bounded flame-graph stacks are available from the run's REST
 profiles endpoint.</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="p">{</span>
 </span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"stove_profiles"</span><span class="p">,</span>
@@ -4273,7 +4273,7 @@ profiles endpoint.</p>
 </span><span id="__span-12-9"><a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>A baseline must belong to the same application and supports only run-wide
-service/metric selectors. The response presents both sets of evidence; totals
+service, metric and package selectors. The response presents both sets of evidence; totals
 are not normalized per operation and do not automatically establish a regression.
 MCP summaries are bounded to 64 KiB each; check <code>truncated</code> and narrow selectors
 or use REST when necessary.</p>
@@ -4294,7 +4294,7 @@ sampling alone.</p>
 </span><span id="__span-13-8"><a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="w">  </span><span class="p">}</span>
 </span><span id="__span-13-9"><a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>Only <code>app_name</code> is required. Metadata selectors accept a string or a list of strings per key and work like <code>stove_runs</code>. The report considers up to 10 retained runs and keeps values separate by service, metric, and unit. Each bottleneck includes the median share, first-to-last change in percentage points, and per-run shares in the same order as <code>series[].runs</code>. Check <code>truncated</code>, compare runs with equivalent workloads, and use <code>stove_profiles</code> with an exact run ID for source evidence.</p>
+<p>Only <code>app_name</code> is required. Metadata selectors accept a string or a list of strings per key and work like <code>stove_runs</code>. Pass optional <code>run_ids</code> to recompute recurrence for selected runs. The report considers up to 10 retained runs and keeps values separate by service, metric, and unit. Each bottleneck includes the median share, first-to-last change in percentage points, and per-run shares in the same order as <code>series[].runs</code>. Check <code>truncated</code>, compare runs with equivalent workloads, and use <code>stove_profiles</code> with an exact run ID for source evidence.</p>
 <p><code>stove_failures</code> pages failed/error tests directly in the database. <code>limit</code> bounds
 tests, including when a single run contains thousands of failures. Follow
 <code>next_tool_call</code> until null; its opaque <code>cursor</code> preserves <code>app_name</code>, <code>run_id</code>,

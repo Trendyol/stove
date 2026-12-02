@@ -2733,6 +2733,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#batching-and-retries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Batching and retries
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4154,6 +4165,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#batching-and-retries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Batching and retries
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4523,25 +4545,27 @@ Install <code>stove-server</code>, run <code>stove</code>, add <code>dashboard {
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">4040</span>
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="n">grpc_port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">4041</span>
 </span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="n">http_batch_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">256</span>
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="n">postgres_group_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">32</span>
-</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="n">database_url_file</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"/run/secrets/stove/database-url"</span>
-</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="n">retention_passed_runs_per_app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
-</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="n">retention_failed_runs_per_app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span>
-</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="n">run_idle_timeout_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3600</span>
-</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="n">log_format</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"json"</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="n">grpc_batch_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">256</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="n">postgres_group_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">32</span>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="n">database_url_file</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"/run/secrets/stove/database-url"</span>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="n">retention_passed_runs_per_app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="n">retention_failed_runs_per_app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span>
+</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="n">run_idle_timeout_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3600</span>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="n">log_format</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"json"</span>
 </span></code></pre></div>
 <p>The equivalent JSON keys are identical:</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="p">{</span>
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nt">"port"</span><span class="p">:</span><span class="w"> </span><span class="mi">4040</span><span class="p">,</span>
 </span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nt">"grpc_port"</span><span class="p">:</span><span class="w"> </span><span class="mi">4041</span><span class="p">,</span>
 </span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">  </span><span class="nt">"http_batch_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">256</span><span class="p">,</span>
-</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">  </span><span class="nt">"postgres_group_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">32</span><span class="p">,</span>
-</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">  </span><span class="nt">"database_url_file"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/run/secrets/stove/database-url"</span><span class="p">,</span>
-</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="w">  </span><span class="nt">"retention_passed_runs_per_app"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span>
-</span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="w">  </span><span class="nt">"retention_failed_runs_per_app"</span><span class="p">:</span><span class="w"> </span><span class="mi">5</span><span class="p">,</span>
-</span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="w">  </span><span class="nt">"run_idle_timeout_seconds"</span><span class="p">:</span><span class="w"> </span><span class="mi">3600</span><span class="p">,</span>
-</span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="w">  </span><span class="nt">"log_format"</span><span class="p">:</span><span class="w"> </span><span class="s2">"json"</span>
-</span><span id="__span-10-11"><a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a><span class="p">}</span>
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">  </span><span class="nt">"grpc_batch_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">256</span><span class="p">,</span>
+</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">  </span><span class="nt">"postgres_group_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">32</span><span class="p">,</span>
+</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="w">  </span><span class="nt">"database_url_file"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/run/secrets/stove/database-url"</span><span class="p">,</span>
+</span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="w">  </span><span class="nt">"retention_passed_runs_per_app"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span>
+</span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="w">  </span><span class="nt">"retention_failed_runs_per_app"</span><span class="p">:</span><span class="w"> </span><span class="mi">5</span><span class="p">,</span>
+</span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="w">  </span><span class="nt">"run_idle_timeout_seconds"</span><span class="p">:</span><span class="w"> </span><span class="mi">3600</span><span class="p">,</span>
+</span><span id="__span-10-11"><a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a><span class="w">  </span><span class="nt">"log_format"</span><span class="p">:</span><span class="w"> </span><span class="s2">"json"</span>
+</span><span id="__span-10-12"><a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>Start it with <code>stove --config-file /etc/stove/stove.toml</code>, or set <code>STOVE_CONFIG_FILE</code> to the path. A secret file contains only the connection URL and may end with a newline. <code>--database-url-file</code> and <code>STOVE_DATABASE_URL_FILE</code> provide the same indirection without a general configuration file.</p>
 <p>CLI arguments and <code>STOVE_*</code> environment variables override the configuration file, which overrides built-in defaults. Configure only one of <code>database_url</code> and <code>database_url_file</code> at a given precedence level. Relative <code>db</code> and <code>database_url_file</code> paths inside a configuration file are resolved from that file's directory. Stove reads configuration and secrets once during startup, so restart replicas after rotating either file. Prefer a read-only secret mount over an inline URL, an environment variable, or a command-line argument because those values can be exposed by deployment inspection or process listings.</p>
@@ -4682,16 +4706,41 @@ Install <code>stove-server</code>, run <code>stove</code>, add <code>dashboard {
 <p>Now the registered Stove systems stream test events to the dashboard while the server is running.</p>
 <p>Metadata is an immutable set of string key/value pairs attached when a run starts. Keys are intentionally open-ended, so CI jobs can describe a run with team, project, pipeline, branch, environment, or any other useful dimensions without a server schema change.</p>
 <h3 id="ingestion-over-https">Ingestion over HTTP(S)<a class="headerlink" href="#ingestion-over-https" title="Permanent link">&para;</a></h3>
-<p>By default events are streamed to the server over plaintext gRPC at <code>localhost:4041</code>. Configure another gRPC endpoint with <code>DashboardIngestion.Grpc(host, port)</code>. When the server sits behind an HTTPS-only ingress or API gateway that cannot forward gRPC — for example a shared dashboard server for CI pipelines — select HTTP ingestion instead:</p>
+<p>By default the client sends events over plaintext gRPC at <code>localhost:4041</code>. Configure another endpoint with <code>DashboardIngestion.Grpc(host, port)</code>. When the server sits behind an HTTPS-only ingress or API gateway that cannot forward gRPC — for example a shared dashboard server for CI pipelines — select HTTP ingestion instead:</p>
 <div class="language-kotlin highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="n">DashboardSystemOptions</span><span class="p">(</span>
 </span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="w">    </span><span class="n">appName</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"checkout-api"</span><span class="p">,</span>
 </span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="w">    </span><span class="n">ingestion</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DashboardIngestion</span><span class="p">.</span><span class="na">Http</span><span class="p">(</span><span class="s">"https://stove-gateway.internal/stove"</span><span class="p">),</span>
 </span><span id="__span-17-4"><a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="w">    </span><span class="n">metadata</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mapOf</span><span class="p">(</span><span class="s">"gitlab.pipeline_id"</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="p">(</span><span class="n">System</span><span class="p">.</span><span class="na">getenv</span><span class="p">(</span><span class="s">"CI_PIPELINE_ID"</span><span class="p">)</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="s">"local"</span><span class="p">))</span>
 </span><span id="__span-17-5"><a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="p">)</span>
 </span></code></pre></div>
-<p>With <code>DashboardIngestion.Http</code>, the first event is posted to <code>&lt;baseUrl&gt;/api/v1/events</code>. A server that supports batching advertises <code>Stove-Event-Batch-Size</code> on its protobuf acknowledgement. When events are already queued, the client sends up to the advertised count (default 256) or 1 MiB per request to <code>&lt;baseUrl&gt;/api/v1/events/batch</code>. A lone event is sent immediately; larger individual events use the single-event endpoint and its configured size limit. Older clients and servers continue to use single requests.</p>
-<p>The batch body is a sequence of length-delimited protobuf <code>DashboardEvent</code> messages. The server commits them in order and acknowledges the last event only after every commit succeeds. By default PostgreSQL groups up to 32 consecutive events from one run per transaction; run start and run end commit separately. A failed group rolls back, and previously committed groups remain safe to replay. If the acknowledgement is lost or a request fails transiently, the client retries the batch once with its original IDs. If that also fails, or the server rejects a batch, the client replays the events individually. The server deduplicates the committed prefix. Gateways should forward both POST routes and the capability header; include any gateway prefix in the base URL, but omit the endpoint path, query, and fragment.</p>
-<p>For a slow CI drain, first check that the response to a successful single-event POST includes the batch header and that subsequent requests reach the batch route. Without that negotiation, every event costs one gateway round trip.</p>
+<h3 id="batching-and-retries">Batching and retries<a class="headerlink" href="#batching-and-retries" title="Permanent link">&para;</a></h3>
+<p>Both transports send the first event immediately and learn the server’s batch limit from its acknowledgement. When events from the same run are already queued, the client sends up to the advertised count (default 256) or 1 MiB per request. It never waits to fill a batch. A lone event or an event too large to batch uses the single-event call. With an older client or server, delivery continues one event at a time.</p>
+<table>
+<thead>
+<tr>
+<th>Transport</th>
+<th>First or single event</th>
+<th>How the server advertises batching</th>
+<th>Queued events</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>gRPC</td>
+<td><code>SendEvent</code></td>
+<td><code>EventAck.max_batch_events</code></td>
+<td>One <code>SendEventBatch</code> RPC carrying a finite stream of <code>DashboardEvent</code> messages. The existing <code>StreamEvents</code> RPC still commits each message as it arrives.</td>
+</tr>
+<tr>
+<td>HTTP(S)</td>
+<td><code>POST &lt;baseUrl&gt;/api/v1/events</code></td>
+<td><code>Stove-Event-Batch-Size</code> response header</td>
+<td><code>POST &lt;baseUrl&gt;/api/v1/events/batch</code> with length-delimited protobuf events. Gateways must forward both routes and the header. Include any gateway prefix in the base URL, but omit the endpoint path, query, and fragment.</td>
+</tr>
+</tbody>
+</table>
+<p>The server commits a batch in order and acknowledges the last event only after every commit succeeds. By default PostgreSQL groups up to 32 consecutive events from one run per transaction; run start and run end commit separately. If a group fails, it rolls back. If an acknowledgement is lost or a request fails transiently, the client retries the batch once with its original event IDs. If the retry fails or the server rejects the batch, the client replays events individually. The server deduplicates any events already committed.</p>
+<p>For a slow CI drain over HTTP, first check that the response to a successful single-event POST includes the batch header and that subsequent requests reach the batch route. Without that negotiation, every event costs one gateway round trip.</p>
 <table>
 <thead>
 <tr>
@@ -4709,12 +4758,12 @@ Install <code>stove-server</code>, run <code>stove</code>, add <code>dashboard {
 <tr>
 <td><code>STOVE_HTTP_EVENT_LIMIT_MIB</code></td>
 <td>64 MiB</td>
-<td>The size allowed for one event. Align the runner, server, and gateway limits for large events. Raising it does not enlarge batches.</td>
+<td>The size allowed for one HTTP event. Align the runner, server, and gateway limits for large events. Raising it does not enlarge batches.</td>
 </tr>
 <tr>
-<td><code>STOVE_HTTP_BATCH_SIZE</code></td>
-<td>256 events</td>
-<td>Server-advertised maximum per HTTP request (1–1024). Set to 1 to use single requests. The 1 MiB batch cap still applies; the client never waits to fill a batch.</td>
+<td><code>STOVE_HTTP_BATCH_SIZE</code> / <code>STOVE_GRPC_BATCH_SIZE</code></td>
+<td>256 events each</td>
+<td>Maximum per request, advertised separately for HTTP and gRPC (1–1024). Set to 1 to use single requests. The 1 MiB batch cap still applies; the client never waits to fill a batch.</td>
 </tr>
 <tr>
 <td><code>STOVE_POSTGRES_GROUP_SIZE</code></td>
@@ -4723,7 +4772,7 @@ Install <code>stove-server</code>, run <code>stove</code>, add <code>dashboard {
 </tr>
 </tbody>
 </table>
-<p>Start with the server defaults: 256 events per HTTP request and 32 per PostgreSQL transaction. To tune either limit, change one at a time on every server replica and restart them. Clients learn the HTTP limit from the server. Compare time from the last test to process exit at the same concurrency, and check that every event was received.</p>
+<p>Start with the server defaults: 256 events per batch and 32 per PostgreSQL transaction. To tune either limit, change one at a time on every server replica and restart them. Compare time from the last test to process exit at the same concurrency, and check that every event was received.</p>
 <p>The server exposes its HTTP API documentation at <code>/swagger-ui</code> and its OpenAPI document at <code>/api-docs/openapi.json</code>. The ingestion request and response are binary protobuf payloads; the shared <code>.proto</code> files in <code>stove-dashboard-api</code> remain the authoritative message schema.</p>
 <p>For profiling on the same deployment, configure <code>stove.profiling.serverUrl</code> separately. Its multipart <code>POST /ingest</code> uses the HTTP port too. See <a href="../../observability/profiling/#shared-stove-server-over-https">shared profiling deployment</a> for a common CI setting, path prefixes, required headers, upload limits, Java certificate trust, authentication limitations, and verification steps.</p>
 <h2 id="what-you-see">What you see<a class="headerlink" href="#what-you-see" title="Permanent link">&para;</a></h2>
@@ -5062,6 +5111,11 @@ stored <code>stove_version</code>; if it is absent, the UI says "not reported" i
 <td><code>--http-batch-size</code></td>
 <td>256</td>
 <td>Events per HTTP batch (1–1024). Also <code>STOVE_HTTP_BATCH_SIZE</code> or file property <code>http_batch_size</code>.</td>
+</tr>
+<tr>
+<td><code>--grpc-batch-size</code></td>
+<td>256</td>
+<td>Events per gRPC batch (1–1024). Also <code>STOVE_GRPC_BATCH_SIZE</code> or file property <code>grpc_batch_size</code>.</td>
 </tr>
 <tr>
 <td><code>--postgres-group-size</code></td>
