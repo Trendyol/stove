@@ -5,15 +5,22 @@ import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.http.content.OutgoingContent
+import io.ktor.server.application.install
+import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respondText
+import io.ktor.server.routing.routing
+import io.ktor.server.testing.testApplication
 import io.ktor.utils.io.*
 import kotlinx.coroutines.*
 import kotlinx.io.readByteArray
 import stove.ktor.bff.fixtures.*
+import stove.ktor.gateway.*
 import stove.ktor.oidc.client.TokenBinding
 import java.io.IOException
 import java.io.EOFException
@@ -163,6 +170,45 @@ class GatewayStreamingTest : FunSpec({
         upload.finish()
         request.await().status shouldBe HttpStatusCode.PayloadTooLarge
         state.uploadBytes.get() shouldBeLessThan 33
+      }
+    }
+  }
+
+  test("an upstream disconnect preserves a failed upload's status") {
+    testApplication {
+      application {
+        install(Gateway) {
+          routes = gatewayRoutes {
+            service("upstream", "http://upstream.test") {
+              route("/api/**") {
+                methods = setOf(HttpMethod.Post)
+                requestLimitBytes = 8
+              }
+            }
+          }
+          clientFactory = { config ->
+            HttpClient(MockEngine { request ->
+              val body = request.body as OutgoingContent.WriteChannelContent
+              try {
+                body.writeTo(ByteChannel())
+              } catch (_: GatewayFailure) {
+                // Model CIO reporting only the socket failure to the response reader.
+              }
+              throw EOFException("Upstream connection closed")
+            }, config)
+          }
+        }
+        install(StatusPages) {
+          exception<GatewayFailure> { call, error -> call.respondText(error.message.orEmpty(), status = error.status) }
+        }
+        routing { gateway() }
+      }
+      for ((size, status) in listOf(9 to HttpStatusCode.PayloadTooLarge, 8 to HttpStatusCode.BadGateway)) {
+        client.post("/api/upload") {
+          setBody(object : OutgoingContent.WriteChannelContent() {
+            override suspend fun writeTo(channel: ByteWriteChannel) = channel.writeFully(ByteArray(size))
+          })
+        }.status shouldBe status
       }
     }
   }

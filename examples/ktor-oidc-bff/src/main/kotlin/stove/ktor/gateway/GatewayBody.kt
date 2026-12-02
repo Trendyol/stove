@@ -19,6 +19,9 @@ class GatewayBody private constructor(
 ) {
   val contentLength: Long? get() = source.length
 
+  @Volatile internal var transferFailure: GatewayFailure? = null
+    private set
+
   /** Buffer within both limits, retaining bytes for subsequent forwarding. Returns a copy for application use. */
   suspend fun readBytes(maxBytes: Int): ByteArray {
     require(maxBytes > 0) { "A positive body buffer limit is required" }
@@ -61,6 +64,8 @@ class GatewayBody private constructor(
       }
       checkComplete(transferred)
     } catch (error: Throwable) {
+      // The HTTP engine may report a socket error as soon as the writer closes.
+      if (error is GatewayFailure) transferFailure = error
       // A truncated chunked response must not be closed as a successful end-of-stream.
       destination.close(error)
       throw error

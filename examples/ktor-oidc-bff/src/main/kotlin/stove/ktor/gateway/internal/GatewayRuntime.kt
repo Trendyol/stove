@@ -33,7 +33,8 @@ internal class GatewayRuntime(private val configuration: GatewayConfig) : AutoCl
     expectSuccess = false
     HttpResponseValidator {
       // Client pipeline failures are separate from application hook exceptions.
-      handleResponseExceptionWithRequest { error, _ ->
+      handleResponseExceptionWithRequest { error, request ->
+        if (error is IOException) request.attributes.getOrNull(UploadBody)?.transferFailure?.let { throw it }
         val bodyFailure = generateSequence(error) { it.cause }.take(16).filterIsInstance<GatewayFailure>().firstOrNull()
         if (bodyFailure != null) throw bodyFailure
         when (error) {

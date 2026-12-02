@@ -5,8 +5,11 @@ import io.ktor.client.plugins.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import io.ktor.util.AttributeKey
 import kotlinx.coroutines.coroutineScope
 import stove.ktor.gateway.*
+
+internal val UploadBody = AttributeKey<GatewayBody>("GatewayUploadBody")
 
 internal class GatewayHttpTransport(private val http: HttpClient) {
   suspend fun <T> execute(
@@ -28,6 +31,7 @@ internal class GatewayHttpTransport(private val http: HttpClient) {
         headers[HttpHeaders.Accept] = ContentType.Text.EventStream.toString()
         headers[HttpHeaders.AcceptEncoding] = "identity"
       }
+      attributes.put(UploadBody, outgoing.body)
       setBody(outgoing.body.outgoing())
       access.prepare(this)
     }
