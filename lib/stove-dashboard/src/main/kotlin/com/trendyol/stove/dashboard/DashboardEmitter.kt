@@ -1,6 +1,7 @@
 package com.trendyol.stove.dashboard
 
 import com.trendyol.stove.dashboard.api.DashboardEvent
+import com.trendyol.stove.system.Stove.Companion.DEFAULT_GRACEFUL_TERMINATION_WAIT
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,6 +18,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val DEFAULT_MAX_FAILURES = 5
@@ -30,23 +32,12 @@ private const val MAX_BACKOFF_DOUBLINGS = 5
  *
  * Thread-safe: [tryEmit] can be called from any thread.
  */
-class DashboardEmitter internal constructor(
-  ingestion: DashboardIngestion,
-  private val maxFailures: Int,
-  private val drainWarningIntervalMs: Long,
-  private val drainTimeoutMs: Long = 30_000
+class DashboardEmitter(
+  ingestion: DashboardIngestion = DashboardIngestion.Grpc(),
+  private val maxFailures: Int = DEFAULT_MAX_FAILURES
 ) {
-  constructor(
-    ingestion: DashboardIngestion = DashboardIngestion.Grpc(),
-    maxFailures: Int = DEFAULT_MAX_FAILURES
-  ) : this(ingestion, maxFailures, DRAIN_WARNING_INTERVAL_MS)
-
   init {
-    require(drainTimeoutMs > 0) { "drainTimeoutMs must be greater than zero" }
     require(maxFailures > 0) { "maxFailures must be greater than zero: $maxFailures" }
-    require(drainWarningIntervalMs > 0) {
-      "drainWarningIntervalMs must be greater than zero: $drainWarningIntervalMs"
-    }
   }
 
   private val transport = ingestion.createTransport()
@@ -57,7 +48,10 @@ class DashboardEmitter internal constructor(
   private val closed = AtomicBoolean(false)
   private var rejectionLogged = false
   private val emitLock = ReentrantLock()
-  private val drainJob: Job = scope.launch { drainLoop() }
+  private val drainProgress = Channel<Unit>(Channel.CONFLATED)
+  private val drainJob: Job = scope.launch { drainLoop() }.also {
+    it.invokeOnCompletion { drainProgress.close() }
+  }
 
   /** Non-blocking emit. Drops the event only if the emitter is disabled or closed. */
   fun tryEmit(event: DashboardEvent): Unit = emitLock.withLock {
@@ -68,31 +62,26 @@ class DashboardEmitter internal constructor(
     }
   }
 
-  /** Drains for at most 30 seconds, then closes the transport; incomplete delivery is logged. */
-  fun close() {
+  /** Closes the transport after draining, or after Stove's default wait without progress. */
+  fun close() = close(DEFAULT_GRACEFUL_TERMINATION_WAIT)
+
+  internal fun close(inactivityTimeout: Duration) {
     emitLock.withLock {
       if (!closed.compareAndSet(false, true)) return
       eventQueue.close()
     }
-    val drained = runBlocking {
-      withTimeoutOrNull(drainTimeoutMs.milliseconds) {
-        awaitDrain()
-        true
-      } ?: false
-    }
-    if (!drained) logger.warn("Dashboard flush timed out; some queued observations were not delivered")
+    val drained = runBlocking { awaitDrain(inactivityTimeout) }
+    if (!drained) logger.warn("Dashboard flush made no progress for $inactivityTimeout; some queued observations were not delivered")
     scope.cancel()
     eventQueue.cancel()
     transport.close()
   }
 
-  private suspend fun awaitDrain() {
-    while (!drainJob.isCompleted) {
-      val drained = withTimeoutOrNull(drainWarningIntervalMs.milliseconds) {
-        drainJob.join()
-        true
-      } ?: false
-      if (!drained) logger.warn("Still waiting for queued dashboard events to be acknowledged")
+  private suspend fun awaitDrain(inactivityTimeout: Duration): Boolean {
+    while (true) {
+      val progress = withTimeoutOrNull(inactivityTimeout) { drainProgress.receiveCatching() }
+        ?: return false
+      if (progress.isClosed) return true
     }
   }
 
@@ -107,6 +96,7 @@ class DashboardEmitter internal constructor(
         .build()
       // A rejected event never reaches the inbox, so it must not leave a sequence gap.
       if (sendUntilAcknowledged(identifiedEvent)) sequenceByRun[event.runId] = sequence
+      drainProgress.trySend(Unit)
     }
   }
 
@@ -151,7 +141,6 @@ class DashboardEmitter internal constructor(
   }
 
   private companion object {
-    private const val DRAIN_WARNING_INTERVAL_MS = 30000L
     private const val RETRY_BASE_DELAY_MS = 100L
   }
 }

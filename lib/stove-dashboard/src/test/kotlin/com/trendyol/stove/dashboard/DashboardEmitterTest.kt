@@ -197,20 +197,15 @@ class DashboardEmitterTest :
       }
     }
 
-    test("close does not abandon the terminal event when draining takes longer than the warning interval") {
+    test("close does not abandon the terminal event when draining makes progress past the inactivity limit") {
       val received = CopyOnWriteArrayList<DashboardEvent>()
       val server = startMockServer(received, port = 0) {
-        delay(40.milliseconds)
+        delay(100.milliseconds)
       }
 
       try {
-        val emitter = DashboardEmitter(
-          DashboardIngestion.Grpc(port = server.port),
-          maxFailures = 5,
-          drainWarningIntervalMs = 25
-        )
-        emitter.tryEmit(runStartedEvent(1))
-        emitter.tryEmit(runStartedEvent(2))
+        val emitter = DashboardEmitter(DashboardIngestion.Grpc(port = server.port))
+        repeat(8) { emitter.tryEmit(runStartedEvent(it)) }
         emitter.tryEmit(
           DashboardEvent.newBuilder()
             .setRunId("run-2")
@@ -218,9 +213,9 @@ class DashboardEmitterTest :
             .build()
         )
 
-        emitter.close()
+        emitter.close(500.milliseconds)
 
-        received.size shouldBe 3
+        received.size shouldBe 9
         received.last().hasRunEnded() shouldBe true
       } finally {
         server.shutdownNow()

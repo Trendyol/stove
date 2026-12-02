@@ -7,14 +7,16 @@ import com.trendyol.stove.events.RunComponent
 import com.trendyol.stove.interactions.*
 import com.trendyol.stove.reporting.*
 import com.trendyol.stove.system.Stove
+import com.trendyol.stove.system.Stove.Companion.DEFAULT_GRACEFUL_TERMINATION_WAIT
 import com.trendyol.stove.system.abstractions.*
 import com.trendyol.stove.tracing.SpanInfo
 import org.slf4j.LoggerFactory
-import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.time.Duration
+import java.time.Duration as JavaDuration
 
 /** Exports Stove observations through one subscription; survives application and system cleanup. */
 class DashboardSystem(
@@ -77,7 +79,7 @@ class DashboardSystem(
     if (state == State.Waiting) state = ActiveRun(components, started)
   }
 
-  private inner class ActiveRun(components: List<RunComponent>, private val started: Instant) : State, AutoCloseable {
+  private inner class ActiveRun(components: List<RunComponent>, private val started: Instant) : State {
     private val emitter = DashboardEmitter(options.ingestion)
     private val tests = DashboardTests(::emit)
     private var terminal: Option<Pair<Instant, Boolean>> = None
@@ -112,14 +114,14 @@ class DashboardSystem(
       emitter.tryEmit(DashboardEvent.newBuilder().setRunId(runId).apply(build).build())
     }
 
-    override fun close() {
+    fun close(gracefulTerminationWait: Duration) {
       runCatching { profiling.onSome { it.close() } }.onFailure { logger.warn("Stove profiling could not flush", it) }
       try {
         val (ended, lifecycleFailed) = terminal.getOrElse { Instant.now() to false }
         tests.close(ended)
-        emit { runEnded = tests.result(ended, Duration.between(started, ended).toMillis().coerceAtLeast(0), lifecycleFailed) }
+        emit { runEnded = tests.result(ended, JavaDuration.between(started, ended).toMillis().coerceAtLeast(0), lifecycleFailed) }
       } finally {
-        emitter.close()
+        emitter.close(gracefulTerminationWait)
       }
     }
   }
@@ -148,7 +150,9 @@ class DashboardSystem(
 
   override suspend fun stop() = close()
 
-  override fun close() {
+  override fun close() = close(DEFAULT_GRACEFUL_TERMINATION_WAIT)
+
+  override fun close(gracefulTerminationWait: Duration) {
     stove.requireExternalEventCaller()
     if (!closing.compareAndSet(false, true)) return
     try {
@@ -157,7 +161,7 @@ class DashboardSystem(
     } finally {
       val previous = lock.withLock { state.also { state = State.Closed } }
       observations.close()
-      if (previous is ActiveRun) previous.close()
+      if (previous is ActiveRun) previous.close(gracefulTerminationWait)
     }
   }
 }

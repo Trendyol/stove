@@ -1702,12 +1702,14 @@ public final class com/trendyol/stove/system/Stove : com/trendyol/stove/system/a
 }
 
 public final class com/trendyol/stove/system/Stove$Companion {
+	public final fun getDEFAULT_GRACEFUL_TERMINATION_WAIT-UwyO8pc ()J
 	public final fun getSystem (Lkotlin/reflect/KClass;)Lcom/trendyol/stove/system/abstractions/PluggedSystem;
 	public final fun getSystemOrNone (Lkotlin/reflect/KClass;)Larrow/core/Option;
 	public final fun instanceInitialized ()Z
 	public final fun options ()Lcom/trendyol/stove/system/StoveOptions;
 	public final fun reporter ()Lcom/trendyol/stove/reporting/StoveReporter;
-	public final fun stop ()V
+	public final fun stop-LRDsOJo (J)V
+	public static synthetic fun stop-LRDsOJo$default (Lcom/trendyol/stove/system/Stove$Companion;JILjava/lang/Object;)V
 }
 
 public final class com/trendyol/stove/system/StoveContext : kotlin/coroutines/AbstractCoroutineContextElement {
@@ -1875,9 +1877,11 @@ public abstract interface class com/trendyol/stove/system/abstractions/RunAware 
 }
 
 public abstract interface class com/trendyol/stove/system/abstractions/RunObserver : com/trendyol/stove/system/abstractions/PluggedSystem {
+	public fun close-LRDsOJo (J)V
 }
 
 public final class com/trendyol/stove/system/abstractions/RunObserver$DefaultImpls {
+	public static fun close-LRDsOJo (Lcom/trendyol/stove/system/abstractions/RunObserver;J)V
 	public static fun executeWithReuseCheck (Lcom/trendyol/stove/system/abstractions/RunObserver;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun then (Lcom/trendyol/stove/system/abstractions/RunObserver;)Lcom/trendyol/stove/system/Stove;
 }

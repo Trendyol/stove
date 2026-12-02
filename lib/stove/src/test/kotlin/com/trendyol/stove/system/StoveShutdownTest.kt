@@ -19,6 +19,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class StoveShutdownTest : FunSpec({
   test("shutdown waits for startup and stops the application exactly once") {
@@ -54,6 +57,30 @@ class StoveShutdownTest : FunSpec({
       }
       fixture.stove.close()
       fixture.events shouldBe listOf("app.start", "route.restore", "app.stop", "route.close", "dependency.close")
+    }
+  }
+
+  listOf(30.seconds, 5.minutes).forEach { wait ->
+    test("stop forwards a $wait graceful termination wait to run observers after cleanup") {
+      ShutdownFixture().use { fixture ->
+        fixture.stove.getOrRegister(object : RunObserver {
+          override val stove = fixture.stove
+          override fun close() = Unit
+          override fun close(gracefulTerminationWait: Duration) {
+            fixture.events += "observer.close:$gracefulTerminationWait"
+          }
+        })
+        fixture.stove.run()
+
+        if (wait == 30.seconds) {
+          val stop: () -> Unit = Stove::stop
+          stop()
+        } else {
+          Stove.stop(gracefulTerminationWait = wait)
+        }
+
+        fixture.events shouldBe listOf("app.start", "route.restore", "app.stop", "route.close", "dependency.close", "observer.close:$wait")
+      }
     }
   }
 

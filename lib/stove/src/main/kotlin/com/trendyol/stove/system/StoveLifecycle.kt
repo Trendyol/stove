@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.time.Duration
 
 internal class StoveLifecycle(
   private val stove: Stove,
@@ -97,19 +98,19 @@ internal class StoveLifecycle(
 
   private suspend fun rollback(failure: Throwable): Unit = withContext(NonCancellable) {
     try {
-      stoppingHere.during { dispose(Some(failure)) }
+      stoppingHere.during { dispose(Some(failure), Stove.DEFAULT_GRACEFUL_TERMINATION_WAIT) }
     } catch (cleanupFailure: Throwable) {
       if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
     }
   }
 
-  suspend fun shutdown() {
+  suspend fun shutdown(gracefulTerminationWait: Duration) {
     if (stoppingHere.get()?.isActive == true) return
     requireExternalClose()
-    transition.withLock { withContext(NonCancellable) { stoppingHere.during { dispose(None) } } }
+    transition.withLock { withContext(NonCancellable) { stoppingHere.during { dispose(None, gracefulTerminationWait) } } }
   }
 
-  private suspend fun dispose(startupFailure: Option<Throwable>) {
+  private suspend fun dispose(startupFailure: Option<Throwable>, gracefulTerminationWait: Duration) {
     val registered = lifecycleLock.withLock {
       cleanup.getOrElse { return }.also { cleanup = None }
     }
@@ -122,7 +123,7 @@ internal class StoveLifecycle(
         if (startup != Startup.NEW) events.finish(RunFinished(failure.map { it.description() }))
       },
       { events.disconnect() },
-      { closeAll(observers) { it.close() } },
+      { closeAll(observers) { it.close(gracefulTerminationWait) } },
       { events.close() }
     )
   }

@@ -9,6 +9,8 @@ import com.trendyol.stove.system.annotations.StoveDsl
 import kotlinx.coroutines.*
 import org.slf4j.LoggerFactory
 import kotlin.reflect.KClass
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** Owner of the application, registered systems, and their observations. */
 @StoveDsl
@@ -106,7 +108,16 @@ class Stove(configure: @StoveDsl StoveOptionsDsl.() -> Unit = {}) : ReadyStove, 
       return current.lookup(current.activeSystems, kClass).map { it as T }
     }
 
-    fun stop(): Unit = instance.close()
+    /** Default time run observers may wait without progress during shutdown. */
+    val DEFAULT_GRACEFUL_TERMINATION_WAIT: Duration = 30.seconds
+
+    /** Overrides how long run observers may wait without progress during teardown. */
+    fun stop(gracefulTerminationWait: Duration = DEFAULT_GRACEFUL_TERMINATION_WAIT) {
+      require(gracefulTerminationWait.isFinite() && gracefulTerminationWait.isPositive()) {
+        "gracefulTerminationWait must be a finite, positive duration"
+      }
+      instance.close(gracefulTerminationWait)
+    }
   }
 
   fun applicationUnderTest(applicationUnderTest: ApplicationUnderTest<*>): Stove = apply {
@@ -155,12 +166,17 @@ class Stove(configure: @StoveDsl StoveOptionsDsl.() -> Unit = {}) : ReadyStove, 
     if (report.isNotEmpty()) logger.info("=== Stove Test Report (Failures Detected) ===\n$report")
   }
 
-  internal suspend fun shutdown() = lifecycle.shutdown()
+  internal suspend fun shutdown(gracefulTerminationWait: Duration = DEFAULT_GRACEFUL_TERMINATION_WAIT) =
+    lifecycle.shutdown(gracefulTerminationWait)
 
   /** Teardown failures are reported and logged without changing a passing test's outcome. */
-  override fun close() {
+  override fun close() = close(DEFAULT_GRACEFUL_TERMINATION_WAIT)
+
+  private fun close(gracefulTerminationWait: Duration) {
     lifecycle.requireExternalClose()
-    runBlocking { runCatching { shutdown() }.onFailure { logger.warn("got an error while stopping Stove: ${it.message}", it) } }
+    runBlocking {
+      runCatching { shutdown(gracefulTerminationWait) }.onFailure { logger.warn("got an error while stopping Stove: ${it.message}", it) }
+    }
   }
 }
 
