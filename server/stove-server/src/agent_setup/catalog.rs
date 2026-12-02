@@ -80,7 +80,11 @@ fn scope(
     command: format!(
       "stove skills install --agent {id} --configure-mcp{scope} --mcp-url '{quoted_endpoint}'"
     ),
-    skill_path: root.join(adapter.skill_directory()).display().to_string(),
+    skill_path: root
+      .join(adapter.skills_root())
+      .join("stove")
+      .display()
+      .to_string(),
     config_path: config.path.display().to_string(),
     configuration: config.format.merge(None, endpoint)?,
   })

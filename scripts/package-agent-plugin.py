@@ -44,9 +44,10 @@ def plugin_files(root):
     for path in entries:
         if path.is_symlink():
             raise ValueError(f"plugin resources must be self-contained: {path}")
-    if not (root / "skills/stove/SKILL.md").is_file():
-        raise ValueError("missing Stove skill entrypoint")
-    return tuple(sorted(path for path in entries if path.is_file()))
+    for name in ("stove", "stove-server"):
+        if not (root / "skills" / name / "SKILL.md").is_file():
+            raise ValueError(f"missing {name} skill entrypoint")
+    return tuple(sorted((path for path in entries if path.is_file()), key=Path.as_posix))
 
 
 def prepare_plugin(repository, sync_version=False):

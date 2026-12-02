@@ -5,7 +5,7 @@ description: Use when configuring, writing, debugging, or migrating Stove end-to
 
 # Stove Skill Router
 
-Open only the focused guides needed for the user's task. Guide links are relative to this skill directory, wherever it is installed.
+Open only the focused guides needed for the user's task. Guide links are relative to this skill directory, wherever it is installed. For server deployments, gateway routing, or ingestion tuning, use the companion `stove-server` skill if installed; [dashboard.md](dashboard.md) also covers shared server setup.
 
 ## First checks
 

@@ -27,7 +27,9 @@ impl InstallPlan {
       .map(PathBuf::from);
     let root = install_root(options, &cwd, home.as_deref())?;
     let provider = providers::provider(options.agent);
-    let skill_target = root.join(provider.skill_directory());
+    let skill_target = root
+      .join(provider.skills_root())
+      .join(options.skill.directory());
     let mcp = if options.configure_mcp {
       let config =
         provider.mcp_config(&root, options.global, &providers::ConfigContext::local())?;

@@ -209,10 +209,30 @@ pub enum SkillAgent {
   Opencode,
 }
 
+#[derive(Clone, Copy, Debug, Default, ValueEnum)]
+pub enum SkillName {
+  #[default]
+  Stove,
+  StoveServer,
+}
+
+impl SkillName {
+  pub(crate) fn directory(self) -> &'static str {
+    match self {
+      Self::Stove => "stove",
+      Self::StoveServer => "stove-server",
+    }
+  }
+}
+
 /// Installation is project-scoped unless a destination is explicitly selected.
 #[derive(Args, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)] // Independent installation switches.
 pub struct SkillInstallOptions {
+  /// Install the test-authoring skill or the server configuration skill.
+  #[arg(long, value_enum, default_value = "stove")]
+  pub skill: SkillName,
+
   /// Install in the current directory instead of the Git root (legacy alias for --path .).
   /// Installation replaces the selected Stove skill directory.
   #[arg(long, conflicts_with_all = ["path", "global"])]

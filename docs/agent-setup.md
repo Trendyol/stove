@@ -7,6 +7,14 @@ suspend-step imports, engine discovery, scenario state, and diagnostic attachmen
 It is bundled inside the existing `stove` skill, so no separate skill installation
 is needed. Check the project's resolved Stove version before using incubating APIs.
 
+The **`stove-server`** skill helps operators configure [Stove Server](Components/18-dashboard.md#server-options-reference), including storage, gateway routes, retention, and ingestion batching. The Stove plugin includes both skills. For a standalone install with a CLI that supports `--skill`, run:
+
+```bash
+stove skills install --skill stove-server --agent codex
+```
+
+The installer uses a sibling `stove-server/` directory, so the test skill stays installed. Rerun the same command to update the server skill. On older CLIs, copy the [stove-server skill folder](https://github.com/Trendyol/stove/tree/main/.agents/skills/stove-server) into your agent's skills directory. Restart the agent session to discover it.
+
 ## Install and configure from your project
 
 The dashboard's **Connect agent** button opens setup instructions for Codex, Claude Code, Cursor, and OpenCode. Choose **This project** or **All projects**, then copy the command into a terminal on the machine where your agent runs. The same button is available when the dashboard has no test runs yet.
@@ -91,7 +99,7 @@ Nested references, assets, and scripts are copied too. Invoke bundled scripts th
 
 ## Install as a plugin
 
-The repository also provides a versioned plugin with the same skill and a connection to `http://localhost:4040/mcp`. Plugin installation is an alternative to copying standalone skills; avoid installing both copies into the same agent. A plugin supplies the connection configuration, but you still start the Stove Server separately. For custom endpoints, the standalone setup above provides explicit configuration.
+The repository also provides a versioned plugin with both skills and a connection to `http://localhost:4040/mcp`. Plugin installation is an alternative to copying standalone skills; avoid installing both copies into the same agent. A plugin supplies the connection configuration, but you still start the Stove Server separately. For custom endpoints, the standalone setup above provides explicit configuration.
 
 ### Claude Code
 
@@ -148,7 +156,7 @@ See the platform documentation for [Codex plugin loading](https://developers.ope
 
 ## Package and publish
 
-The plugin root is `.agents/`. Its `skills/stove/` directory is also the canonical source used by `stove skills install`; skill content is maintained once. The root `plugin.json` follows [Agent Plugins](https://agent-plugins.org/), and each `SKILL.md` follows [Agent Skills](https://agentskills.io/specification). Claude and Cursor compatibility manifests and repository marketplace catalogs point at the same plugin directory.
+The plugin root is `.agents/`. Its `skills/stove/` and `skills/stove-server/` directories are also the canonical sources used by `stove skills install`; skill content is maintained once. The root `plugin.json` follows [Agent Plugins](https://agent-plugins.org/), and each `SKILL.md` follows [Agent Skills](https://agentskills.io/specification). Claude and Cursor compatibility manifests and repository marketplace catalogs point at the same plugin directory.
 
 `gradle.properties` is the version source for Stove and all three plugin manifests. Bump only Stove's `version`; no manual plugin version edits are needed. CI synchronizes the manifests in its temporary checkout before validation and packaging.
 

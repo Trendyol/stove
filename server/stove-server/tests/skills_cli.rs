@@ -56,6 +56,30 @@ fn legacy_install_resolves_git_root_and_force_uses_current_directory() {
 }
 
 #[test]
+fn server_skill_installs_alongside_the_test_skill() {
+  let workspace = TempDir::new().unwrap();
+  let source = TempDir::new().unwrap();
+  fixture(source.path());
+  let args = ["--path", ".", "--agent", "claude"];
+  assert_success(&install(workspace.path(), source.path(), &args));
+  let server_skill =
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.agents/skills/stove-server");
+  let mut server_args = args.to_vec();
+  server_args.extend(["--skill", "stove-server"]);
+  assert_success(&install(workspace.path(), &server_skill, &server_args));
+  let installed = workspace.path().join(".claude/skills");
+  for (name, origin) in [
+    ("stove", source.path()),
+    ("stove-server", server_skill.as_path()),
+  ] {
+    assert_eq!(
+      fs::read(installed.join(name).join("SKILL.md")).unwrap(),
+      fs::read(origin.join("SKILL.md")).unwrap()
+    );
+  }
+}
+
+#[test]
 fn configures_all_agents_preserving_existing_settings_and_nested_resources() {
   for (agent, config_path, original, preserved, skill_path) in [
     (

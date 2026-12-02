@@ -44,8 +44,8 @@ pub(super) trait AgentProvider {
     None
   }
 
-  fn skill_directory(&self) -> &'static str {
-    ".agents/skills/stove"
+  fn skills_root(&self) -> &'static str {
+    ".agents/skills"
   }
 
   fn mcp_config(&self, root: &Path, global: bool, context: &ConfigContext) -> Result<McpConfig>;
@@ -107,8 +107,8 @@ impl AgentProvider for Claude {
     "Claude Code"
   }
 
-  fn skill_directory(&self) -> &'static str {
-    ".claude/skills/stove"
+  fn skills_root(&self) -> &'static str {
+    ".claude/skills"
   }
 
   fn mcp_config(&self, root: &Path, global: bool, _context: &ConfigContext) -> Result<McpConfig> {

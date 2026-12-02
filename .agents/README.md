@@ -1,6 +1,6 @@
 # Stove agent plugin
 
-Configure Stove end-to-end tests, use its system DSL, and investigate failed runs through recorded MCP evidence. Compatible clients load the shared skill from `skills/stove/`.
+Configure Stove end-to-end tests, use its system DSL, and investigate failed runs through recorded MCP evidence. Use `stove` for test suites and `stove-server` to configure server storage, gateway routes, retention, and ingestion batching.
 
 This directory is a self-contained Agent Plugins package with Claude Code and Cursor compatibility manifests. The repository's marketplace catalogs list it as `stove@stove-plugins`.
 

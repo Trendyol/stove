@@ -123,7 +123,7 @@ class AgentPluginTest(unittest.TestCase):
         self.assertEqual(self.manifest_bytes(), before)
 
     def test_missing_entrypoint_and_component_are_rejected(self):
-        for relative in ("skills/stove/SKILL.md", "mcp.json"):
+        for relative in ("skills/stove/SKILL.md", "skills/stove-server/SKILL.md", "mcp.json"):
             with self.subTest(relative=relative):
                 path = self.plugin / relative
                 original = path.read_bytes()

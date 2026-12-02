@@ -1,7 +1,7 @@
 {
   "name": "stove",
   "version": "0.29.0",
-  "description": "Configure Stove end-to-end tests and investigate failures with recorded evidence.",
+  "description": "Configure Stove Server, write end-to-end tests, and investigate failures with recorded evidence.",
   "author": {
     "name": "Trendyol"
   },

@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use tokio::task::JoinSet;
 
-use crate::config::{Config, SkillInstallOptions, SkillsCommand, StoveCommand};
+use crate::config::{Config, SkillInstallOptions, SkillName, SkillsCommand, StoveCommand};
 
 /// GitHub source coordinates and HTTP defaults.
 mod github {
@@ -95,7 +95,7 @@ enum SyncAction {
 }
 
 async fn decide_sync_action(target: &Path, force_update: bool) -> SyncAction {
-  let remote = match fetch_remote_skills().await {
+  let remote = match fetch_remote_skills(SkillName::Stove).await {
     Ok(remote) => remote,
     Err(err) => return SyncAction::Skip(Some(err.to_string())),
   };
@@ -141,7 +141,7 @@ async fn install_skills_command(options: &SkillInstallOptions) -> anyhow::Result
       })?,
     }
   } else {
-    fetch_remote_skills().await?
+    fetch_remote_skills(options.skill).await?
   };
   if !remote.files.contains_key("SKILL.md") {
     anyhow::bail!("the skill source must contain SKILL.md");
@@ -228,13 +228,17 @@ impl ContentsEntry {
 
 /// Fetch the canonical skill. Only a missing directory permits a legacy fallback;
 /// partial downloads and API failures must not silently install older content.
-async fn fetch_remote_skills() -> anyhow::Result<RemoteSkills> {
+async fn fetch_remote_skills(skill: SkillName) -> anyhow::Result<RemoteSkills> {
   let client = reqwest::Client::builder()
     .user_agent(github::USER_AGENT)
     .timeout(github::REQUEST_TIMEOUT)
     .build()?;
 
-  for remote_path in REMOTE_SKILL_PATHS {
+  let paths: &[&str] = match skill {
+    SkillName::Stove => REMOTE_SKILL_PATHS,
+    SkillName::StoveServer => &[".agents/skills/stove-server"],
+  };
+  for remote_path in paths {
     let snapshot = fetch_remote_skills_for_path(&client, remote_path).await?;
     if !snapshot.is_empty() {
       return Ok(snapshot);

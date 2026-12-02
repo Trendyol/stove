@@ -640,6 +640,8 @@ The explorer has direct write access to Stove's tables. Confirmation in the brow
 
 ## Server options reference
 
+For agent-assisted configuration, install the [`stove-server` skill](../agent-setup.md).
+
 | Flag | Default | Notes |
 |---|---|---|
 | `--config-file` | unset | TOML or JSON configuration path; also `STOVE_CONFIG_FILE` |
