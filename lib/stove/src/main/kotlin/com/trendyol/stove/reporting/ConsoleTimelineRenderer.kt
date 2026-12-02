@@ -94,18 +94,18 @@ internal class ConsoleTimelineRenderer(
 
   private fun buildEntryDetails(entry: ReportEntry): String = buildList {
     add("${brightCyan("Action")}: ${values.sanitize(entry.action)}")
-    entry.input.fold({ }, { addAll(values.renderDetailBlock(yellow("Input"), it)) })
-    entry.output.fold({ }, { addAll(values.renderDetailBlock(brightBlue("Output"), it)) })
+    entry.input.onSome { addAll(values.renderDetailBlock(yellow("Input"), it)) }
+    entry.output.onSome { addAll(values.renderDetailBlock(brightBlue("Output"), it)) }
 
     if (entry.metadata.isNotEmpty()) {
       addAll(values.renderDetailBlock(dim("Metadata"), entry.metadata))
     }
     if (entry.isFailed) {
-      entry.expected.fold({ }, { addAll(values.renderDetailBlock(green("Expected"), it)) })
-      entry.actual.fold({ }, { addAll(values.renderDetailBlock(red("Actual"), it)) })
-      entry.error.fold({ }, { add("${brightRed("Error")}: ${values.sanitize(it)}") })
+      entry.expected.onSome { addAll(values.renderDetailBlock(green("Expected"), it)) }
+      entry.actual.onSome { addAll(values.renderDetailBlock(red("Actual"), it)) }
+      entry.error.onSome { add("${brightRed("Error")}: ${values.sanitize(it)}") }
     }
-    entry.executionTrace.fold({ }, { addAll(renderTraceDetails(it)) })
+    entry.executionTrace.onSome { addAll(renderTraceDetails(it)) }
   }.joinToString("\n")
 
   private fun renderTraceDetails(trace: TraceVisualization): List<String> {

@@ -1,6 +1,7 @@
 package com.trendyol.stove.chaos
 
 import java.io.Closeable
+import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -107,7 +108,7 @@ class TcpChaosProxy(
   internal fun applyFault(next: NetworkFault) {
     traffic.changeFault(next)
     if (next == NetworkFault.Unavailable) {
-      pendingSources.forEach { runCatching(it::close) }
+      pendingSources.forEach(Socket::closeQuietly)
       connections.forEach(Connection::close)
     }
   }
@@ -219,7 +220,7 @@ class TcpChaosProxy(
       running.set(false)
       if (::server.isInitialized) server.close()
       applyFault(NetworkFault.Unavailable)
-      pendingSources.forEach { runCatching(it::close) }
+      pendingSources.forEach(Socket::closeQuietly)
       executor.shutdownNow()
     }
     executor.awaitTermination(PROXY_SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -244,8 +245,8 @@ class TcpChaosProxy(
 
     override fun close() {
       if (!closed.compareAndSet(false, true)) return
-      runCatching(source::close)
-      runCatching(destination::close)
+      source.closeQuietly()
+      destination.closeQuietly()
     }
   }
 
@@ -261,3 +262,11 @@ class TcpChaosProxy(
 
 private const val MAX_PROXY_WORKERS = 257
 private const val WORKER_IDLE_SECONDS = 60L
+
+private fun Socket.closeQuietly() {
+  try {
+    close()
+  } catch (_: IOException) {
+    // A failed close must not prevent the remaining sockets from closing.
+  }
+}

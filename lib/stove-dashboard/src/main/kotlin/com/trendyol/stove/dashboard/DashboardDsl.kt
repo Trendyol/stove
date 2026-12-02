@@ -1,6 +1,5 @@
 package com.trendyol.stove.dashboard
 
-import arrow.core.getOrElse
 import com.trendyol.stove.system.Stove
 import com.trendyol.stove.system.WithDsl
 import com.trendyol.stove.system.annotations.StoveDsl
@@ -19,6 +18,6 @@ import com.trendyol.stove.system.annotations.StoveDsl
 fun WithDsl.dashboard(
   configure: @StoveDsl () -> DashboardSystemOptions
 ): Stove {
-  stove.getOrNone<DashboardSystem>().getOrElse { stove.getOrRegister(DashboardSystem(stove, configure())) }
+  stove.getOrNone<DashboardSystem>().onNone { stove.getOrRegister(DashboardSystem(stove, configure())) }
   return this.stove
 }

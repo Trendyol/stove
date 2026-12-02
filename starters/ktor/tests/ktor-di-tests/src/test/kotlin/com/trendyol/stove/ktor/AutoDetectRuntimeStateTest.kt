@@ -30,7 +30,7 @@ class AutoDetectRuntimeStateTest :
     }
 
     test("autoDetect throws clear error when no runtime DI is active") {
-      runCatching { stopKoin() }
+      stopKoin()
       val application = NoDiTestApp.run(emptyArray())
       application.attributes.contains(DependencyRegistryKey) shouldBe false
 

@@ -141,7 +141,7 @@ internal class WireMockVerification(
     urlPatternFn: (url: String) -> UrlPattern
   ): RequestPatternBuilder {
     val request = RequestPatternBuilder.newRequestPattern(method, urlPatternFn(url))
-    requestBody.map {
+    requestBody.onSome {
       request.withRequestBody(
         createWireMockJsonEqualityMatcher(it, serde, true, false)
       )

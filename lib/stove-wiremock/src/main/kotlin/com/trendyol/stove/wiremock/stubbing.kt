@@ -3,7 +3,6 @@ package com.trendyol.stove.wiremock
 import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.client.*
 import com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED
-import com.github.tomakehurst.wiremock.stubbing.StubMapping
 import com.trendyol.stove.serialization.StoveSerde
 
 internal fun stubBehaviour(
@@ -12,7 +11,7 @@ internal fun stubBehaviour(
   url: String,
   method: (String) -> MappingBuilder,
   metadata: Map<String, Any> = emptyMap(),
-  installStub: (MappingBuilder) -> StubMapping = wireMockServer::stubFor,
+  installStub: (MappingBuilder) -> Unit = wireMockServer::stubFor,
   block: StubBehaviourBuilder.(StoveSerde<Any, ByteArray>) -> Unit
 ) {
   val builder = StubBehaviourBuilder(wireMockServer, url, method, metadata, installStub)
@@ -30,14 +29,14 @@ class StubBehaviourBuilder(
   private var stateCounter = 0
   private var initializedCounter = 0
   private var completed = false
-  private var installStub: (MappingBuilder) -> StubMapping = wireMockServer::stubFor
+  private var installStub: (MappingBuilder) -> Unit = wireMockServer::stubFor
 
   internal constructor(
     wireMockServer: WireMockServer,
     url: String,
     method: (String) -> MappingBuilder,
     metadata: Map<String, Any> = emptyMap(),
-    installStub: (MappingBuilder) -> StubMapping
+    installStub: (MappingBuilder) -> Unit
   ) : this(wireMockServer, url, method, metadata) {
     this.installStub = installStub
   }

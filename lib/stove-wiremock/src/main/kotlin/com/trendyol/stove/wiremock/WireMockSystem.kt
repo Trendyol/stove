@@ -266,7 +266,7 @@ class WireMockSystem(
     if (ctx.removeStubAfterRequestMatched) {
       stoveExtensions.add(WireMockVacuumCleaner(stubLog, ctx.afterStubRemoved))
     }
-    stoveExtensions.map { cfg.extensions(it) }
+    stoveExtensions.forEach { cfg.extensions(it) }
     wireMock = WireMockServer(cfg.let(ctx.configure))
     stubInstaller = WireMockStubInstaller(wireMock, ::recordStub)
     stoveExtensions.filterIsInstance<WireMockVacuumCleaner>().forEach { it.wireMock(wireMock) }
@@ -1594,7 +1594,7 @@ class WireMockSystem(
     body: Option<Any>
   ) {
     request.withMetadata(enrichMetadataWithTestId(metadata))
-    body.map {
+    body.onSome {
       request
         .withRequestBody(
           createWireMockJsonEqualityMatcher(it, serde, true, false)
@@ -1614,7 +1614,7 @@ class WireMockSystem(
     responseHeaders.forEach {
       mockResponse.withHeader(it.key, it.value)
     }
-    responseBody.map { mockResponse.withBody(serde.serialize(it)) }
+    responseBody.onSome { mockResponse.withBody(serde.serialize(it)) }
     delay?.let {
       mockResponse.withFixedDelay(it.toWireMockDelayMilliseconds())
     }

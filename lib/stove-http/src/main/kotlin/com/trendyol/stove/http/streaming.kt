@@ -1,6 +1,5 @@
 package com.trendyol.stove.http
 
-import arrow.core.toOption
 import com.trendyol.stove.serialization.StoveSerde
 import io.ktor.client.statement.*
 import io.ktor.http.*
@@ -30,7 +29,8 @@ fun <T> HttpStatement.readJsonContentStream(transform: suspend (line: ByteReadCh
 }
 
 private suspend fun ByteReadChannel.readUTF8LineNonEmpty(onRead: suspend (String) -> Unit) {
-  readLine().toOption().filter { it.isNotBlank() }.map { onRead(it) }
+  val line = readLine()
+  if (!line.isNullOrBlank()) onRead(line)
 }
 
 /**
