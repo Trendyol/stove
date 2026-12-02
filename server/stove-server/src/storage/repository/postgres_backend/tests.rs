@@ -155,6 +155,7 @@ fn postgres_heap_history_reads_both_outcomes_and_drops_purged_captures() {
     heap::trends(
       &repo,
       heap::HeapTrendsQuery {
+        run_ids: None,
         app_name: "checkout".into(),
         metadata: MetadataSelectors::default(),
       },

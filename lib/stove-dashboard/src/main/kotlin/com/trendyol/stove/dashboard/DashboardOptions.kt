@@ -3,7 +3,7 @@ package com.trendyol.stove.dashboard
 import com.trendyol.stove.system.abstractions.SystemOptions
 import java.net.URI
 
-/** Selects how dashboard events reach the Stove Server. */
+/** Both transports batch queued events when the server advertises support. */
 sealed interface DashboardIngestion {
   /** Uses the server's plaintext gRPC endpoint. */
   data class Grpc(
@@ -16,7 +16,7 @@ sealed interface DashboardIngestion {
     }
   }
 
-  /** Uses HTTP(S), batching queued events when the server advertises support. */
+  /** Uses the server's HTTP(S) endpoint. */
   data class Http(val baseUrl: String) : DashboardIngestion {
     internal val eventsUri: URI
 

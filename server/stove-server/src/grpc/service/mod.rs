@@ -5,6 +5,7 @@
 //! preparation, transactional commit, and live broadcast orchestration shared
 //! with the HTTP ingestion endpoint.
 
+use prost::Message;
 use tonic::Request;
 use tonic::Response;
 use tonic::Status;
@@ -24,6 +25,25 @@ impl DashboardEventServiceImpl {
   pub fn new(ingestor: EventIngestor) -> Self {
     Self { ingestor }
   }
+
+  fn batch_capable_ack(&self, mut ack: proto::EventAck) -> Response<proto::EventAck> {
+    ack.max_batch_events = self.ingestor.batching.grpc.into();
+    Response::new(ack)
+  }
+
+  async fn next_event(
+    &self,
+    stream: &mut Streaming<proto::DashboardEvent>,
+  ) -> Result<Option<proto::DashboardEvent>, Status> {
+    stream.message().await.inspect_err(|_| {
+      self
+        .ingestor
+        .metrics()
+        .stream_errors
+        .with_label_values(&["grpc"])
+        .inc();
+    })
+  }
 }
 
 #[tonic::async_trait]
@@ -34,17 +54,34 @@ impl proto::dashboard_event_service_server::DashboardEventService for DashboardE
   ) -> std::result::Result<Response<proto::EventAck>, Status> {
     let _active = self.ingestor.metrics().stream("grpc");
     let mut stream = request.into_inner();
-    while let Some(event) = stream.message().await.inspect_err(|_| {
-      self
-        .ingestor
-        .metrics()
-        .stream_errors
-        .with_label_values(&["grpc"])
-        .inc();
-    })? {
+    while let Some(event) = self.next_event(&mut stream).await? {
       self.ingestor.ingest(&event).map_err(to_status)?;
     }
     Ok(Response::new(EventIngestor::accepted_ack()))
+  }
+
+  async fn send_event_batch(
+    &self,
+    request: Request<Streaming<proto::DashboardEvent>>,
+  ) -> Result<Response<proto::EventAck>, Status> {
+    let _active = self.ingestor.metrics().stream("grpc");
+    let mut stream = request.into_inner();
+    let mut events = Vec::new();
+    let mut bytes = 0;
+    while let Some(event) = self.next_event(&mut stream).await? {
+      bytes += event.encoded_len() + 5; // Each gRPC message has a five-byte frame header.
+      if bytes > crate::ingest::MAX_BATCH_BYTES {
+        return Err(Status::invalid_argument("event batch exceeds 1 MiB"));
+      }
+      crate::ingest::push_batch_event(&mut events, event, self.ingestor.batching.grpc.into())
+        .map_err(to_status)?;
+    }
+    let ack = self
+      .ingestor
+      .ingest_request_batch(events)
+      .await
+      .map_err(to_status)?;
+    Ok(self.batch_capable_ack(ack))
   }
 
   async fn send_event(
@@ -55,7 +92,7 @@ impl proto::dashboard_event_service_server::DashboardEventService for DashboardE
     self
       .ingestor
       .ingest(&event)
-      .map(Response::new)
+      .map(|ack| self.batch_capable_ack(ack))
       .map_err(to_status)
   }
 }

@@ -132,25 +132,16 @@ fn tool_fields(tool: ToolName) -> Vec<FieldSpec> {
       FieldSpec::max_chars(),
     ],
     ToolName::Profiles => vec![
+      FieldSpec::string(ArgName::ExcludePackagePrefixes).description("Exclude these comma-separated JVM packages or Go modules instead."),
+      FieldSpec::string(ArgName::PackagePrefixes).description("Comma-separated JVM package or Go module prefixes."),
       FieldSpec::string(ArgName::RunId).required(),
       FieldSpec::string(ArgName::Service), FieldSpec::string(ArgName::Instance),
       FieldSpec::string(ArgName::Metric), FieldSpec::integer(ArgName::FromMs),
       FieldSpec::integer(ArgName::UntilMs), FieldSpec::string(ArgName::TraceId),
       FieldSpec::string(ArgName::SpanId), FieldSpec::string(ArgName::BaselineRunId),
     ],
-    ToolName::ProfileTrends => vec![
-      FieldSpec::string(ArgName::AppName).required().description("Exact app grouping label."),
-      FieldSpec::string(ArgName::Service).description("Optional exact profile service."),
-      FieldSpec::string(ArgName::Metric).description("Optional exact profile metric."),
-      FieldSpec::new(ArgName::Metadata, FieldKind::MetadataSelectors)
-        .description("Run metadata selectors, such as branch, job or environment. Any value within a key matches; every key must match."),
-    ],
+    ToolName::ProfileTrends | ToolName::HeapTrends => history_fields(tool),
     ToolName::HeapDiagnostics => vec![FieldSpec::string(ArgName::RunId).required()],
-    ToolName::HeapTrends => vec![
-      FieldSpec::string(ArgName::AppName).required().description("Exact app grouping label."),
-      FieldSpec::new(ArgName::Metadata, FieldKind::MetadataSelectors)
-        .description("Run metadata selectors, such as branch or job. Any value within a key matches; every key must match."),
-    ],
     ToolName::FailureDetail => exact_test_fields(),
     ToolName::Diagnose => vec![
       FieldSpec::string(ArgName::Cursor).description("Resume using the opaque cursor in next_tool_call. Requires run_id; incompatible with test_id."),
@@ -282,6 +273,12 @@ impl FieldSpec {
           maximum.unwrap_or(i64::MAX)
         )
       }
+      FieldKind::HistoryRunIds => {
+        if serde_json::from_value::<crate::history::HistoryRunIds>(value.clone()).is_ok() {
+          return Ok(());
+        }
+        "an array of 1 to 10 nonempty run IDs".to_string()
+      }
       FieldKind::MetadataSelectors => {
         if serde_json::from_value::<crate::storage::repository::MetadataSelectors>(value.clone())
           .is_ok()
@@ -400,6 +397,9 @@ impl FieldSpec {
         "enum": enum_kind.values(),
       }),
       FieldKind::Integer => json!({ "type": "integer" }),
+      FieldKind::HistoryRunIds => {
+        json!({ "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "maxItems": crate::history::RUN_LIMIT })
+      }
       FieldKind::MetadataSelectors => json!({
         "type": "object",
         "additionalProperties": { "oneOf": [
@@ -435,6 +435,7 @@ impl FieldSpec {
 
 #[derive(Debug, Clone, Copy)]
 enum FieldKind {
+  HistoryRunIds,
   String,
   StringEnum(SchemaEnum),
   Integer,
@@ -485,6 +486,22 @@ fn list_fields() -> Vec<FieldSpec> {
     FieldSpec::budget(),
     FieldSpec::max_chars(),
   ]
+}
+
+fn history_fields(tool: ToolName) -> Vec<FieldSpec> {
+  let mut fields = vec![
+    FieldSpec::string(ArgName::AppName).required().description("Exact app grouping label."),
+    FieldSpec::new(ArgName::RunIds, FieldKind::HistoryRunIds).description("Select exact run IDs within recent history. Results are chronological."),
+    FieldSpec::new(ArgName::Metadata, FieldKind::MetadataSelectors)
+      .description("Run metadata selectors, such as branch or job. Any value within a key matches; every key must match."),
+  ];
+  if tool == ToolName::ProfileTrends {
+    fields.extend([
+      FieldSpec::string(ArgName::Service).description("Optional exact profile service."),
+      FieldSpec::string(ArgName::Metric).description("Optional exact profile metric."),
+    ]);
+  }
+  fields
 }
 
 fn exact_test_fields() -> Vec<FieldSpec> {

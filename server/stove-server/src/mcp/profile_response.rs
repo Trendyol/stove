@@ -67,10 +67,22 @@ fn trim_heap_response(response: &mut Value) -> bool {
     let Some(series) = response.get_mut("series").and_then(Value::as_array_mut) else {
       return false;
     };
-    return series
-      .iter_mut()
-      .rev()
-      .any(|group| trim_rows(group, "signals", "signals_truncated"));
+    for group in series.iter_mut().rev() {
+      // Keep the recurring signals; a run's full dominator evidence is available by run ID.
+      for run in group["runs"].as_array_mut().into_iter().flatten() {
+        if let Some(objects) = run["largest_retainers"]
+          .as_object_mut()
+          .filter(|o| !o.is_empty())
+        {
+          objects.clear();
+          return true;
+        }
+      }
+      if trim_rows(group, "signals", "signals_truncated") {
+        return true;
+      }
+    }
+    return false;
   };
 
   // Keep the largest class change while trimming longer GC root paths.
@@ -102,4 +114,32 @@ fn trim_rows(report: &mut Value, rows: &str, truncated: &str) -> bool {
   rows.truncate(rows.len() / 2);
   report[truncated] = json!(true);
   true
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn large_dominator_histories_keep_the_run_index_and_signal() {
+    let runs: Vec<_> = (0..10)
+      .map(|id| {
+        let names: serde_json::Map<_, _> = (0..5)
+          .map(|n| (format!("{n}{}", "\\".repeat(510)), json!(100)))
+          .collect();
+        json!({"run_id":id.to_string(),"largest_retainers":names})
+      })
+      .collect();
+    let result = heap_result(
+      json!({"series":[{"runs":runs,"signals":[{"class_name":"app.Cache"}]}]}),
+      None,
+    );
+    let history = &result["structuredContent"];
+    assert_eq!(history["response_truncated"], true);
+    assert_eq!(history["series"][0]["runs"].as_array().unwrap().len(), 10);
+    assert_eq!(
+      history["series"][0]["signals"][0]["class_name"],
+      "app.Cache"
+    );
+  }
 }

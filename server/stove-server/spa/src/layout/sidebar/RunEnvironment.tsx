@@ -15,7 +15,10 @@ export function RunEnvironment({ run }: { run: Run }) {
     queryFn: ({ signal }) => api.getRunEnvironment(run.id, signal),
   });
   return (
-    <details className="stove-run-details stove-run-environment" open>
+    <details
+      className="stove-run-details stove-run-environment"
+      open={run.status === "FAILED" || query.isError}
+    >
       <summary>Run environment{query.data ? ` · ${query.data.components.length}` : ""}</summary>
       <p>Registered components. Captured activity is shown in the tests.</p>
       <EnvironmentContents query={query} systems={run.systems} />

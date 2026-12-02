@@ -44,12 +44,9 @@ button {
 }
 
 .stove-kicker {
-  color: var(--stove-ember);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.17em;
-  text-transform: uppercase;
+  color: var(--stove-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .stove-workspace {
@@ -59,9 +56,190 @@ button {
   overflow: hidden;
 }
 
-button:focus-visible,
-summary:focus-visible,
-a:focus-visible {
+:is(button, summary, a, input, select, textarea):focus-visible {
   outline: 2px solid var(--stove-blue);
   outline-offset: 2px;
+}
+
+.stove-switch {
+  appearance: none;
+  flex: none;
+  width: 28px;
+  height: 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--stove-text-muted);
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+.stove-switch::before {
+  content: "";
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: 2px;
+  border-radius: 50%;
+  background: var(--stove-surface);
+  transition: transform 140ms ease;
+}
+.stove-switch:checked {
+  background: var(--switch-accent, var(--stove-blue));
+}
+.stove-switch:checked::before {
+  transform: translateX(12px);
+}
+@media (forced-colors: active) {
+  .stove-switch {
+    appearance: auto;
+  }
+  .stove-switch::before {
+    display: none;
+  }
+}
+
+/* The editable field opens the list across its whole width, including the caret. */
+.stove-choice {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.stove-choice input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  border: 1px solid var(--stove-border-strong);
+  border-radius: 6px;
+  padding: 6px 28px 6px 10px;
+  background: var(--stove-base);
+  color: var(--stove-text);
+  font: 400 13px / 1.35 var(--font-sans);
+  text-overflow: ellipsis;
+}
+.stove-choice input:hover:not(:disabled) {
+  border-color: var(--stove-text-muted);
+}
+.stove-choice input:focus-visible {
+  outline: 2px solid var(--stove-blue);
+  outline-offset: 2px;
+}
+.stove-choice input:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.stove-choice-caret {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  transform: translateY(-50%) rotate(90deg);
+  color: var(--stove-text-secondary);
+}
+.stove-choice-position {
+  z-index: 100;
+  min-width: var(--anchor-width);
+  max-width: var(--available-width);
+}
+.stove-choice-menu {
+  overflow: auto;
+  max-height: min(288px, var(--available-height));
+  padding: 4px;
+  border: 1px solid var(--stove-border-strong);
+  border-radius: 8px;
+  background: var(--stove-base);
+  color: var(--stove-text);
+  box-shadow: var(--stove-shadow-soft);
+  font: 400 13px / 1.4 var(--font-sans);
+}
+.stove-choice-menu [role="option"],
+.stove-choice-empty:not(:empty) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+.stove-choice-menu [role="option"] {
+  cursor: pointer;
+}
+.stove-choice-menu [data-highlighted] {
+  background: var(--stove-blue-soft);
+}
+.stove-choice-menu [data-selected] {
+  font-weight: 600;
+}
+.stove-choice-menu [aria-disabled="true"] {
+  color: var(--stove-text-muted);
+  cursor: not-allowed;
+}
+.stove-choice-empty {
+  color: var(--stove-text-secondary);
+}
+
+.stove-load-more {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 1px solid var(--stove-blue);
+  border-radius: 6px;
+  padding: 8px 16px;
+  color: var(--stove-base);
+  background: var(--stove-blue);
+  font: 600 13px / 1.35 var(--font-sans);
+  cursor: pointer;
+}
+.stove-load-more:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--stove-blue) 88%, var(--stove-text));
+}
+.stove-load-more:active:not(:disabled) {
+  background: color-mix(in srgb, var(--stove-blue) 78%, var(--stove-text));
+}
+.stove-load-more:disabled {
+  color: var(--stove-text-muted);
+  border-color: var(--stove-border);
+  background: var(--stove-surface);
+  cursor: wait;
+}
+.stove-load-caret {
+  width: 16px;
+  height: 16px;
+  transform: rotate(90deg);
+}
+.stove-test-tree-panel > .stove-load-more {
+  margin: 8px 8px 0;
+}
+.linked-run-tests {
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 24px;
+}
+.linked-run-tests h1 {
+  font-size: 20px;
+  font-weight: 600;
+}
+.linked-run-tests p {
+  color: var(--stove-text-secondary);
+  font-size: 13px;
+}
+.linked-test-list + .stove-load-more {
+  margin-top: 16px;
+}
+
+@media (max-width: 720px) {
+  .stove-choice input {
+    font-size: 16px;
+  }
+  .stove-choice input,
+  .stove-choice-menu [role="option"] {
+    min-height: 44px;
+  }
 }

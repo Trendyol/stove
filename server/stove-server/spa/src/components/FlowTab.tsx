@@ -131,6 +131,7 @@ export function FlowTab({ entries, spans, snapshots, onOpenTraceTab }: FlowTabPr
       <div className="flex shrink-0 items-center gap-1 border-b border-stove-border bg-[var(--stove-panel-strong)] px-3 py-2">
         <button
           type="button"
+          aria-pressed={mode === "timeline"}
           className={modeButtonClass(mode === "timeline")}
           onClick={() => setMode("timeline")}
         >
@@ -139,6 +140,7 @@ export function FlowTab({ entries, spans, snapshots, onOpenTraceTab }: FlowTabPr
         {spans.length > 0 && (
           <button
             type="button"
+            aria-pressed={mode === "trace"}
             className={modeButtonClass(mode === "trace")}
             onClick={() => setMode("trace")}
           >

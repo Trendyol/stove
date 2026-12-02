@@ -3,7 +3,7 @@ import type { HeapDiagnostics, HeapTrendReport, Run } from "../api/types";
 const runtime = "OpenJDK 17 · demo";
 const interpretation =
   "Fictional live heap captures for exploring Drill Down. Growth alone does not prove a leak.";
-const className = "example.cache.PriceCacheEntry";
+const className = "demo.checkout.cache.PriceCacheEntry";
 const runLimit = 10;
 
 export function demoHeapDiagnostics(run: Run): HeapDiagnostics {
@@ -38,9 +38,11 @@ export function demoHeapDiagnostics(run: Run): HeapDiagnostics {
               {
                 class_name: "java.util.concurrent.ConcurrentHashMap",
                 shallow_bytes: 64,
-                retained_bytes: 688 * 1024,
+                retained_bytes: 368 * 1024 + deltaBytes,
                 root_kind: "sticky class",
-                path_to_root: [{ class_name: "example.cache.PriceCache", field_name: "entries" }],
+                path_to_root: [
+                  { class_name: "demo.checkout.cache.PriceCache", field_name: "entries" },
+                ],
               },
             ],
           },
@@ -49,10 +51,11 @@ export function demoHeapDiagnostics(run: Run): HeapDiagnostics {
   };
 }
 
-export function demoHeapTrends(appName: string, runs: Run[]): HeapTrendReport {
+export function demoHeapTrends(appName: string, runs: Run[], runIds?: string[]): HeapTrendReport {
   const completed = runs.filter((run) => run.ended_at);
   const captures = completed
     .slice(0, runLimit)
+    .filter((run) => !runIds || runIds.includes(run.id))
     .reverse()
     .map((run) => ({
       run,
@@ -75,6 +78,9 @@ export function demoHeapTrends(appName: string, runs: Run[]): HeapTrendReport {
               status: run.status,
               baseline_bytes: report.baseline.total_bytes,
               before_stop_bytes: report.before_stop.total_bytes,
+              largest_retainers: Object.fromEntries(
+                report.retention!.objects.map((o) => [o.class_name, o.retained_bytes]),
+              ),
               classes_truncated: false,
             })),
             signals:

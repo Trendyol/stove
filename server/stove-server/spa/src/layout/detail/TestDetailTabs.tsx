@@ -1,17 +1,17 @@
 import { lazy, Suspense, useEffect, useMemo } from "react";
-import { dashboardQueries } from "../../api/dashboard-queries";
-import type { Entry, MockInteraction, MockWarning, Snapshot, Span } from "../../api/types";
-import { ErrorNotice } from "../../components/ErrorNotice";
+import { type DashboardQuery, dashboardQueries } from "../../api/dashboard-queries";
+import type { Entry } from "../../api/types";
 import { EvidenceWorkbench } from "../../components/EvidenceWorkbench";
 import { FocusedEvidenceView } from "../../components/FocusedEvidenceView";
 import { MockJournal } from "../../components/MockJournal";
 import { SnapshotCards } from "../../components/SnapshotCards";
 import { SpanTree } from "../../components/SpanTree";
 import { useFocusedEvidenceState } from "../../hooks/FocusedEvidenceProvider";
-import { type DashboardListQuery, useDashboardListQuery } from "../../hooks/useDashboardListQuery";
+import { useDashboardListQuery } from "../../hooks/useDashboardListQuery";
 import { useEvidenceNavigation } from "../../hooks/useEvidenceNavigation";
 import { partitionSnapshotsByDetail } from "../../utils/snapshot-state";
 import type { Tab } from "./TabBar";
+import { LoadingMessage, TabQueryBoundary } from "./TabQueryBoundary";
 
 const FlowTab = lazy(() =>
   import("../../components/FlowTab").then((module) => ({ default: module.FlowTab })),
@@ -28,7 +28,6 @@ interface TestDetailTabProps {
   testId: string;
   testRunning: boolean;
   liveConnected: boolean;
-  onSelectTab: (tab: Tab) => void;
   onOpenTrace: (traceId: string) => void;
   traceId?: string;
   onClearTrace: () => void;
@@ -105,25 +104,28 @@ function EvidenceTab({
   onOpenTrace: (traceId: string) => void;
   onSummary: TestDetailTabProps["onSummary"];
 }) {
-  const query = useEntries(scope);
-  useTabSummary("timeline", query.data.length, false, onSummary);
+  const query = useTestTabQuery(scope, dashboardQueries.entries);
+  const entries = query.data;
+  useTabSummary("timeline", entries.length, false, onSummary);
 
   return (
-    <ListQueryView query={query} loading="Loading evidence…" failure="Failed to load entries">
-      {(entries) => (
-        <EvidenceWorkbench
-          key={scope.testId}
-          entries={
-            citedEntry && !entries.some((entry) => entry.id === citedEntry.id)
-              ? [...entries, citedEntry].sort(
-                  (a, b) => a.timestamp.localeCompare(b.timestamp) || a.id - b.id,
-                )
-              : entries
-          }
-          onOpenTrace={onOpenTrace}
-        />
-      )}
-    </ListQueryView>
+    <TabQueryBoundary
+      queries={[query]}
+      loading="Loading evidence…"
+      failure="Failed to load entries"
+    >
+      <EvidenceWorkbench
+        key={scope.testId}
+        entries={
+          citedEntry && !entries.some((entry) => entry.id === citedEntry.id)
+            ? [...entries, citedEntry].sort(
+                (a, b) => a.timestamp.localeCompare(b.timestamp) || a.id - b.id,
+              )
+            : entries
+        }
+        onOpenTrace={onOpenTrace}
+      />
+    </TabQueryBoundary>
   );
 }
 
@@ -136,46 +138,30 @@ function MocksTab({
   onOpenTrace: (traceId: string) => void;
   onSummary: TestDetailTabProps["onSummary"];
 }) {
-  const interactions = useDashboardListQuery<MockInteraction>({
-    query: dashboardQueries.testMockInteractions(scope.runId, scope.testId),
-    liveConnected: scope.liveConnected,
-    pollWhileDisconnected: scope.pollWhileDisconnected,
-  });
-  const warnings = useDashboardListQuery<MockWarning>({
-    query: dashboardQueries.testMockWarnings(scope.runId, scope.testId),
-    liveConnected: scope.liveConnected,
-    pollWhileDisconnected: scope.pollWhileDisconnected,
-  });
-  const ambientInteractions = useDashboardListQuery<MockInteraction>({
-    query: dashboardQueries.ambientMockInteractions(scope.runId),
-    liveConnected: scope.liveConnected,
-    pollWhileDisconnected: scope.pollWhileDisconnected,
-  });
-  const ambientWarnings = useDashboardListQuery<MockWarning>({
-    query: dashboardQueries.ambientMockWarnings(scope.runId),
-    liveConnected: scope.liveConnected,
-    pollWhileDisconnected: scope.pollWhileDisconnected,
-  });
+  const interactions = useTestTabQuery(scope, dashboardQueries.testMockInteractions);
+  const warnings = useTestTabQuery(scope, dashboardQueries.testMockWarnings);
+  const ambientInteractions = useTestTabQuery(scope, dashboardQueries.ambientMockInteractions);
+  const ambientWarnings = useTestTabQuery(scope, dashboardQueries.ambientMockWarnings);
   const queries = [interactions, warnings, ambientInteractions, ambientWarnings] as const;
   const count = queries.reduce((total, query) => total + query.data.length, 0);
   const warningCount = warnings.data.length + ambientWarnings.data.length;
   useTabSummary("mocks", count, warningCount > 0, onSummary);
 
-  if (queries.some((query) => query.kind === "loading")) {
-    return <LoadingMessage>Loading mock journal…</LoadingMessage>;
-  }
-  const error = firstQueryError(queries);
-  if (error) return <QueryErrorMessage query={error} fallback="Failed to load mock journal" />;
-
   return (
-    <MockJournal
-      key={scope.testId}
-      interactions={interactions.data}
-      warnings={warnings.data}
-      ambientInteractions={ambientInteractions.data}
-      ambientWarnings={ambientWarnings.data}
-      onOpenTrace={onOpenTrace}
-    />
+    <TabQueryBoundary
+      queries={queries}
+      loading="Loading mock journal…"
+      failure="Failed to load mock journal"
+    >
+      <MockJournal
+        key={scope.testId}
+        interactions={interactions.data}
+        warnings={warnings.data}
+        ambientInteractions={ambientInteractions.data}
+        ambientWarnings={ambientWarnings.data}
+        onOpenTrace={onOpenTrace}
+      />
+    </TabQueryBoundary>
   );
 }
 
@@ -190,33 +176,30 @@ function TraceTab({
   onClearTrace: () => void;
   onSummary: TestDetailTabProps["onSummary"];
 }) {
-  const query = useSpans(scope);
-  useTabSummary("trace", query.data.length, false, onSummary);
+  const query = useTestTabQuery(scope, dashboardQueries.spans);
+  const spans = query.data;
+  useTabSummary("trace", spans.length, false, onSummary);
   return (
-    <ListQueryView query={query} loading="Loading traces…" failure="Failed to load traces">
-      {(spans) => (
-        <>
-          {traceId && (
-            <div className="evidence-scope-note" role="status">
-              Related trace · <code>{traceId}</code>{" "}
-              <button type="button" onClick={onClearTrace}>
-                Show all traces
-              </button>
-            </div>
-          )}
-          {traceId && !spans.some((span) => span.trace_id === traceId) ? (
-            <div className="stove-empty-state m-4" role="status">
-              No spans were recorded for this trace.
-            </div>
-          ) : (
-            <SpanTree
-              spans={traceId ? spans.filter((span) => span.trace_id === traceId) : spans}
-              traceId={traceId}
-            />
-          )}
-        </>
+    <TabQueryBoundary queries={[query]} loading="Loading traces…" failure="Failed to load traces">
+      {traceId && (
+        <div className="evidence-scope-note" role="status">
+          Related trace · <code>{traceId}</code>{" "}
+          <button type="button" onClick={onClearTrace}>
+            Show all traces
+          </button>
+        </div>
       )}
-    </ListQueryView>
+      {traceId && !spans.some((span) => span.trace_id === traceId) ? (
+        <div className="stove-empty-state m-4" role="status">
+          No spans were recorded for this trace.
+        </div>
+      ) : (
+        <SpanTree
+          spans={traceId ? spans.filter((span) => span.trace_id === traceId) : spans}
+          traceId={traceId}
+        />
+      )}
+    </TabQueryBoundary>
   );
 }
 
@@ -227,7 +210,7 @@ function SnapshotsTab({
   scope: TestQueryScope;
   onSummary: TestDetailTabProps["onSummary"];
 }) {
-  const query = useSnapshots(scope);
+  const query = useTestTabQuery(scope, dashboardQueries.snapshots);
   const { detailedSnapshots, hiddenCount } = useMemo(
     () => partitionSnapshotsByDetail(query.data),
     [query.data],
@@ -235,9 +218,13 @@ function SnapshotsTab({
   useTabSummary("snapshots", detailedSnapshots.length, false, onSummary);
 
   return (
-    <ListQueryView query={query} loading="Loading snapshots…" failure="Failed to load snapshots">
-      {() => <SnapshotCards snapshots={query.data} hiddenCount={hiddenCount} />}
-    </ListQueryView>
+    <TabQueryBoundary
+      queries={[query]}
+      loading="Loading snapshots…"
+      failure="Failed to load snapshots"
+    >
+      <SnapshotCards snapshots={query.data} hiddenCount={hiddenCount} />
+    </TabQueryBoundary>
   );
 }
 
@@ -248,55 +235,37 @@ function FlowView({
   scope: TestQueryScope;
   onOpenTrace: (traceId: string) => void;
 }) {
-  const entries = useEntries(scope);
-  const spans = useSpans(scope);
-  const snapshots = useSnapshots(scope);
+  const entries = useTestTabQuery(scope, dashboardQueries.entries);
+  const spans = useTestTabQuery(scope, dashboardQueries.spans);
+  const snapshots = useTestTabQuery(scope, dashboardQueries.snapshots);
   const { detailedSnapshots } = useMemo(
     () => partitionSnapshotsByDetail(snapshots.data),
     [snapshots.data],
   );
   const queries = [entries, spans, snapshots] as const;
-  const error = firstQueryError(queries);
-
-  if (queries.some((query) => query.kind === "loading")) {
-    return <LoadingMessage>Assembling flow…</LoadingMessage>;
-  }
-  if (error) return <QueryErrorMessage query={error} fallback="Failed to assemble flow" />;
-
   return (
-    <Suspense fallback={<LoadingMessage>Assembling flow…</LoadingMessage>}>
-      <FlowTab
-        entries={entries.data}
-        spans={spans.data}
-        snapshots={detailedSnapshots}
-        onOpenTraceTab={onOpenTrace}
-      />
-    </Suspense>
+    <TabQueryBoundary
+      queries={queries}
+      loading="Assembling flow…"
+      failure="Failed to assemble flow"
+    >
+      <Suspense fallback={<LoadingMessage>Assembling flow…</LoadingMessage>}>
+        <FlowTab
+          entries={entries.data}
+          spans={spans.data}
+          snapshots={detailedSnapshots}
+          onOpenTraceTab={onOpenTrace}
+        />
+      </Suspense>
+    </TabQueryBoundary>
   );
 }
 
-function useEntries(scope: TestQueryScope) {
-  return useDashboardListQuery<Entry>({
-    query: dashboardQueries.entries(scope.runId, scope.testId),
-    liveConnected: scope.liveConnected,
-    pollWhileDisconnected: scope.pollWhileDisconnected,
-  });
-}
-
-function useSpans(scope: TestQueryScope) {
-  return useDashboardListQuery<Span>({
-    query: dashboardQueries.spans(scope.runId, scope.testId),
-    liveConnected: scope.liveConnected,
-    pollWhileDisconnected: scope.pollWhileDisconnected,
-  });
-}
-
-function useSnapshots(scope: TestQueryScope) {
-  return useDashboardListQuery<Snapshot>({
-    query: dashboardQueries.snapshots(scope.runId, scope.testId),
-    liveConnected: scope.liveConnected,
-    pollWhileDisconnected: scope.pollWhileDisconnected,
-  });
+function useTestTabQuery<T>(
+  { runId, testId, ...polling }: TestQueryScope,
+  queryFor: (runId: string, testId: string) => DashboardQuery<T>,
+) {
+  return useDashboardListQuery({ query: queryFor(runId, testId), ...polling });
 }
 
 function useTabSummary(
@@ -308,54 +277,4 @@ function useTabSummary(
   useEffect(() => {
     onSummary(tab, attention ? { count, attention } : { count });
   }, [attention, count, onSummary, tab]);
-}
-
-function ListQueryView<T>({
-  query,
-  loading,
-  failure,
-  children,
-}: {
-  query: DashboardListQuery<T>;
-  loading: string;
-  failure: string;
-  children: (data: T[]) => React.ReactNode;
-}) {
-  switch (query.kind) {
-    case "loading":
-      return <LoadingMessage>{loading}</LoadingMessage>;
-    case "error":
-      return <QueryErrorMessage query={query} fallback={failure} />;
-    case "ready":
-      return children(query.data);
-  }
-}
-
-function firstQueryError(queries: readonly DashboardListQuery<unknown>[]) {
-  return queries.find((query) => query.kind === "error");
-}
-
-function LoadingMessage({ children }: { children: React.ReactNode }) {
-  return (
-    <div role="status" className="stove-empty-state m-4">
-      {children}
-    </div>
-  );
-}
-
-function QueryErrorMessage({
-  query,
-  fallback,
-}: {
-  query: Extract<DashboardListQuery<unknown>, { kind: "error" }>;
-  fallback: string;
-}) {
-  return (
-    <ErrorNotice
-      className="m-4 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-[var(--stove-red)]"
-      onRetry={query.retry}
-    >
-      {query.error.message || fallback}
-    </ErrorNotice>
-  );
 }

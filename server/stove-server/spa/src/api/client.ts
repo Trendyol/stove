@@ -81,14 +81,30 @@ async function readResponse<T>(
   throw new Error(`Invalid response from ${BASE}${url}`);
 }
 
+function historyParams(metadata: MetadataFilter, runIds?: string[]): URLSearchParams {
+  const params = new URLSearchParams();
+  if (runIds) params.set("run_ids", JSON.stringify(runIds));
+  if (Object.keys(metadata).length) params.set("metadata", JSON.stringify(metadata));
+  return params;
+}
+
 export const api = {
   getRunEnvironment: (runId: string, signal?: AbortSignal) =>
     get(`/runs/${encodePath(runId)}/environment`, nullable(isRunEnvironment), signal),
   profiles: (runId: string, parameters: URLSearchParams, signal?: AbortSignal) =>
     get(`/runs/${encodePath(runId)}/profiles?${parameters}`, schema.isProfileReport, signal),
-  profileTrends: (appName: string, metadata: MetadataFilter, signal?: AbortSignal) => {
-    const params = new URLSearchParams();
-    if (Object.keys(metadata).length) params.set("metadata", JSON.stringify(metadata));
+  profileTrends: (
+    appName: string,
+    metadata: MetadataFilter,
+    signal?: AbortSignal,
+    runIds?: string[],
+    series?: { service: string; metric: string },
+  ) => {
+    const params = historyParams(metadata, runIds);
+    if (series) {
+      params.set("service", series.service);
+      params.set("metric", series.metric);
+    }
     return get(
       `/apps/${encodePath(appName)}/profile-trends?${params}`,
       schema.isProfileTrendReport,
@@ -109,15 +125,17 @@ export const api = {
     ),
   heapDiagnostics: (runId: string, signal?: AbortSignal) =>
     get(`/runs/${encodePath(runId)}/heap-diagnostics`, schema.isHeapDiagnostics, signal),
-  heapTrends: (appName: string, metadata: MetadataFilter, signal?: AbortSignal) => {
-    const params = new URLSearchParams();
-    if (Object.keys(metadata).length) params.set("metadata", JSON.stringify(metadata));
-    return get(
-      `/apps/${encodePath(appName)}/heap-trends?${params}`,
+  heapTrends: (
+    appName: string,
+    metadata: MetadataFilter,
+    signal?: AbortSignal,
+    runIds?: string[],
+  ) =>
+    get(
+      `/apps/${encodePath(appName)}/heap-trends?${historyParams(metadata, runIds)}`,
       schema.isHeapTrendReport,
       signal,
-    );
-  },
+    ),
   getAgentSetup: (endpoint: string, signal?: AbortSignal) =>
     get(`/agent-setup?${new URLSearchParams({ endpoint })}`, schema.isAgentSetupResponse, signal),
   getTopFilter: (signal?: AbortSignal) => get("/top-filter", schema.isTopFilterCatalog, signal),

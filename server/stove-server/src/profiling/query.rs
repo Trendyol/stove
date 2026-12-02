@@ -4,6 +4,7 @@ use crate::{
   storage::repository::Repository,
 };
 use serde::{Deserialize, Serialize};
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use utoipa::{IntoParams, ToSchema};
@@ -12,6 +13,10 @@ use utoipa::{IntoParams, ToSchema};
 #[into_params(parameter_in = Query)]
 #[serde(deny_unknown_fields)]
 pub struct ProfileQuery {
+  /// Comma-separated JVM packages or Go module prefixes. Match sampled leaves before ranking stacks.
+  pub package_prefixes: Option<String>,
+  /// Show code outside these packages instead (includes runtime and unknown frames).
+  pub exclude_package_prefixes: Option<String>,
   pub service: Option<String>,
   pub instance: Option<String>,
   pub metric: Option<String>,
@@ -229,13 +234,25 @@ pub fn report(repo: &Repository, run_id: &str, query: &ProfileQuery) -> Result<P
   {
     return Err(invalid("from_ms must precede until_ms"));
   }
+  let exclude = query.exclude_package_prefixes.is_some();
+  if exclude && query.package_prefixes.is_some() {
+    return Err(invalid(
+      "Use either package_prefixes or exclude_package_prefixes",
+    ));
+  }
+  let prefixes = package_prefixes(
+    query
+      .package_prefixes
+      .as_deref()
+      .or(query.exclude_package_prefixes.as_deref()),
+  )?;
   let run = repo
     .get_run(run_id)?
     .ok_or_else(|| AppError::NotFound(format!("Run {run_id} not found")))?;
   let (groups, truncated) = aggregate(repo, run_id, query, &mut QueryBudget::default())?;
   let series = groups
     .into_iter()
-    .map(|(key, group)| finish(key, group))
+    .map(|(key, group)| finish(key, group, &prefixes, exclude))
     .collect::<Result<Vec<_>>>()?;
   Ok(ProfileReport {
     run_id: run_id.into(),
@@ -284,6 +301,14 @@ pub(super) fn aggregate(
       if !snapshots.includes(&chunk, &p.metric, &p.unit, latest_jvm) {
         continue;
       }
+      let mut samples = p
+        .samples
+        .into_iter()
+        .filter(|s| query.includes_sample(s))
+        .peekable();
+      if samples.peek().is_none() {
+        continue;
+      }
       // Only Go's CPU collector uses the SDK's sample rate as an actual frequency.
       let has_frequency =
         !p.metric.starts_with("go:") || matches!(p.metric.as_str(), "go:cpu" | "go:samples");
@@ -294,18 +319,12 @@ pub(super) fn aggregate(
         continue;
       }
       let g = groups.entry(key).or_insert_with(|| Aggregate::new(&chunk));
-      let records_before = g.records;
-      for s in p.samples {
-        if query.includes_sample(&s) {
-          g.record(s, &frame_table)?;
-        }
-      }
-      if g.records > records_before {
-        g.include_chunk(&chunk, rate);
+      g.include_chunk(&chunk, rate);
+      for sample in samples {
+        g.record(sample, &frame_table)?;
       }
     }
   }
-  groups.retain(|_, g| g.total > 0);
   Ok((groups, truncated))
 }
 
@@ -314,31 +333,66 @@ pub(super) fn sampled_share(value: i64, total: i64) -> f64 {
   100.0 * value as f64 / total as f64
 }
 
-fn finish((service, metric, unit): SeriesKey, g: Aggregate) -> Result<Series> {
-  let mut methods: BTreeMap<Arc<Frame>, (i64, i64)> = BTreeMap::new();
+fn package_prefixes(raw: Option<&str>) -> Result<Vec<&str>> {
+  let Some(raw) = raw else {
+    return Ok(Vec::new());
+  };
+  let prefixes: Vec<_> = raw.split(',').map(str::trim).collect();
+  if raw.len() > 2048 || prefixes.len() > 16 || prefixes.iter().any(|p| p.is_empty()) {
+    return Err(invalid(
+      "Expected 1 to 16 comma-separated package prefixes (at most 2048 bytes)",
+    ));
+  }
+  Ok(prefixes)
+}
+
+fn matches_package(name: &str, prefixes: &[&str]) -> bool {
+  prefixes.is_empty()
+    || prefixes.iter().any(|p| {
+      name
+        .strip_prefix(p)
+        .is_some_and(|tail| tail.is_empty() || tail.starts_with(['.', '/', '$', ':', '[']))
+    })
+}
+
+fn finish(
+  (service, metric, unit): SeriesKey,
+  g: Aggregate,
+  prefixes: &[&str],
+  exclude: bool,
+) -> Result<Series> {
+  // JFR often stores JVM packages with slash separators; Go module paths keep their slashes.
+  let jvm = !metric.starts_with("go:");
+  let matches = |name: &str| {
+    let matched = matches_package(name, prefixes)
+      || (jvm && name.contains('/') && matches_package(&name.replace('/', "."), prefixes));
+    matched != exclude
+  };
+  let mut methods: BTreeMap<&Frame, (i64, i64)> = BTreeMap::new();
   for (frames, value) in &g.stacks {
     for frame in frames.iter().collect::<BTreeSet<_>>() {
-      add(&mut methods.entry(frame.clone()).or_default().1, *value)?;
+      add(&mut methods.entry(frame).or_default().1, *value)?;
     }
     if let Some(frame) = frames.last() {
-      add(&mut methods.entry(frame.clone()).or_default().0, *value)?;
+      add(&mut methods.entry(frame).or_default().0, *value)?;
     }
   }
-  let mut hotspots: Vec<_> = methods
+  let mut ranked: Vec<_> = methods
     .into_iter()
+    .filter(|(frame, _)| matches(&frame.name))
+    .collect();
+  // A stable sort keeps the map's frame order for tied values.
+  ranked.sort_by_key(|(_, (self_value, _))| Reverse(*self_value));
+  let hotspots: Vec<_> = ranked
+    .into_iter()
+    .take(limits::MAX_HOTSPOTS)
     .map(|(frame, (self_value, inclusive_value))| Hotspot {
-      frame: (*frame).clone(),
+      frame: frame.clone(),
       self_value,
       inclusive_value,
       self_percent: sampled_share(self_value, g.total),
     })
     .collect();
-  hotspots.sort_by(|a, b| {
-    b.self_value
-      .cmp(&a.self_value)
-      .then_with(|| a.frame.cmp(&b.frame))
-  });
-  hotspots.truncate(limits::MAX_HOTSPOTS);
   let mut findings = Vec::new();
   if let Some(h) = hotspots
     .first()
@@ -367,14 +421,18 @@ fn finish((service, metric, unit): SeriesKey, g: Aggregate) -> Result<Series> {
       suggestion: "Repeat a representative workload before drawing performance conclusions.".into(),
     });
   }
-  let mut stacks: Vec<_> = g.stacks.into_iter().collect();
-  stacks.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+  let mut stacks: Vec<_> = g
+    .stacks
+    .into_iter()
+    .filter(|(frames, _)| frames.last().is_some_and(|leaf| matches(&leaf.name)))
+    .collect();
+  stacks.sort_by_key(|(_, value)| Reverse(*value));
   let omitted_stack_value = stacks.iter().skip(limits::MAX_STACKS).map(|s| s.1).sum();
   stacks.truncate(limits::MAX_STACKS);
   let stacks = stacks
     .into_iter()
     .map(|(frames, value)| Stack {
-      frames: frames.into_iter().map(|f| (*f).clone()).collect(),
+      frames: frames.into_iter().map(Arc::unwrap_or_clone).collect(),
       value,
     })
     .collect();

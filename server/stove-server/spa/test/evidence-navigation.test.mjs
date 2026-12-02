@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test, afterEach } from "node:test";
 import { JSDOM } from "jsdom";
+import { chooseOption, setupCombobox } from "./helpers/combobox.mjs";
 import createJiti from "jiti";
 import { app, meta, entry, span, run, testRecord, deferred } from "./helpers/fixtures.mjs";
 
@@ -19,6 +20,7 @@ Object.assign(globalThis, { window: dom.window, document: dom.window.document,
 window.matchMedia = () => ({matches: false, addEventListener() {}, removeEventListener() {}});
 const sources = [];
 globalThis.EventSource = class { constructor() { sources.push(this); } close() {} };
+setupCombobox(dom.window);
 const jiti = createJiti(import.meta.url, { jsx: { runtime: "automatic" }, fsCache: false, alias: {
   "../assets/stove-mark.svg": fileURLToPath(new URL("./helpers/asset.mjs", import.meta.url)),
 } });
@@ -123,10 +125,10 @@ test("changing dashboard runs retains the navigator while tests load", async (t)
   const view = render(h(App), wrapper());
   await waitFor(() => assert.ok(view.getByRole("heading", {name: "creates a product"})));
   const sidebar = view.getByRole("complementary", {name: "Test navigator"});
-  fireEvent.change(view.getByRole("combobox", {name: "Run"}), {target: {value: "run-2"}});
+  chooseOption(view, view.getByRole("combobox", {name: "Run"}), /^(?!Latest).* · /, fireEvent);
   assert.equal(view.getByRole("complementary", {name: "Test navigator"}), sidebar);
   assert.equal(window.location.pathname, "/");
-  assert.equal(view.getByRole("combobox", {name: "Run"}).value, "run-2");
+  assert.equal(api.getTests.mock.calls.at(-1).arguments[0], "run-2");
   assert.equal(view.queryByText("Loading requested test run…"), null);
   await act(async () => pending.resolve(testPage([{...testRecord, run_id: "run-2"}])));
   await waitFor(() => assert.ok(view.getByRole("heading", {name: "creates a product"})));

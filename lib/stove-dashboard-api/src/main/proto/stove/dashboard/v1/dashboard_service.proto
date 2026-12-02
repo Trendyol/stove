@@ -9,4 +9,6 @@ import "stove/dashboard/v1/dashboard_events.proto";
 service DashboardEventService {
   rpc StreamEvents(stream DashboardEvent) returns (EventAck);
   rpc SendEvent(DashboardEvent) returns (EventAck);
+  // A finite batch with stable event IDs and sequences. Success identifies the last committed event.
+  rpc SendEventBatch(stream DashboardEvent) returns (EventAck);
 }

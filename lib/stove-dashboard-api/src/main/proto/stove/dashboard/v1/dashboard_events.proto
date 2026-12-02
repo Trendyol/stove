@@ -164,6 +164,8 @@ message EventAck {
   string event_id = 2;
   uint64 sequence = 3;
   bool duplicate = 4;
+  // Advertised by SendEvent and SendEventBatch. Zero or one means use SendEvent.
+  uint32 max_batch_events = 5;
 }
 
 

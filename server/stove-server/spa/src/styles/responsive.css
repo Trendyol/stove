@@ -253,10 +253,6 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
-  .test-dossier-meta > span:nth-child(2) {
-    display: none;
-  }
-
   .test-signal-grid {
     gap: 4px;
   }
@@ -323,9 +319,6 @@
   }
   .stove-test-filters {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .stove-brand > span {
-    display: flex;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -433,10 +426,45 @@
 }
 @media (max-width: 720px) {
   .stove-workspace > .stove-sidebar .stove-run-controls {
-    max-height: none;
-    flex-shrink: 0;
+    max-height: 40%;
+    flex-shrink: 1;
   }
   .evidence-workbench:has(.evidence-split.has-inspector) > .new-evidence-failure {
     display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .stove-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 4px;
+    padding: 4px 8px;
+  }
+  .stove-topbar-actions {
+    flex-wrap: wrap;
+    margin-inline-start: auto;
+  }
+  .stove-topbar
+    :is(
+      .stove-topbar-link,
+      .stove-theme-toggle,
+      .stove-stream-status,
+      .stove-version-warning-trigger
+    ),
+  .stove-filter-tabs button,
+  .stove-run-details > summary,
+  .stove-test-search {
+    min-height: 44px;
+  }
+  .stove-run-details > summary {
+    align-content: center;
+  }
+  .stove-topbar :is(.stove-topbar-link, .stove-theme-toggle, .stove-version-warning-trigger) {
+    min-width: 44px;
+  }
+  .stove-test-filters {
+    grid-template-columns: 1fr;
   }
 }

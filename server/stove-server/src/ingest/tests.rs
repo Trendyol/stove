@@ -186,6 +186,7 @@ async fn acknowledgement_requires_a_committed_domain_and_outbox_event() {
       event_id: "event-1".to_string(),
       sequence: 1,
       duplicate: false,
+      max_batch_events: 0,
     }
   );
   let runs = svc

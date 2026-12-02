@@ -1,5 +1,6 @@
 use super::trends::{ProfileTrendReport, ProfileTrendsQuery, trends};
 use super::{ProfileQuery, ProfileReport, StoredChunk, compress, decompress, invalid, limits};
+use crate::history::parse_selector;
 use crate::{error::Result, http::server::AppState};
 use axum::{
   Json, Router,
@@ -306,6 +307,8 @@ pub async fn get_profiles(
 #[into_params(parameter_in = Query)]
 #[serde(deny_unknown_fields)]
 pub struct ProfileTrendsParams {
+  /// JSON array of 1–10 exact run IDs within this history window.
+  run_ids: Option<String>,
   service: Option<String>,
   metric: Option<String>,
   /// JSON object of exact run metadata selectors, with string or string-array values.
@@ -322,13 +325,9 @@ pub async fn get_profile_trends(
   Path(app_name): Path<String>,
   Query(params): Query<ProfileTrendsParams>,
 ) -> Result<Json<ProfileTrendReport>> {
-  let metadata = params
-    .metadata
-    .as_deref()
-    .map(serde_json::from_str)
-    .transpose()
-    .map_err(|error| invalid(format!("Invalid metadata selector: {error}")))?;
+  let metadata = parse_selector("metadata selector", params.metadata.as_deref())?;
   let query = ProfileTrendsQuery {
+    run_ids: parse_selector("run_ids", params.run_ids.as_deref())?,
     app_name,
     service: params.service,
     metric: params.metric,

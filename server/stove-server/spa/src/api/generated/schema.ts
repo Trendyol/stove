@@ -926,6 +926,10 @@ export interface components {
             /** Format: int64 */
             before_stop_bytes: number;
             classes_truncated: boolean;
+            /** @description Largest reported shutdown object per class (retained bytes). Null without successful analysis. */
+            largest_retainers: {
+                [key: string]: number;
+            } | null;
             run_id: string;
             started_at: string;
             status: components["schemas"]["RunStatus"];
@@ -1769,6 +1773,8 @@ export interface operations {
             query?: {
                 /** @description JSON object of exact run metadata selectors, with string or string-array values. */
                 metadata?: string;
+                /** @description JSON array of 1–10 exact run IDs within this history window. */
+                run_ids?: string;
             };
             header?: never;
             path: {
@@ -1802,6 +1808,8 @@ export interface operations {
                 /** @description JSON object of exact run metadata selectors, with string or string-array values. */
                 metadata?: string;
                 metric?: string;
+                /** @description JSON array of 1–10 exact run IDs within this history window. */
+                run_ids?: string;
                 service?: string;
             };
             header?: never;
@@ -2287,9 +2295,13 @@ export interface operations {
     get_profiles: {
         parameters: {
             query?: {
+                /** @description Show code outside these packages instead (includes runtime and unknown frames). */
+                exclude_package_prefixes?: string;
                 from_ms?: number;
                 instance?: string;
                 metric?: string;
+                /** @description Comma-separated JVM packages or Go module prefixes. Match sampled leaves before ranking stacks. */
+                package_prefixes?: string;
                 service?: string;
                 span_id?: string;
                 trace_id?: string;

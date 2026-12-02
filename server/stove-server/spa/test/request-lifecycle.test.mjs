@@ -2,6 +2,7 @@ import { testPage, entry } from "./helpers/fixtures.mjs";
 import assert from "node:assert/strict";
 import { test, afterEach } from "node:test";
 import { JSDOM } from "jsdom";
+import { chooseOption, setupCombobox } from "./helpers/combobox.mjs";
 import createJiti from "jiti";
 import {
   app,
@@ -28,6 +29,7 @@ globalThis.EventSource = class {
   close() {}
 };
 globalThis.confirm = () => true;
+setupCombobox(dom.window);
 const jiti = createJiti(import.meta.url, { jsx: { runtime: "automatic" }, fsCache: false });
 const { createElement, StrictMode, useState } = await jiti.import("react");
 const { render, fireEvent, renderHook, act, waitFor, cleanup, within } = await jiti.import("@testing-library/react");
@@ -394,7 +396,7 @@ test("admin saves Browse by and the dashboard uses friendly labels without losin
   clients.push(client);
   const view = render(createElement(QueryClientProvider, { client }, createElement(TopFilterCard)));
   await waitFor(() => assert.equal(view.getByRole("combobox", {name: "Metadata field"}).disabled, false));
-  fireEvent.change(view.getByRole("combobox", {name: "Metadata field"}), {target: {value: "gitlab.team"}});
+  chooseOption(view, view.getByRole("combobox", {name: "Metadata field"}), "gitlab.team", fireEvent);
   assert.ok(view.getByText("Team"));
   fireEvent.click(view.getByRole("button", {name: "Save browsing field"}));
   await waitFor(() => assert.equal(saved, "gitlab.team"));
@@ -409,9 +411,9 @@ test("admin saves Browse by and the dashboard uses friendly labels without losin
   }));
   const select = picker.getByRole("combobox", {name: "Team"});
   assert.equal(picker.getByText("Team").title, "gitlab.team");
-  fireEvent.change(select, {target: {value: "value:"}});
-  fireEvent.change(select, {target: {value: "value:all"}});
-  fireEvent.change(select, {target: {value: "all"}});
+  chooseOption(picker, select, "(empty value) · 1 application", fireEvent);
+  chooseOption(picker, select, "all · 1 application", fireEvent);
+  chooseOption(picker, select, "All values", fireEvent);
   assert.deepEqual(selections, ["", "all", null]);
 });
 
@@ -533,7 +535,7 @@ test("Browse by displays an accessible load error and Retry restores its labelle
   api.getTopFilter.mock.mockImplementation(async () => ({ settings: { metadata_key: null }, available_keys: ["team"], values: [] }));
   fireEvent.click(view.getByRole("button", { name: "Retry" }));
   await waitFor(() => assert.ok(!view.queryByRole("alert")));
-  fireEvent.change(view.getByRole("combobox", { name: "Metadata field" }), { target: { value: "team" } });
+  chooseOption(view, view.getByRole("combobox", { name: "Metadata field" }), "team", fireEvent);
   assert.equal(view.getByRole("button", { name: "Save browsing field" }).disabled, false);
 });
 
@@ -619,6 +621,26 @@ test("refreshed first page restores pagination after previously reaching the end
   api.getRuns.mock.mockImplementation(async () => ({ runs: [{ ...run, id: "newest" }], next_cursor: "more-runs" }));
   await act(async () => { await client.invalidateQueries({ queryKey: ["runs"] }); });
   await waitFor(() => assert.equal(result.current.hasOlderRuns, true));
+});
+
+test("retrying a failed test page keeps loaded tests and resumes at the same cursor", async (t) => {
+  dashboardApi(t);
+  const cursors = [];
+  api.getTests.mock.mockImplementation(async (_, { cursor }) => {
+    cursors.push(cursor);
+    if (!cursor) return testPage([testRecord], "more", 2);
+    if (cursors.length === 2) throw new Error("page unavailable");
+    return testPage([{ ...testRecord, id: "next" }], null, 2);
+  });
+  const { result } = mount(useAppData);
+  await waitFor(() => assert.equal(result.current.testBrowser.hasMore, true));
+  act(() => result.current.testBrowser.loadMore());
+  await waitFor(() => assert.equal(result.current.testBrowser.error?.message, "page unavailable"));
+  assert.equal(result.current.tests.length, 1);
+  act(() => result.current.testBrowser.retry());
+  await waitFor(() => assert.equal(result.current.tests.length, 2));
+  assert.deepEqual(cursors, [undefined, "more", "more"]);
+  assert.equal(result.current.testBrowser.hasMore, false);
 });
 
 test("older-page errors recover locally and do not poison another filter", async (t) => {
@@ -833,4 +855,41 @@ test("unfinished metadata typed during retention save survives the response", as
   assert.equal(result.current.retention.rules[0].metadataKey, "branch");
   assert.equal(result.current.retention.rules[0].metadataValue, "main");
   assert.equal(result.current.retention.rules[0].id, draft.rules[0].id);
+});
+
+test("a dropdown filters without changing the selection until a match is chosen", async () => {
+  const { SelectField } = await jiti.import("../src/components/SelectField.tsx");
+  const options = [
+    { value: "", label: "All applications" },
+    { value: "shop", label: "Shop checkout" },
+    { value: "old", label: "Archived checkout", disabled: true },
+  ];
+  const changes = [];
+  function Picker() {
+    const [value, select] = useState("");
+    return createElement(SelectField, {label: "Application", options, value,
+      onChange: next => { changes.push(next); select(next); }});
+  }
+  const view = render(createElement(Picker));
+  const input = view.getByRole("combobox", {name: "Application"});
+  act(() => input.focus());
+  fireEvent.mouseDown(input, {button: 0});
+  fireEvent.click(input);
+  assert.equal(view.getAllByRole("option").length, 3);
+  fireEvent.input(input, {inputType: "insertText", target: {value: "ChEcK"}});
+  assert.equal(view.getAllByRole("option").length, 2);
+  const archived = view.getByRole("option", {name: "Archived checkout"});
+  assert.equal(archived.getAttribute("aria-disabled"), "true");
+  fireEvent.click(archived);
+  fireEvent.input(input, {inputType: "insertText", target: {value: "no such app"}});
+  assert.ok(view.getByText("No matching options"));
+  fireEvent.keyDown(input, {key: "Escape"});
+  await waitFor(() => assert.equal(input.value, "All applications"));
+  assert.deepEqual(changes, []);
+  fireEvent.input(input, {inputType: "insertText", target: {value: "sHoP"}});
+  await view.findByRole("option", {name: "Shop checkout"});
+  fireEvent.keyDown(input, {key: "Enter"});
+  assert.deepEqual(changes, ["shop"]);
+  chooseOption(view, input, "All applications", fireEvent);
+  assert.deepEqual(changes, ["shop", ""]);
 });

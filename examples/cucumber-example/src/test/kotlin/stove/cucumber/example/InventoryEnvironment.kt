@@ -15,18 +15,28 @@ import io.cucumber.java.AfterAll
 import io.cucumber.java.BeforeAll
 import io.cucumber.java.Scenario
 import kotlinx.coroutines.runBlocking
+import stove.cucumber.example.audit.ReservationAudit
 
 object InventoryEnvironment {
   @JvmStatic
   @BeforeAll
   fun start(): Unit = runBlocking {
     val port = PortFinder.findAvailablePort()
+    val auditMode = System.getProperty("inventory.audit", "off")
+    require(auditMode in setOf("off", "baseline", "leak")) { "inventoryAudit must be off, baseline, or leak" }
+    val demo = auditMode != "off"
     Stove().with {
       tracing { enableSpanReceiver() }
-      dashboard { DashboardSystemOptions(appName = "cucumber-example") }
-      heapDiagnostics()
+      dashboard {
+        if (demo) {
+          DashboardSystemOptions(appName = "cucumber-inventory-audit", metadata = mapOf("audit" to auditMode))
+        } else {
+          DashboardSystemOptions(appName = "cucumber-example")
+        }
+      }
+      heapDiagnostics(retainedObjects = demo)
       httpClient { HttpClientSystemOptions(baseUrl = "http://127.0.0.1:$port") }
-      ktor(runner = { startInventoryApplication(port) })
+      ktor(runner = { startInventoryApplication(port, if (auditMode == "leak") ReservationAudit() else null) })
     }.run()
   }
 

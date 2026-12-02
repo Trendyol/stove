@@ -3,14 +3,12 @@ import { useMemo, useState } from "react";
 import { api } from "../api/client";
 import type { components } from "../api/generated/schema";
 import { applicationMetricsKeys } from "../api/query-keys";
-import {
-  type MetricFamily,
-  type MetricSeries,
-  parseApplicationMetrics,
-} from "../utils/application-metrics";
-import { appPath, type EvidenceLocation, evidencePath } from "../utils/location";
+import { type MetricFamily, parseApplicationMetrics } from "../utils/application-metrics";
+import type { EvidenceLocation } from "../utils/location";
+import { MetricDetails } from "./metrics/MetricDetails";
+import { METRIC_PAGE_SIZE, MetricPageButton } from "./metrics/MetricPageButton";
+import { SelectField } from "./SelectField";
 
-const PAGE_SIZE = 100;
 type MetricFocus = NonNullable<EvidenceLocation["metrics"]>;
 
 export function useApplicationMetrics(runId?: string) {
@@ -79,7 +77,7 @@ function MetricsBrowser({
 }) {
   const [search, setSearch] = useState("");
   const [type, setType] = useState("");
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [limit, setLimit] = useState(METRIC_PAGE_SIZE);
   const [expanded, setExpanded] = useState(focus);
 
   const needle = search.trim().toLowerCase();
@@ -108,26 +106,23 @@ function MetricsBrowser({
             value={search}
             onChange={(event) => {
               setSearch(event.target.value);
-              setLimit(PAGE_SIZE);
+              setLimit(METRIC_PAGE_SIZE);
             }}
             placeholder="Name, description, or label"
           />
         </label>
-        <label>
-          Metric type
-          <select
-            value={type}
-            onChange={(event) => {
-              setType(event.target.value);
-              setLimit(PAGE_SIZE);
-            }}
-          >
-            <option value="">All types</option>
-            {types.map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
-        </label>
+        <SelectField
+          label="Metric type"
+          value={type}
+          options={[
+            { value: "", label: "All types" },
+            ...types.map((value) => ({ value, label: value })),
+          ]}
+          onChange={(value) => {
+            setType(value);
+            setLimit(METRIC_PAGE_SIZE);
+          }}
+        />
       </div>
       {!matching.length && <p>No metrics match your filters.</p>}
       {visible.map((family) => (
@@ -152,15 +147,11 @@ function MetricsBrowser({
           )}
         </details>
       ))}
-      {visible.length < matching.length && (
-        <button
-          type="button"
-          className="profile-button"
-          onClick={() => setLimit(limit + PAGE_SIZE)}
-        >
-          Show more metrics ({matching.length - visible.length} remaining)
-        </button>
-      )}
+      <MetricPageButton
+        unit="metrics"
+        remaining={matching.length - visible.length}
+        onClick={() => setLimit(limit + METRIC_PAGE_SIZE)}
+      />
     </>
   );
 }
@@ -171,120 +162,6 @@ function matchesSearch(family: MetricFamily, needle: string) {
     family.name.toLowerCase().includes(needle) ||
     family.help.toLowerCase().includes(needle) ||
     family.series.some(({ labels }) => labels.toLowerCase().includes(needle))
-  );
-}
-
-function MetricDetails({
-  family,
-  runId,
-  labelFilter,
-  onLabelFilterChange,
-}: {
-  family: MetricFamily;
-  runId: string;
-  labelFilter: string;
-  onLabelFilterChange: (labels: string) => void;
-}) {
-  const [copyStatus, setCopyStatus] = useState("");
-  const filter = labelFilter.trim();
-  const series = family.series.filter(({ labels }) => labels.includes(filter));
-
-  async function copy(text: string, message: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopyStatus(message);
-    } catch {
-      setCopyStatus("Couldn’t copy to the clipboard.");
-    }
-  }
-
-  function copyMetricLink() {
-    const params = new URLSearchParams({ metric: family.name, labels: labelFilter });
-    const url = new URL(appPath(`${evidencePath(runId)}?${params}`), window.location.href);
-    void copy(url.href, "Metric link copied.");
-  }
-
-  return (
-    <div className="application-metrics-detail">
-      {family.help && <p>{family.help}</p>}
-      {family.type === "histogram" && (
-        <p>
-          Each bucket counts observations up to its upper bound (the <code>le</code> label).
-        </p>
-      )}
-      <label>
-        Filter series labels
-        <input
-          type="search"
-          value={labelFilter}
-          placeholder='status="500"'
-          onChange={(event) => onLabelFilterChange(event.target.value)}
-        />
-      </label>
-      <button type="button" className="profile-button" onClick={copyMetricLink}>
-        Copy metric link
-      </button>
-      <p role="status">{copyStatus}</p>
-      <SeriesTable series={series} onCopy={(line) => void copy(line, "Series copied.")} />
-    </div>
-  );
-}
-
-function SeriesTable({
-  series,
-  onCopy,
-}: {
-  series: MetricSeries[];
-  onCopy: (line: string) => void;
-}) {
-  const [limit, setLimit] = useState(PAGE_SIZE);
-  if (!series.length) return <p>No series match this label filter.</p>;
-  return (
-    <>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Sample and labels</th>
-            <th scope="col">Value</th>
-            <th scope="col">Copy</th>
-          </tr>
-        </thead>
-        <tbody>
-          {series.slice(0, limit).map(({ name, labels, value }) => {
-            const sample = name + labels;
-            return (
-              <tr key={sample}>
-                <td>
-                  <code>{sample}</code>
-                </td>
-                <td>
-                  <code>{value}</code>
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="profile-button"
-                    aria-label={`Copy ${sample}`}
-                    onClick={() => onCopy(`${sample} ${value}`)}
-                  >
-                    Copy
-                  </button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {series.length > limit && (
-        <button
-          type="button"
-          className="profile-button"
-          onClick={() => setLimit(limit + PAGE_SIZE)}
-        >
-          Show more series ({series.length - limit} remaining)
-        </button>
-      )}
-    </>
   );
 }
 

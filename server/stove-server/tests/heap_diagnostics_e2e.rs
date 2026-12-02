@@ -257,6 +257,19 @@ async fn heap_history_compares_completed_captures_from_both_outcomes_and_honors_
         vec![]
       };
       let mut report = capture(runtime, classes);
+      if id == "pass" {
+        let retainer = |bytes| HeapRetainedObject {
+          class_name: "app.Index".into(),
+          shallow_bytes: 48,
+          retained_bytes: bytes,
+          ..Default::default()
+        };
+        report.retention = Some(HeapRetention {
+          status: Status::Completed as i32,
+          objects: vec![retainer(1024), retainer(512)],
+          ..Default::default()
+        });
+      }
       report.classes_truncated = id == "partial-capture";
       if go {
         report.source = Source::GoPprof as i32;
@@ -306,6 +319,24 @@ async fn heap_history_compares_completed_captures_from_both_outcomes_and_honors_
     json!([{
       "class_name": "app.Cache", "growing_runs": 2, "delta_bytes_by_run": [65_536, 131_072, 0, null]
     }])
+  );
+  assert_eq!(
+    group["runs"][0]["largest_retainers"],
+    json!({"app.Index":1024})
+  );
+  assert_eq!(group["runs"][1]["largest_retainers"], Value::Null);
+  let scoped = server
+    .get_json(&format!(
+      "{url}&run_ids=%5B%22partial-capture%22,%22pass%22%5D"
+    ))
+    .await;
+  let scoped = &scoped["series"][0];
+  assert_eq!(scoped["runs"][0]["run_id"], "pass");
+  assert_eq!(scoped["runs"][1]["run_id"], "partial-capture");
+  assert_eq!(scoped["signals"], json!([]));
+  assert_eq!(
+    server.get(&format!("{url}&run_ids=%5B%5D")).await.status(),
+    400
   );
   let go_series = &history["series"][1];
   assert_eq!(go_series["runtime"], "jvm17");

@@ -168,9 +168,7 @@ export function useAppData() {
     loading: testsQuery.isFetching,
     error: testsQuery.error,
     loadMore: testsQuery.loadMore,
-    retry: () => {
-      void testsQuery.refetch();
-    },
+    retry: testsQuery.retry,
     total: testsQuery.total,
     summary: testsQuery.summary,
   };

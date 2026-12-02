@@ -1,4 +1,4 @@
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api/client";
 import type { ProfileTrendSeries } from "../api/types";
@@ -10,7 +10,9 @@ import {
   profileSeriesKey,
   shortMethod,
 } from "../utils/profiles";
+import { HistoryComparison, HistoryRunLabel } from "./HistoryComparison";
 import { Icon } from "./Icon";
+import { SelectField } from "./SelectField";
 
 const percent = (value: number) => `${value.toFixed(1)}%`;
 
@@ -31,9 +33,11 @@ export function ProfileTrendsPanel({
   enabled: boolean;
   onInspect: InspectProfile;
 }) {
+  const client = useQueryClient();
   const [seriesId, setSeriesId] = useState("");
+  const queryKey = ["profile-trends", appName, metadata];
   const query = useQuery({
-    queryKey: ["profile-trends", appName, metadata],
+    queryKey,
     queryFn:
       metadata === null ? skipToken : ({ signal }) => api.profileTrends(appName, metadata, signal),
     enabled: enabled && metadata !== null,
@@ -53,7 +57,7 @@ export function ProfileTrendsPanel({
             type="button"
             className="profile-button"
             disabled={query.isFetching}
-            onClick={() => void query.refetch()}
+            onClick={() => void client.invalidateQueries({ queryKey })}
           >
             <Icon name="activity" /> Refresh history
           </button>
@@ -82,53 +86,78 @@ export function ProfileTrendsPanel({
               : `No usable profiles were found in the recent runs. A profile needs at least ${report.min_sample_records} sample records.`}
           </p>
         )}
-        {report && selected && (
+        {report && selected && metadata !== null && (
           <>
             <div className="profile-trend-scope">
-              <label>
-                Service and profile metric
-                <select
-                  value={profileSeriesKey(selected)}
-                  onChange={(event) => setSeriesId(event.target.value)}
-                >
-                  {report.series.map((s) => (
-                    <option key={profileSeriesKey(s)} value={profileSeriesKey(s)}>
-                      {s.service} · {profileLabel(s.metric)} ({s.metric}, {s.unit})
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SelectField
+                label="Service and profile metric"
+                value={profileSeriesKey(selected)}
+                options={report.series.map((s) => ({
+                  value: profileSeriesKey(s),
+                  label: `${s.service} · ${profileLabel(s.metric)} (${s.metric}, ${s.unit})`,
+                }))}
+                onChange={setSeriesId}
+              />
               <p>
                 {selected.runs.length} of {report.runs_considered} recent runs have usable samples
                 for this metric.
               </p>
             </div>
-            <div key={profileSeriesKey(selected)}>
-              {selected.runs.length < 2 ? (
-                <p>At least two runs with usable profiles are needed for a trend.</p>
-              ) : (
+            <HistoryComparison
+              key={profileSeriesKey(selected)}
+              series={selected}
+              seriesKey={profileSeriesKey}
+              enabled={enabled}
+              queryKey={queryKey}
+              load={(ids, signal) => api.profileTrends(appName, metadata, signal, ids, selected)}
+            >
+              {(selected) => (
                 <>
-                  {!selected.bottlenecks.length && <p>No recurring hotspots in these runs.</p>}
-                  <p className="profile-trend-rule">
-                    A method is a hotspot at {report.hotspot_threshold_percent}% or more of sampled
-                    work, excluding its callees. To recur, it must be hot in at least two runs and
-                    at least half of the usable runs.
-                  </p>
-                  {selected.bottlenecks.map((signal) => (
-                    <TrendHotspot
-                      key={JSON.stringify([signal.method, signal.file])}
-                      signal={signal}
-                      series={selected}
-                      onInspect={onInspect}
-                    />
-                  ))}
-                  <p className="profile-trend-rule">
-                    Compare runs with similar workloads and recording settings before treating a
-                    shift in share as a regression.
-                  </p>
+                  {selected.runs.length < 2 ? (
+                    <>
+                      <p>At least two runs with usable profiles are needed for a trend.</p>
+                      <ProfileHistoryTable series={selected} onInspect={onInspect} />
+                    </>
+                  ) : (
+                    <>
+                      <p>
+                        <strong>
+                          Profile total: {formatProfileValue(selected.runs[0].total, selected.unit)}{" "}
+                          →{" "}
+                          {formatProfileValue(
+                            selected.runs[selected.runs.length - 1].total,
+                            selected.unit,
+                          )}
+                        </strong>
+                      </p>
+                      {!selected.bottlenecks.length && (
+                        <>
+                          <p>No recurring hotspots in these runs.</p>
+                          <ProfileHistoryTable series={selected} onInspect={onInspect} />
+                        </>
+                      )}
+                      <p className="profile-trend-rule">
+                        A method is a hotspot at {report.hotspot_threshold_percent}% or more of
+                        sampled work, excluding its callees. To recur, it must be hot in at least
+                        two runs and at least half of the usable runs.
+                      </p>
+                      {selected.bottlenecks.map((signal) => (
+                        <TrendHotspot
+                          key={JSON.stringify([signal.method, signal.file])}
+                          signal={signal}
+                          series={selected}
+                          onInspect={onInspect}
+                        />
+                      ))}
+                      <p className="profile-trend-rule">
+                        Compare runs with similar workloads and recording settings before treating a
+                        shift in share as a regression.
+                      </p>
+                    </>
+                  )}
                 </>
               )}
-            </div>
+            </HistoryComparison>
           </>
         )}
       </div>
@@ -145,7 +174,7 @@ function TrendHotspot({
   series: ProfileTrendSeries;
   onInspect: InspectProfile;
 }) {
-  const { runs, unit, metric } = series;
+  const { runs, metric } = series;
   const shares = signal.self_percent_by_run;
   const basis =
     metric.endsWith(":cpu") || metric === "go:samples" ? "sampled CPU" : "the profile total";
@@ -174,39 +203,51 @@ function TrendHotspot({
         <Icon name="chevron" className="profile-trend-chevron" />
       </summary>
       {signal.file && <p className="profile-trend-file">{signal.file}</p>}
-      <div className="profile-table profile-history-table">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Run (oldest first)</th>
-              <th scope="col">Profile total</th>
-              <th scope="col">Self share</th>
-            </tr>
-          </thead>
-          <tbody>
-            {runs.map((run, index) => (
-              <tr key={run.run_id}>
-                <th scope="row">
-                  <time dateTime={run.started_at}>{new Date(run.started_at).toLocaleString()}</time>
-                  <small className="profile-source">
-                    {run.run_id} · {run.status.toLowerCase()}
-                  </small>
-                  <button
-                    type="button"
-                    className="profile-button"
-                    aria-label={`Inspect profile for run ${run.run_id}`}
-                    onClick={(event) => onInspect(run, series, event.currentTarget)}
-                  >
-                    Inspect profile
-                  </button>
-                </th>
-                <td>{formatProfileValue(run.total, unit)}</td>
-                <td>{percent(shares[index])}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ProfileHistoryTable series={series} onInspect={onInspect} shares={shares} />
     </details>
+  );
+}
+
+function ProfileHistoryTable({
+  series,
+  onInspect,
+  shares,
+}: {
+  series: ProfileTrendSeries;
+  onInspect: InspectProfile;
+  shares?: number[];
+}) {
+  const { runs, unit } = series;
+  return (
+    <div className="profile-table profile-history-table">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Run (oldest first)</th>
+            <th scope="col">Profile total</th>
+            {shares && <th scope="col">Self share</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {runs.map((run, index) => (
+            <tr key={run.run_id}>
+              <th scope="row">
+                <HistoryRunLabel run={run} />
+                <button
+                  type="button"
+                  className="profile-button"
+                  aria-label={`Inspect profile for run ${run.run_id}`}
+                  onClick={(event) => onInspect(run, series, event.currentTarget)}
+                >
+                  Inspect profile
+                </button>
+              </th>
+              <td>{formatProfileValue(run.total, unit)}</td>
+              {shares && <td>{percent(shares[index])}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

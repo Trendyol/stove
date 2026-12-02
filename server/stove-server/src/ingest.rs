@@ -17,6 +17,25 @@ use crate::storage::repository::Repository;
 
 pub use events::*;
 
+pub(crate) const MAX_BATCH_BYTES: usize = 1024 * 1024;
+
+pub(crate) fn push_batch_event(
+  events: &mut Vec<proto::DashboardEvent>,
+  event: proto::DashboardEvent,
+  limit: usize,
+) -> AppResult<()> {
+  if events.len() >= limit {
+    return Err(AppError::InvalidEvent("too many events in batch".into()));
+  }
+  if event.event_id.is_empty() || event.sequence == 0 {
+    return Err(AppError::InvalidEvent(
+      "batch events require an event ID and sequence".into(),
+    ));
+  }
+  events.push(event);
+  Ok(())
+}
+
 /// Receives dashboard events from Stove test processes, commits them
 /// transactionally, then fans committed events out to the live UI.
 ///
@@ -54,6 +73,16 @@ impl EventIngestor {
     self.ingest_batch(std::slice::from_ref(event))
   }
 
+  pub(crate) async fn ingest_request_batch(
+    &self,
+    events: Vec<proto::DashboardEvent>,
+  ) -> AppResult<proto::EventAck> {
+    let ingestor = self.clone();
+    tokio::task::spawn_blocking(move || ingestor.ingest_batch(&events))
+      .await
+      .map_err(|e| AppError::Startup(format!("event batch task failed: {e}")))?
+  }
+
   pub(crate) fn ingest_batch(
     &self,
     events: &[proto::DashboardEvent],
@@ -68,7 +97,7 @@ impl EventIngestor {
     };
     for group in self
       .repository
-      .event_groups(events, self.batching.postgres_group_size)
+      .event_groups(events, self.batching.postgres_group)
     {
       let measurements: Vec<_> = group.iter().map(|_| self.metrics().ingest()).collect();
       let duplicates = self.repository.commit_dashboard_group(group)?;

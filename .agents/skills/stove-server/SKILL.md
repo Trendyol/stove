@@ -1,6 +1,6 @@
 ---
 name: stove-server
-description: Configure a local or shared Stove Server, including storage, gateway routes, retention, and HTTP ingestion performance. Use for server deployments and tuning; use the stove skill to configure a test suite.
+description: Configure a local or shared Stove Server, including storage, gateway routes, retention, and dashboard ingestion performance. Use for server deployments and tuning; use the stove skill to configure a test suite.
 ---
 
 # Configure Stove Server
@@ -20,16 +20,17 @@ Start with `stove --config-file /etc/stove/stove.toml`, or set `STOVE_CONFIG_FIL
 | File key | Environment variable | CLI flag | Default and effect |
 | --- | --- | --- | --- |
 | `http_batch_size` | `STOVE_HTTP_BATCH_SIZE` | `--http-batch-size` | 256 events per HTTP request, subject to the 1 MiB batch limit. The client sends a lone event immediately. |
-| `postgres_group_size` | `STOVE_POSTGRES_GROUP_SIZE` | `--postgres-group-size` | 32 consecutive events from one run per PostgreSQL transaction, within one HTTP batch. SQLite commits each event separately. |
+| `grpc_batch_size` | `STOVE_GRPC_BATCH_SIZE` | `--grpc-batch-size` | 256 events per gRPC batch, subject to the same 1 MiB limit. |
+| `postgres_group_size` | `STOVE_POSTGRES_GROUP_SIZE` | `--postgres-group-size` | 32 consecutive events from one run per PostgreSQL transaction, within one HTTP or gRPC batch. SQLite commits each event separately. |
 
-Both counts accept 1–1024. Set a count to 1 to turn off that form of grouping. `STOVE_HTTP_EVENT_LIMIT_MIB` (default 64) limits **individual** events; raising it does not raise the 1 MiB batch limit.
+All counts accept 1–1024. Set a count to 1 to turn off that form of grouping. `STOVE_HTTP_EVENT_LIMIT_MIB` (default 64) limits **individual HTTP** events; raising it does not raise the 1 MiB batch limit.
 
 Retention and idle expiry behave differently from batching: startup settings seed a new database. On an existing database, inspect `/admin` for the persisted policy. Defaults are 3 passed and 5 failed runs per app and 3600 seconds without ingestion for an active run. Lower retention quotas can prune evidence immediately.
 
 ## Verify delivery and tune
 
 1. From the runner's network, check `GET <base>/api/v1/health` for storage health. For HTTP batching, confirm `<base>/api-docs/openapi.json` lists `POST /api/v1/events/batch`.
-2. Run a representative suite. Its first successful `POST /api/v1/events` should return `Stove-Event-Batch-Size: 256` (or the configured count). Check that queued events then reach `POST /api/v1/events/batch`. If the header or route is missing, check the deployed versions and gateway before increasing limits.
+2. Run a representative suite. For gRPC, check that the first `SendEvent` acknowledgement sets `max_batch_events` and queued events then use `SendEventBatch`. For HTTP, the first successful `POST /api/v1/events` should return `Stove-Event-Batch-Size: 256` (or the configured count). Check that queued events then reach `POST /api/v1/events/batch`. If the header or route is missing, check the deployed versions and gateway before increasing limits.
 3. Measure from the last test to process exit with the same suite, concurrency and network conditions. Start at 256/32; change one count at a time. Compare repeated runs and verify that the recorded run ended with the expected test count and evidence. Larger PostgreSQL groups reduce commits but can hold locks longer. The runner's `Stove.stop(gracefulTerminationWait = …)` controls waiting **without progress**, not a hard deadline or a server batching setting.
 
 See the [server options reference](https://trendyol.github.io/stove/Components/18-dashboard/#server-options-reference) for other flags and [multi-replica deployment](https://trendyol.github.io/stove/Components/18-dashboard/#run-multiple-replicas) for a Kubernetes manifest, connection budget and shutdown settings.

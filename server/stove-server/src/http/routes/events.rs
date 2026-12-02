@@ -56,7 +56,7 @@ pub async fn post_event(State(state): State<AppState>, body: Bytes) -> Result<im
   let event = proto::DashboardEvent::decode(body.as_ref())
     .map_err(|error| AppError::InvalidEvent(format!("invalid protobuf DashboardEvent: {error}")))?;
   let ack = state.ingestor.ingest(&event)?;
-  Ok(ack_response(&ack, state.ingestor.batching.http_batch_size))
+  Ok(ack_response(&ack, state.ingestor.batching.http))
 }
 
 /// Length-delimited dashboard events in queue order. A failed request may have a committed prefix.
@@ -79,24 +79,14 @@ pub async fn post_event_batch(
   State(state): State<AppState>,
   mut body: Bytes,
 ) -> Result<impl IntoResponse> {
-  let batch_size = state.ingestor.batching.http_batch_size;
+  let batch_size = state.ingestor.batching.http;
   let mut events = Vec::new();
   while !body.is_empty() {
-    if events.len() == batch_size {
-      return Err(AppError::InvalidEvent("too many events in batch".into()));
-    }
     let event = proto::DashboardEvent::decode_length_delimited(&mut body)
       .map_err(|e| AppError::InvalidEvent(format!("invalid protobuf event in batch: {e}")))?;
-    if event.event_id.is_empty() || event.sequence == 0 {
-      return Err(AppError::InvalidEvent(
-        "batch events require an event ID and sequence".into(),
-      ));
-    }
-    events.push(event);
+    crate::ingest::push_batch_event(&mut events, event, batch_size)?;
   }
-  let ack = tokio::task::spawn_blocking(move || state.ingestor.ingest_batch(&events))
-    .await
-    .map_err(|e| AppError::Startup(format!("event batch task failed: {e}")))??;
+  let ack = state.ingestor.ingest_request_batch(events).await?;
   Ok(ack_response(&ack, batch_size))
 }
 

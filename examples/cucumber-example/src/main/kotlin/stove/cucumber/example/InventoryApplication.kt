@@ -11,10 +11,11 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.routing
+import stove.cucumber.example.audit.ReservationAudit
 import java.util.concurrent.ConcurrentHashMap
 
 /** Small real HTTP application for demonstrating feature-driven tests without external services. */
-fun startInventoryApplication(port: Int): Application {
+fun startInventoryApplication(port: Int, audit: ReservationAudit? = null): Application {
   val stock = ConcurrentHashMap<String, Int>()
   val server = embeddedServer(CIO, host = "127.0.0.1", port = port) {
     routing {
@@ -33,7 +34,8 @@ fun startInventoryApplication(port: Int): Application {
           call.respond(HttpStatusCode.BadRequest)
         } else {
           var reserved = false
-          stock.computeIfPresent(call.parameters["sku"]!!) { _, available ->
+          val sku = call.parameters["sku"]!!
+          stock.computeIfPresent(sku) { _, available ->
             if (available >= quantity) {
               reserved = true
               available - quantity
@@ -41,6 +43,7 @@ fun startInventoryApplication(port: Int): Application {
               available
             }
           }
+          if (reserved) audit?.record(sku, quantity)
           call.respond(if (reserved) HttpStatusCode.NoContent else HttpStatusCode.Conflict)
         }
       }

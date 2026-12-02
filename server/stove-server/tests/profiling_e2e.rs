@@ -246,6 +246,49 @@ async fn counters_sum_but_live_snapshots_use_latest_per_instance_with_exact_filt
 }
 
 #[tokio::test]
+async fn only_matching_samples_count_toward_series_limits_and_recording_windows() {
+  let server = TestServer::start().await;
+  server.seed_run("run", "checkout");
+  let profile = |metric: &str, trace: &str| {
+    json!({
+      "metric": metric, "unit": "count", "samples": [{
+        "frames": [{"name": "app.Work", "file": "", "line": 1}], "value": 1,
+        "labels": {"trace_id": trace}
+      }]
+    })
+  };
+  let mut unrelated = vec![profile("cpu:samples", "other")];
+  unrelated.extend((1..32).map(|i| profile(&format!("noise:{i}"), "other")));
+  let matching = vec![
+    profile("cpu:samples", "selected"),
+    profile("memory:alloc", "selected"),
+  ];
+  for (id, end, profiles) in [("new", 4000, unrelated), ("old", 2000, matching)] {
+    let mut c = chunk("run", id, "jvm", end, 0);
+    c.payload = serde_json::to_vec(&json!({"sample_rate": 100, "profiles": profiles})).unwrap();
+    server.repo.save_profile(&c).unwrap();
+  }
+
+  let filtered = server
+    .get_json("/runs/run/profiles?trace_id=selected")
+    .await;
+  let series = filtered["series"].as_array().unwrap();
+  assert_eq!(
+    series.iter().map(|s| &s["metric"]).collect::<Vec<_>>(),
+    ["cpu:samples", "memory:alloc"]
+  );
+  assert_eq!(filtered["truncated"], false);
+  for s in series {
+    assert_eq!(s["from_ms"], 1000);
+    assert_eq!(s["until_ms"], 2000);
+    assert_eq!(s["profile_ids"], json!(["old"]));
+  }
+  let all = server.get_json("/runs/run/profiles").await;
+  assert_eq!(all["series"].as_array().unwrap().len(), 32);
+  assert_eq!(all["truncated"], true);
+}
+
+#[tokio::test]
 async fn profile_storage_bounds_persists_and_cascades() {
   let temp = tempfile::tempdir().unwrap();
   let path = temp.path().join("profiles.db");
@@ -460,6 +503,40 @@ async fn profile_history_uses_all_run_outcomes_and_normalizes_each_run() {
   })).await;
   assert_eq!(agent["result"]["structuredContent"], history);
 
+  // This method did not recur across the full history, but is hot in both endpoints.
+  let mut selection = reqwest::Url::parse(&format!(
+    "{}/api/v1/apps/checkout/profile-trends",
+    server.base_url
+  ))
+  .unwrap();
+  selection.query_pairs_mut().extend_pairs([
+    ("metadata", r#"{"branch":"main"}"#),
+    ("service", "checkout"),
+    (
+      "run_ids",
+      r#"["absent","different-app","old","different-branch"]"#,
+    ),
+  ]);
+  let scoped: Value = server
+    .client
+    .get(selection)
+    .send()
+    .await
+    .unwrap()
+    .error_for_status()
+    .unwrap()
+    .json()
+    .await
+    .unwrap();
+  assert_eq!(scoped["runs_considered"], 2);
+  let group = &scoped["series"][0];
+  assert_eq!(group["runs"][0]["run_id"], "old");
+  assert_eq!(group["runs"][1]["run_id"], "absent");
+  assert_eq!(group["bottlenecks"][0]["method"], "app.Burst");
+  assert_eq!(
+    group["bottlenecks"][0]["self_percent_by_run"],
+    json!([30.0, 30.0])
+  );
   let one = server
     .get_json("/apps/checkout/profile-trends?service=worker")
     .await;
@@ -685,4 +762,62 @@ async fn mcp_preserves_correlation_selectors_in_follow_up() {
   )
   .await;
   assert_eq!(missing["result"]["structuredContent"]["series"], json!([]));
+}
+
+#[tokio::test]
+async fn package_focus_precedes_display_limits_and_preserves_stack_context_and_total() {
+  let server = TestServer::start().await;
+  server.seed_run("packages", "checkout");
+  let mut recording = chunk("packages", "chunk", "jvm", 2000, 0);
+  let mut data: Value = serde_json::from_slice(&recording.payload).unwrap();
+  let sample = |leaf: String, value| {
+    json!({
+      "frames": [{"name":"runtime.Caller", "file":"", "line":0},{"name":leaf,"file":"","line":0}],
+      "value":value,"labels":{}
+    })
+  };
+  let mut samples = (0..201)
+    .rev()
+    .map(|i| sample(format!("com/apple/Library.method{i:03}"), 10))
+    .collect::<Vec<_>>();
+  samples.push(sample("com/app/Cache.insert".into(), 1));
+  data["profiles"][0]["samples"] = json!(samples);
+  recording.payload = serde_json::to_vec(&data).unwrap();
+  server.repo.save_profile(&recording).unwrap();
+  let url = "/runs/packages/profiles?metric=cpu:cpu";
+  let scoped = server
+    .get_json(&format!("{url}&package_prefixes=com.app"))
+    .await;
+  let series = &scoped["series"][0];
+  assert_eq!(series["total"], 2011);
+  assert_eq!(series["stacks"].as_array().unwrap().len(), 1);
+  assert_eq!(series["stacks"][0]["frames"][0]["name"], "runtime.Caller");
+  assert_eq!(
+    series["hotspots"][0]["frame"]["name"],
+    "com/app/Cache.insert"
+  );
+  assert_eq!(series["omitted_stack_value"], 0);
+  let outside = server
+    .get_json(&format!("{url}&exclude_package_prefixes=com.app"))
+    .await;
+  let outside = &outside["series"][0];
+  let hotspots = outside["hotspots"].as_array().unwrap();
+  let stacks = outside["stacks"].as_array().unwrap();
+  assert_eq!(hotspots.len(), 20);
+  assert_eq!(hotspots[19]["frame"]["name"], "com/apple/Library.method019");
+  assert_eq!(stacks.len(), 200);
+  assert_eq!(
+    stacks[199]["frames"][1]["name"],
+    "com/apple/Library.method199"
+  );
+  assert_eq!(outside["omitted_stack_value"], 10);
+  assert_eq!(
+    server
+      .get(&format!(
+        "{url}&package_prefixes=a&exclude_package_prefixes=b"
+      ))
+      .await
+      .status(),
+    400
+  );
 }

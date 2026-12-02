@@ -15,11 +15,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
 
-const RUN_LIMIT: usize = 10;
+use crate::history::RUN_LIMIT;
 
 #[derive(Deserialize)]
 pub(crate) struct ProfileTrendsQuery {
   pub app_name: String,
+  pub run_ids: Option<crate::history::HistoryRunIds>,
   pub service: Option<String>,
   pub metric: Option<String>,
   pub metadata: Option<MetadataSelectors>,
@@ -76,7 +77,10 @@ pub(crate) fn trends(repo: &Repository, query: ProfileTrendsQuery) -> Result<Pro
     status: None,
     metadata: query.metadata.unwrap_or_default(),
   };
-  let page = repo.get_run_page(&filter, RUN_LIMIT, None)?;
+  let mut page = repo.get_run_page(&filter, RUN_LIMIT, None)?;
+  if let Some(ids) = &query.run_ids {
+    page.runs.retain(|run| ids.contains(&run.id));
+  }
   let query_profile = ProfileQuery {
     service: query.service,
     metric: query.metric,

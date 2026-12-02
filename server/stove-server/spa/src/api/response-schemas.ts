@@ -360,6 +360,9 @@ const isHeapTrendSeries = object<HeapTrendSeries>({
       status: isRunStatus,
       baseline_bytes: isNumber,
       before_stop_bytes: isNumber,
+      largest_retainers: nullable(
+        (v): v is Record<string, number> => isRecord(v) && Object.values(v).every(isNumber),
+      ),
       classes_truncated: isBoolean,
     }),
   ),

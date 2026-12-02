@@ -96,10 +96,12 @@
   gap: 16px;
 }
 
-.stove-admin-header h2 {
+.stove-admin-header h1 {
   margin: 4px 0 0;
   color: var(--stove-text-heading);
-  font-size: 22px;
+  font-size: clamp(20px, 3vw, 28px);
+  font-weight: 600;
+  line-height: 1.2;
 }
 
 .stove-admin-back,
@@ -132,7 +134,7 @@
 
 .stove-admin-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   margin-top: 20px;
 }
@@ -164,7 +166,7 @@
 
 .stove-admin-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: minmax(140px, 2fr) repeat(5, minmax(0, 1fr));
   gap: 10px;
   margin: 12px 0 0;
 }
@@ -175,11 +177,9 @@
 }
 
 .stove-admin-stats dt,
-.stove-admin-field span {
-  color: var(--stove-text-muted);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.stove-admin-field > span:first-child {
+  color: var(--stove-text-secondary);
+  font-size: 12px;
 }
 
 .stove-admin-stats dd {
@@ -195,8 +195,7 @@
   margin-bottom: 12px;
 }
 
-.stove-admin-field input,
-.stove-admin-field select {
+.stove-admin-field input:not([role="combobox"]) {
   min-width: 0;
   border: 1px solid var(--stove-border);
   border-radius: 8px;
@@ -606,7 +605,12 @@
   }
 
   .stove-admin-header {
-    align-items: flex-start;
+    align-items: start;
+    flex-wrap: wrap;
+  }
+
+  .stove-admin-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .stove-admin-grid,

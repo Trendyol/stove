@@ -1,4 +1,5 @@
 use super::{HeapDiagnostics, HeapTrendReport, HeapTrendsQuery, diagnostics, trends};
+use crate::history::parse_selector;
 use crate::{
   error::{AppError, Result},
   http::server::AppState,
@@ -36,6 +37,8 @@ pub(crate) async fn get_heap_diagnostics(
 #[into_params(parameter_in = Query)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct HeapTrendsParams {
+  /// JSON array of 1–10 exact run IDs within this history window.
+  run_ids: Option<String>,
   /// JSON object of exact run metadata selectors, with string or string-array values.
   metadata: Option<String>,
 }
@@ -50,14 +53,13 @@ pub(crate) async fn get_heap_trends(
   Path(app_name): Path<String>,
   Query(params): Query<HeapTrendsParams>,
 ) -> Result<Json<HeapTrendReport>> {
-  let metadata = params
-    .metadata
-    .as_deref()
-    .map(serde_json::from_str)
-    .transpose()
-    .map_err(|error| AppError::InvalidEvent(format!("Invalid metadata selector: {error}")))?
-    .unwrap_or_default();
-  let query = HeapTrendsQuery { app_name, metadata };
+  let metadata =
+    parse_selector("metadata selector", params.metadata.as_deref())?.unwrap_or_default();
+  let query = HeapTrendsQuery {
+    app_name,
+    metadata,
+    run_ids: parse_selector("run_ids", params.run_ids.as_deref())?,
+  };
   tokio::task::spawn_blocking(move || trends(&state.repository, query))
     .await
     .map_err(|error| AppError::Startup(format!("Heap history query failed: {error}")))?

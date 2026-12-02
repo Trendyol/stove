@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import type { TestBrowserState } from "../api/test-queries";
 import type { AppSummary, Run, RunMetadataFacet, Test } from "../api/types";
 import { Icon } from "../components/Icon";
+import { TestListPagination } from "../components/TestListPagination";
 import { TopFilterPicker, type TopFilterPickerProps } from "../components/TopFilterPicker";
 import type { MetadataFilter } from "../utils/metadata-filter";
 import { AppPicker } from "./sidebar/AppPicker";
@@ -117,25 +118,19 @@ export function Sidebar({
       <div className="stove-test-tree-panel">
         <div className="stove-sidebar-section-label">
           <span>Tests</span>
-          <span>
+          <span aria-live="polite">
             {tests.length} of {testBrowser.total}
           </span>
         </div>
-        <TestTree tests={tests} selectedTestId={selectedTestId} onSelectTest={onSelectTest} />
-        {testBrowser.error && (
-          <p role="alert">
-            Could not load tests.{" "}
-            <button type="button" onClick={testBrowser.retry}>
-              Retry tests
-            </button>
-          </p>
+        <TestTree
+          tests={tests}
+          selectedTestId={profilesSelected ? undefined : selectedTestId}
+          onSelectTest={onSelectTest}
+        />
+        {testBrowser.loading && !testBrowser.error && !testBrowser.hasMore && (
+          <p role="status">Loading tests…</p>
         )}
-        {testBrowser.loading && <p role="status">Loading tests…</p>}
-        {testBrowser.hasMore && (
-          <button type="button" disabled={testBrowser.loading} onClick={testBrowser.loadMore}>
-            Load more tests
-          </button>
-        )}
+        <TestListPagination {...testBrowser} />
       </div>
       <SidebarResizer width={width} onResize={setWidth} />
     </aside>

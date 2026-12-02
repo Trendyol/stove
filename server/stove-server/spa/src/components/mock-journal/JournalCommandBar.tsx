@@ -1,4 +1,5 @@
 import { formatDuration } from "../../utils/format";
+import { LedgerCommandBar } from "../LedgerCommandBar";
 import { LedgerSearch } from "../LedgerSearch";
 import type { JournalStats } from "./model";
 
@@ -22,46 +23,39 @@ export function JournalCommandBar({
   onJumpToIssue,
 }: JournalCommandBarProps) {
   return (
-    <header className="ledger-command-bar mock-command-bar">
-      <div className="ledger-command-summary">
-        <strong>{stats.all}</strong> exchanges
-        {stats.issues > 0 && (
-          <span className="is-issue">
-            <i>!</i>
-            {stats.issues} need attention
-          </span>
-        )}
-        <span>{stats.matchRate.kind === "rate" ? `${stats.matchRate.value}%` : "—"} matched</span>
-        {stats.slowest.kind === "duration" && (
-          <span>{formatDuration(stats.slowest.milliseconds)} slowest</span>
-        )}
-      </div>
-      <div className="ledger-command-actions">
-        {stats.issues > 0 && (
-          <button type="button" className="ledger-jump-button" onClick={onJumpToIssue}>
-            <span />
-            Jump to first issue
-          </button>
-        )}
-        {ambientCount > 0 && (
-          <label className="ambient-toggle">
-            <input
-              type="checkbox"
-              checked={includeAmbient}
-              onChange={(event) => onIncludeAmbientChange(event.target.checked)}
-            />
-            <span />
-            Include ambient
-            <strong>{ambientCount}</strong>
-          </label>
-        )}
-        <LedgerSearch
-          label="Search mock exchanges"
-          placeholder="Search exchanges"
-          value={search}
-          onChange={onSearchChange}
-        />
-      </div>
-    </header>
+    <LedgerCommandBar
+      total={stats.all}
+      unit="exchanges"
+      issueCount={stats.issues}
+      className="mock-command-bar"
+      summary={
+        <>
+          <span>{stats.matchRate.kind === "rate" ? `${stats.matchRate.value}%` : "—"} matched</span>
+          {stats.slowest.kind === "duration" && (
+            <span>{formatDuration(stats.slowest.milliseconds)} slowest</span>
+          )}
+        </>
+      }
+      onJumpToIssue={onJumpToIssue}
+    >
+      {ambientCount > 0 && (
+        <label className="ambient-toggle">
+          <input
+            className="stove-switch"
+            type="checkbox"
+            checked={includeAmbient}
+            onChange={(event) => onIncludeAmbientChange(event.target.checked)}
+          />
+          Include ambient
+          <strong>{ambientCount}</strong>
+        </label>
+      )}
+      <LedgerSearch
+        label="Search mock exchanges"
+        placeholder="Search exchanges"
+        value={search}
+        onChange={onSearchChange}
+      />
+    </LedgerCommandBar>
   );
 }

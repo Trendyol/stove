@@ -1,4 +1,6 @@
 import type { Run, RunMetadataFacet } from "../../api/types";
+import { LoadMoreButton } from "../../components/LoadMoreButton";
+import { SelectField } from "../../components/SelectField";
 import { formatTimestamp } from "../../utils/format";
 import type { MetadataFilter } from "../../utils/metadata-filter";
 import { MetadataFilters } from "./MetadataFilters";
@@ -43,9 +45,12 @@ export function RunPicker({
         <p role="alert">Could not load older runs: {feedback.pageError.message}</p>
       )}
       {hasOlderRuns && (
-        <button type="button" disabled={loadingOlderRuns} onClick={onLoadOlderRuns}>
-          {loadingOlderRuns ? "Loading…" : loadLabel}
-        </button>
+        <LoadMoreButton
+          label={loadLabel}
+          loadingLabel="Loading runs…"
+          busy={loadingOlderRuns}
+          onClick={onLoadOlderRuns}
+        />
       )}
       {feedback?.metadataError && (
         <div role="alert">
@@ -80,25 +85,18 @@ function RunSelect({
         <span>Runs</span>
         <span>{runs.length}</span>
       </div>
-      <select
-        aria-label="Run"
-        className="stove-focus-ring"
-        disabled={runs.length === 0}
+      <SelectField
+        label="Run"
+        hideLabel
         value={selectedRunId ?? ""}
-        onChange={(event) => onSelectRun(event.target.value)}
-      >
-        {runs.length === 0 ? <option value="">No matching runs</option> : null}
-        {runs.map((run, index) => (
-          <option key={run.id} value={run.id}>
-            {index === 0 ? "Latest · " : ""}
-            {new Date(run.started_at).toLocaleDateString(undefined, {
-              month: "short",
-              day: "numeric",
-            })}{" "}
-            · {formatTimestamp(run.started_at).slice(0, 5)} · {run.status.toLowerCase()}
-          </option>
-        ))}
-      </select>
+        disabled={!runs.length}
+        placeholder={runs.length ? undefined : "No matching runs"}
+        onChange={onSelectRun}
+        options={runs.map((run, index) => ({
+          value: run.id,
+          label: `${index === 0 ? "Latest · " : ""}${new Date(run.started_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })} · ${formatTimestamp(run.started_at).slice(0, 5)} · ${run.status.toLowerCase()}`,
+        }))}
+      />
     </>
   );
 }

@@ -18,14 +18,15 @@ export function useTestPages(
     () => (runId ? mergeTests(query.data?.pages.flatMap((page) => page.tests) ?? [], []) : []),
     [runId, query.data],
   );
+  function loadMore() {
+    if (query.hasNextPage && !query.isFetching) void query.fetchNextPage({ cancelRefetch: false });
+  }
   return {
     ...query,
     tests,
     total: query.data?.pages[0]?.total ?? 0,
     summary: query.data?.pages[0]?.summary,
-    loadMore: () => {
-      if (query.hasNextPage && !query.isFetching)
-        void query.fetchNextPage({ cancelRefetch: false });
-    },
+    loadMore,
+    retry: () => (query.isFetchNextPageError ? loadMore() : void query.refetch()),
   };
 }

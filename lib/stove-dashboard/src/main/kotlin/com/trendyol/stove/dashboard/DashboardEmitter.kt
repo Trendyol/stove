@@ -179,7 +179,7 @@ class DashboardEmitter(
 
   private companion object {
     private const val MAX_BATCH_BYTES = 1024 * 1024
-    private const val FRAME_BYTES = 5 // Maximum protobuf length prefix for an Int-sized message.
+    private const val FRAME_BYTES = 5 // gRPC frame header; also bounds an HTTP protobuf length prefix.
     private const val RETRY_BASE_DELAY_MS = 100L
   }
 }

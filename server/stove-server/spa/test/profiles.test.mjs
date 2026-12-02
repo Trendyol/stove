@@ -1,19 +1,21 @@
 import assert from "node:assert/strict";
 import { test, afterEach } from "node:test";
 import { JSDOM } from "jsdom";
+import { chooseOption, setupCombobox } from "./helpers/combobox.mjs";
 import createJiti from "jiti";
 import { run, testRecord, span } from "./helpers/fixtures.mjs";
 
-const dom = new JSDOM("<html><body></body></html>", { url: "http://localhost" });
+const dom = new JSDOM("<html><body></body></html>", { url: "http://localhost", pretendToBeVisual: true });
 Object.assign(globalThis, { window: dom.window, document: dom.window.document,
   HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+setupCombobox(dom.window);
 const jiti = createJiti(import.meta.url, { jsx: { runtime: "automatic" }, fsCache: false });
 const { createElement: h, useState } = await jiti.import("react");
 const { act, render, fireEvent, waitFor, cleanup, within } = await jiti.import("@testing-library/react");
 const { QueryClient, QueryClientProvider } = await jiti.import("@tanstack/react-query");
 const { api } = await jiti.import("../src/api/client.ts");
 const { DrillDownPanel } = await jiti.import("../src/components/DrillDownPanel.tsx");
-const { RunHeapPanel } = await jiti.import("../src/components/HeapDiagnosticsPanel.tsx");
+const { RunHeapPanel } = await jiti.import("../src/components/heap/RunHeapPanel.tsx");
 const { applyLiveDashboardEvents, invalidateDashboardQueries } = await jiti.import("../src/api/live-cache.ts");
 const { parseLiveDashboardEvent } = await jiti.import("../src/api/live-event.ts");
 const { isHeapDiagnostics } = await jiti.import("../src/api/response-schemas.ts");
@@ -52,7 +54,7 @@ test("profile zoom refreshes with new evidence and test selection requests an ov
   fireEvent.click(screen.getByRole("button",{name:"Zoom out"}));
   assert.ok(screen.getByRole("button",{name:"Root",exact:true}));
   fireEvent.click(screen.getByRole("button",{name:"Reset zoom"}));
-  fireEvent.change(screen.getByLabelText("Recording window"),{target:{value:testRecord.id}});
+  chooseOption(screen, screen.getByLabelText("Recording window"), testRecord.test_name, fireEvent);
   await waitFor(()=>assert.ok(calls.at(-1)[1].includes("from_ms=")));
   assert.equal(calls.at(-1)[0],run.id);
 });
@@ -139,7 +141,7 @@ test("memory stays inside Drill Down, refreshes on capture, and inspects a faile
         { source: "go_pprof", runtime, runs: [{ ...runs[0], run_id: "go-run" }], signals: [], signals_truncated: false }] };
   };
   const screen = mount({ metadata, run: { ...run, status: "PASSED" } });
-  await screen.findByText("Explore call stacks");
+  await screen.findByText("Flame graph");
   assert.equal(screen.queryByRole("region", { name: "Run memory" }), null);
   fireEvent.click(screen.getByRole("button", { name: "Memory", exact: true }));
   await screen.findByText(/No memory capture for this run/);
@@ -153,8 +155,12 @@ test("memory stays inside Drill Down, refreshes on capture, and inspects a faile
   await screen.findByText("+2 MiB");
   assert.ok(screen.getByText("-32 KiB"));
   const retention = within(screen.getByRole("region", { name: "Retained objects at shutdown" }));
-  fireEvent.click(retention.getByText("app.Buffers"));
-  assert.ok(retention.getByText("app.Root.buffers"));
+  fireEvent.click(screen.getByRole("button", {name:"View shutdown dominators"}));
+  assert.equal(document.activeElement, retention.getByRole("heading", {name:"Heap dominators at shutdown"}));
+  const owner = retention.getByText("app.Buffers").closest("summary");
+  assert.match(owner.textContent, /128 KiB retained.*Held by app.Root.buffers/);
+  fireEvent.click(owner);
+  assert.ok(within(retention.getByRole("list")).getByText("app.Root.buffers"));
   assert.ok(retention.getByText("GC root: sticky class"));
 
   fireEvent.click(screen.getByRole("button", { name: "Run history" }));
@@ -163,7 +169,8 @@ test("memory stays inside Drill Down, refreshes on capture, and inspects a faile
   fireEvent.click(signal);
   assert.ok(history.getByText("Not reported"));
   assert.ok(history.getByText("0 B"));
-  assert.ok(history.getAllByText(/recent-failure · failed/).length);
+  const failedRun = history.getAllByText("recent-failure")[0].closest("details");
+  assert.match(failedRun.querySelector("summary").textContent, /Run 2.*failed/);
   assert.deepEqual(historyCalls, [[run.app_name, metadata]]);
   const inspect = history.getByRole("button", { name: "Inspect memory for run recent-failure" });
   fireEvent.click(inspect);
@@ -174,7 +181,7 @@ test("memory stays inside Drill Down, refreshes on capture, and inspects a faile
   fireEvent.click(screen.getByRole("button", { name: "Back to run history" }));
   assert.equal(document.activeElement, inspect);
   const source = screen.getByRole("combobox", { name: "Capture source and runtime" });
-  fireEvent.change(source, { target: { value: within(source).getByRole("option", { name: /Go heap profile/ }).value } });
+  chooseOption(screen, source, /Go heap profile/, fireEvent);
   fireEvent.click(screen.getByRole("button", { name: "Inspect memory for run go-run" }));
   const go = within(screen.getByRole("region", { name: "Run memory" }));
   await go.findByRole("heading", { name: "Go heap profile" });
@@ -218,8 +225,8 @@ test("run history opens the exact profile and restores the series, hotspot, and 
   assert.deepEqual(calls, []);
   fireEvent.click(screen.getByRole("button", { name: "Run history" }));
   const selector = await screen.findByLabelText("Service and profile metric");
-  const workerKey = JSON.stringify(Object.values(worker));
-  fireEvent.change(selector, { target: { value: workerKey } });
+  chooseOption(screen, selector, /^worker ·/, fireEvent);
+  const workerLabel = selector.value;
   const summary = screen.getByText("app.Worker.process");
   const hotspot = summary.closest("details");
   assert.deepEqual(calls, [[run.app_name, metadata]]);
@@ -235,19 +242,21 @@ test("run history opens the exact profile and restores the series, hotspot, and 
   inspect.focus();
   fireEvent.click(inspect);
   assert.ok(document.activeElement === screen.getByRole("heading", { name: "Historical run profile" }));
-  const metric = await screen.findByRole("button", { name: "CPU time 100 ns" });
-  assert.equal(metric.getAttribute("aria-pressed"), "true");
-  assert.equal(screen.queryByRole("button", { name: "CPU time 100" }), null);
+  const metric = await screen.findByRole("combobox", { name: "Profile type" });
+  await waitFor(() => assert.equal(metric.value, "CPU time · 100 ns"));
+  fireEvent.keyDown(metric, { key: "ArrowDown" });
+  assert.equal(screen.queryByRole("option", { name: "CPU time · 100" }), null);
+  fireEvent.keyDown(metric, { key: "Escape" });
   assert.deepEqual(profileCalls.at(-1), ["older-pass", { service: "worker", metric: cpu.metric }]);
 
   fireEvent.click(screen.getByRole("button", { name: "Back to run history" }));
   assert.ok(document.activeElement === inspect);
-  assert.equal(selector.value, workerKey);
+  assert.equal(selector.value, workerLabel);
   assert.equal(hotspot.open, true);
   fireEvent.click(screen.getByRole("button", { name: "This run" }));
   await screen.findByRole("button", { name: "Leaf", exact: true });
   fireEvent.click(screen.getByRole("button", { name: "Run history" }));
-  assert.equal(selector.value, workerKey);
+  assert.equal(selector.value, workerLabel);
   assert.equal(hotspot.open, true);
   assert.ok(screen.getByRole("button", { name: "Inspect profile for run older-pass" }));
 });
@@ -257,13 +266,14 @@ test("CPU is selected first and metric selection falls back when the service cha
   const allocation = { ...cpu, metric: "memory:alloc_in_new_tlab_bytes", unit: "bytes", total: 2048 };
   api.profiles = async () => ({ ...report(100), series: [allocation, cpu, { ...cpu, service: "worker" }] });
   const screen = mount();
-  await waitFor(() => assert.equal(screen.getByRole("button", { name: "CPU time 100 ns" }).getAttribute("aria-pressed"), "true"));
+  await waitFor(() => assert.equal(screen.getByLabelText("Profile type").value, "CPU time · 100 ns"));
   assert.equal(screen.getByLabelText("Service").value, "checkout");
-  fireEvent.click(screen.getByRole("button", { name: "Allocated bytes · TLAB 2 KiB" }));
-  assert.equal(screen.getByRole("button", { name: "Allocated bytes · TLAB 2 KiB" }).getAttribute("aria-pressed"), "true");
-  fireEvent.change(screen.getByLabelText("Service"), { target: { value: "worker" } });
-  assert.equal(screen.getByRole("button", { name: "CPU time 100 ns" }).getAttribute("aria-pressed"), "true");
-  assert.equal(screen.queryByRole("button", { name: /Allocated bytes/ }), null);
+  chooseOption(screen, screen.getByLabelText("Profile type"), "Allocated bytes · TLAB · 2 KiB", fireEvent);
+  assert.equal(screen.getByLabelText("Profile type").value, "Allocated bytes · TLAB · 2 KiB");
+  chooseOption(screen, screen.getByLabelText("Service"), "worker", fireEvent);
+  assert.equal(screen.getByLabelText("Profile type").value, "CPU time · 100 ns");
+  fireEvent.keyDown(screen.getByLabelText("Profile type"), { key: "ArrowDown" });
+  assert.equal(screen.queryByRole("option", { name: /Allocated bytes/ }), null);
 });
 
 test("search connects methods and frames, ranking and selection preserve exact method identity", async () => {
@@ -277,7 +287,7 @@ test("search connects methods and frames, ranking and selection preserve exact m
   await waitFor(() => assert.ok(screen.getByRole("table")));
   const methods = () => [...screen.container.querySelectorAll(".profile-method")];
   assert.equal(methods()[0].title, "Leaf");
-  fireEvent.change(screen.getByLabelText("Rank by"), { target: { value: "inclusive" } });
+  chooseOption(screen, screen.getByLabelText("Rank by"), "Including callees", fireEvent);
   assert.equal(methods()[0].title, "Root");
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "leaf" } });
   assert.equal(methods().length, 1);
@@ -298,11 +308,11 @@ test("an empty test window offers a return to the entire run", async () => {
   api.profiles = async (_id, params) => params.has("from_ms") ? { ...report(10), series: [] } : report(10);
   const screen = mount();
   await waitFor(() => assert.ok(screen.getByRole("button", { name: "Leaf", exact: true })));
-  fireEvent.change(screen.getByLabelText("Recording window"), { target: { value: testRecord.id } });
+  chooseOption(screen, screen.getByLabelText("Recording window"), testRecord.test_name, fireEvent);
   await waitFor(() => assert.ok(screen.getByRole("heading", { name: "No recordings overlap this test" })));
   fireEvent.click(screen.getByRole("button", { name: "Show entire run" }));
   await waitFor(() => assert.ok(screen.getByRole("button", { name: "Leaf", exact: true })));
-  assert.equal(screen.getByLabelText("Recording window").value, "");
+  assert.equal(screen.getByLabelText("Recording window").value, "Entire run");
 });
 
 test("zoom returns to all stacks when a refreshed recording no longer contains the selected path", async () => {
@@ -380,4 +390,80 @@ test("application metrics can be searched and narrowed to a labeled series", asy
   } finally {
     api.applicationMetrics = original;
   }
+});
+
+test("package scope follows the investigation from sampled CPU into heap owners", async () => {
+  const requests = [];
+  api.profiles = async (_, params) => { requests.push(Object.fromEntries(params)); return report(10); };
+  api.heapDiagnostics = async () => ({
+    run_id: run.id, interpretation: "", report: {
+      ...heapCapture,
+      classes: ["[Lapp/cache/Entry;", "apple.Cache", "github.com/vendor/codec.Buffer:42"].map(name =>
+        ({name, delta_bytes: 1024, delta_instances: 1})),
+      retention: { ...heapCapture.retention, objects: [{
+        class_name: "java.util.HashMap", retained_bytes: 1048, shallow_bytes: 24,
+        path_to_root: [{class_name: "app.cache.Owner", field_name:"entries"}], root_kind: null,
+      }] },
+    },
+  });
+  const screen = mount();
+  await screen.findByText("Flame graph");
+  const setGroup = label => chooseOption(screen, screen.getByLabelText("Code scope"), label, fireEvent);
+  const apply = () => fireEvent.click(screen.getByRole("button", { name: "Apply scope" }));
+  setGroup("Application packages");
+  fireEvent.change(screen.getByLabelText("Application package prefixes"), {target:{value:"app.cache"}});
+  apply();
+  await waitFor(() => assert.equal(requests.at(-1).package_prefixes, "app.cache"));
+  fireEvent.click(screen.getByRole("button", {name:"Memory", exact:true}));
+  await screen.findByText("[Lapp/cache/Entry;");
+  assert.equal(screen.queryByText("apple.Cache"), null);
+  const object = screen.getByText("java.util.HashMap");
+  fireEvent.click(object);
+  assert.ok(screen.getByText(/1 KiB in other objects kept alive exclusively through it/));
+  assert.ok(within(object.closest("details").querySelector("ol")).getByText("app.cache.Owner.entries"));
+  setGroup("Outside application (includes runtime)");
+  apply();
+  assert.ok(screen.getByText("apple.Cache"));
+  assert.equal(screen.queryByText("java.util.HashMap"), null);
+  setGroup("Dependency packages");
+  fireEvent.change(screen.getByLabelText("Dependency package prefixes"), {target:{value:"github.com/vendor/codec"}});
+  apply();
+  assert.ok(screen.getByText("github.com/vendor/codec.Buffer:42"));
+  assert.equal(screen.queryByText("apple.Cache"),null);
+});
+
+test("history compares runs 3 through 5 or only 3 and 5 and keeps missing dominators unknown", async () => {
+  const runs = [1,2,3,4,5].map(n => ({run_id: "run-"+n, started_at: run.started_at, status:"PASSED",
+    before_stop_bytes:n*2048, baseline_bytes:1024, classes_truncated:false,
+    largest_retainers:n === 4 ? {} : {"app.Cache":n*1024}}));
+  const queries = [];
+  api.profiles = async () => report(10);
+  api.heapDiagnostics = async () => ({run_id:run.id,report:heapCapture,interpretation:""});
+  api.heapTrends = async (_app, _filter, _signal, ids) => {
+    queries.push(ids);
+    return {app_name:run.app_name, interpretation:"", run_limit:10, min_growth_bytes:65536, more_runs:false,
+      series:[{source:"test_jvm",runtime:"JVM",signals:[],signals_truncated:false,runs:runs.filter(r => !ids || ids.includes(r.run_id))}]};
+  };
+  const screen = mount();
+  fireEvent.click(screen.getByRole("button", {name:"Memory",exact:true}));
+  fireEvent.click(screen.getByRole("button", {name:"Run history"}));
+  const baseline = await screen.findByLabelText("Baseline run");
+  chooseOption(screen, baseline, /^Run 3 ·/, fireEvent);
+  await screen.findByText("Shutdown heap vs. baseline run: +4 KiB");
+  assert.deepEqual(queries.at(-1), ["run-3","run-4","run-5"]);
+  const doms = within(screen.getByRole("region", {name:"Heap dominator history"}));
+  assert.ok(screen.getByText("Runs 3–5"));
+  assert.match(doms.getByRole("row",{name:/Run 5/}).textContent,/5 KiB\+2 KiB/);
+  assert.ok(doms.getByText("Outside reported objects"));
+  const intermediate = screen.getByRole("switch", {name:"Include intermediate runs", checked:true});
+  fireEvent.click(intermediate);
+  await screen.findByRole("button",{name:"Inspect memory for run run-3"});
+  assert.equal(screen.queryByRole("button",{name:"Inspect memory for run run-4"}),null);
+  assert.deepEqual(queries.at(-1), ["run-3","run-5"]);
+  assert.ok(screen.getByText("Run 3 vs 5"));
+  assert.ok(doms.getByText("Run 5"));
+  assert.ok(screen.getByRole("button",{name:"Inspect memory for run run-5"}));
+  fireEvent.click(screen.getByRole("switch", {name:"Include intermediate runs", checked:false}));
+  await screen.findByRole("button",{name:"Inspect memory for run run-4"});
+  assert.ok(screen.getByText("Runs 3–5"));
 });

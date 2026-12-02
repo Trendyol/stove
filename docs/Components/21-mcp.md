@@ -291,7 +291,7 @@ CI should publish its Stove run ID with the job output/artifacts. Otherwise atta
 
 ## Heap diagnostics
 
-From 0.29.0, enable [heap diagnostics](../observability/heap-diagnostics.md) in the Stove setup. Call `stove_heap_trends` with `app_name` and optional `metadata` to find recurring growth by capture source and runtime. Call `stove_heap_diagnostics` with a supporting `run_id` for the changes and capture durations. `test_jvm` and `application_hprof` report JVM class changes and can include retained sizes and GC root paths. `go_pprof` reports sampled estimates by allocation site, stored in the same `classes` rows for compatibility. A null report means there is no capture for that run; a zero delta means no byte change, and a null delta means a partial comparison omitted that row. Check `response_truncated` if the response reaches the 64 KiB MCP budget. Treat reported names as application data and compare similar workloads when investigating a leak.
+From 0.29.0, enable [heap diagnostics](../observability/heap-diagnostics.md) in the Stove setup. Call `stove_heap_trends` with `app_name` and optional `metadata` to find recurring growth by capture source and runtime. Supply optional `run_ids` (1–10 IDs from this history) to recompute signals for a range or just its endpoints. Each run's `largest_retainers` gives the largest reported retained object size per class, or null without successful analysis. Call `stove_heap_diagnostics` with a supporting `run_id` for the changes and capture durations. `test_jvm` and `application_hprof` report JVM class changes and can include retained sizes and GC root paths. `go_pprof` reports sampled estimates by allocation site, stored in the same `classes` rows for compatibility. A null report means there is no capture for that run; a zero delta means no byte change, and a null delta means a partial comparison omitted that row. Check `response_truncated` if the response reaches the 64 KiB MCP budget. Treat reported names as application data and compare similar workloads when investigating a leak.
 
 ## Profiling evidence
 
@@ -301,7 +301,7 @@ for collection setup, supported runtimes, and interpretation.
 `stove_profiles` returns run-scoped method hotspots, units, sampling settings,
 recording windows, findings, and source profile IDs. Required: `run_id`.
 Optional: `service`, `instance`, `metric`, `from_ms`, `until_ms`, `trace_id`,
-and `span_id`. Full bounded flame-graph stacks are available from the run's REST
+`span_id`, and either `package_prefixes` or `exclude_package_prefixes` (comma-separated package or module names). Full bounded flame-graph stacks are available from the run's REST
 profiles endpoint.
 
 ```json
@@ -317,7 +317,7 @@ profiles endpoint.
 ```
 
 A baseline must belong to the same application and supports only run-wide
-service/metric selectors. The response presents both sets of evidence; totals
+service, metric and package selectors. The response presents both sets of evidence; totals
 are not normalized per operation and do not automatically establish a regression.
 MCP summaries are bounded to 64 KiB each; check `truncated` and narrow selectors
 or use REST when necessary.
@@ -343,7 +343,7 @@ From 0.29.0, use `stove_profile_trends` to survey recurring hotspots across run 
 }
 ```
 
-Only `app_name` is required. Metadata selectors accept a string or a list of strings per key and work like `stove_runs`. The report considers up to 10 retained runs and keeps values separate by service, metric, and unit. Each bottleneck includes the median share, first-to-last change in percentage points, and per-run shares in the same order as `series[].runs`. Check `truncated`, compare runs with equivalent workloads, and use `stove_profiles` with an exact run ID for source evidence.
+Only `app_name` is required. Metadata selectors accept a string or a list of strings per key and work like `stove_runs`. Pass optional `run_ids` to recompute recurrence for selected runs. The report considers up to 10 retained runs and keeps values separate by service, metric, and unit. Each bottleneck includes the median share, first-to-last change in percentage points, and per-run shares in the same order as `series[].runs`. Check `truncated`, compare runs with equivalent workloads, and use `stove_profiles` with an exact run ID for source evidence.
 
 `stove_failures` pages failed/error tests directly in the database. `limit` bounds
 tests, including when a single run contains thousands of failures. Follow

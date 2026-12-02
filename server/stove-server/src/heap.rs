@@ -24,7 +24,7 @@ const MAX_CLASSES: usize = 200;
 const MAX_NAME_BYTES: usize = 512;
 const MAX_RETAINED_OBJECTS: usize = 5;
 const MAX_ROOT_PATH: usize = 8;
-const HISTORY_RUN_LIMIT: usize = 10;
+use crate::history::RUN_LIMIT as HISTORY_RUN_LIMIT;
 const SIGNAL_LIMIT: usize = 8;
 const MIN_GROWTH_BYTES: i64 = 64 * 1024;
 
@@ -285,6 +285,7 @@ fn invalid_report() -> AppError {
 #[derive(Deserialize)]
 pub(crate) struct HeapTrendsQuery {
   pub app_name: String,
+  pub run_ids: Option<crate::history::HistoryRunIds>,
   #[serde(default)]
   pub metadata: MetadataSelectors,
 }
@@ -311,6 +312,9 @@ pub struct HeapTrendSeries {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct HeapTrendRun {
+  /// Largest reported shutdown object per class (retained bytes). Null without successful analysis.
+  #[schema(required = true)]
+  pub largest_retainers: Option<BTreeMap<String, i64>>,
   pub run_id: String,
   pub started_at: String,
   pub status: RunStatus,
@@ -342,8 +346,28 @@ pub(crate) fn trends(repo: &Repository, query: HeapTrendsQuery) -> Result<HeapTr
   let more_runs = rows.len() > HISTORY_RUN_LIMIT;
   let mut history = BTreeMap::<_, Vec<_>>::new();
   for (run_id, started_at, status, json) in rows.into_iter().take(HISTORY_RUN_LIMIT).rev() {
-    let report: HeapHistogramReport = serde_json::from_str(&json)?;
+    if query
+      .run_ids
+      .as_ref()
+      .is_some_and(|ids| !ids.contains(&run_id))
+    {
+      continue;
+    }
+    let report: HeapReport = serde_json::from_str(&json)?;
+    let largest_retainers = report
+      .retention
+      .filter(|r| r.status == HeapRetentionStatus::Completed)
+      .map(|r| {
+        let mut largest = BTreeMap::<String, i64>::new();
+        for object in r.objects {
+          let bytes = largest.entry(object.class_name).or_default();
+          *bytes = (*bytes).max(object.retained_bytes);
+        }
+        largest
+      });
+    let report = report.histogram;
     let run = HeapTrendRun {
+      largest_retainers,
       run_id,
       started_at,
       status: status

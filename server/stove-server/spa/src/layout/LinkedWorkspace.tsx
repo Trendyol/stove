@@ -5,6 +5,7 @@ import {
 } from "../components/ApplicationMetricsPanel";
 import { EvidenceActions } from "../components/EvidenceActions";
 import { FocusedEvidenceView } from "../components/FocusedEvidenceView";
+import { TestListPagination } from "../components/TestListPagination";
 import { FocusedEvidenceProvider, useFocusedEvidenceState } from "../hooks/FocusedEvidenceProvider";
 import { EvidenceNavigationProvider } from "../hooks/useEvidenceNavigation";
 import { useLinkedWorkspace } from "../hooks/useLinkedWorkspace";
@@ -131,7 +132,7 @@ function LinkedWorkspaceContent({
       </EvidenceNavigationProvider>
     );
   return (
-    <main className="m-4">
+    <main className="linked-run-tests">
       <h1>{run.data.app_name} — tests in this run</h1>
       <LinkedTestList runId={runId} tests={tests} />
     </main>
@@ -149,6 +150,9 @@ function LinkedTestList({
   if (tests.tests.length === 0) return <p>No tests recorded.</p>;
   return (
     <div>
+      <p aria-live="polite">
+        {tests.tests.length} of {tests.total} tests
+      </p>
       <ul className="linked-test-list">
         {tests.tests.map((test) => (
           <li key={test.id}>
@@ -158,25 +162,13 @@ function LinkedTestList({
           </li>
         ))}
       </ul>
-      {tests.error && (
-        <p role="alert">
-          Could not load tests.{" "}
-          <button
-            type="button"
-            onClick={() => {
-              if (tests.isFetchNextPageError) tests.loadMore();
-              else void tests.refetch();
-            }}
-          >
-            Retry tests
-          </button>
-        </p>
-      )}
-      {tests.hasNextPage && (
-        <button type="button" disabled={tests.isFetching} onClick={tests.loadMore}>
-          Load more tests
-        </button>
-      )}
+      <TestListPagination
+        hasMore={tests.hasNextPage}
+        loading={tests.isFetching}
+        error={tests.error}
+        retry={tests.retry}
+        loadMore={tests.loadMore}
+      />
     </div>
   );
 }

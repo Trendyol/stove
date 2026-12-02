@@ -18,7 +18,7 @@ Stove().with {
 
 In **Drill Down → This run → Memory**, compare live bytes and instance counts by class. These are **shallow sizes**: an object's own bytes without the objects it references. Stove includes up to 200 changed classes or allocation sites. Pyroscope profiling can provide complementary [allocation stacks](profiling.md#memory-leaks-and-early-findings).
 
-![Memory drill-down for a demo run: PriceCacheEntry grew by 320 KiB and 512 instances, and the shutdown snapshot shows the cache reference that keeps a map alive.](../assets/heap-diagnostics-memory.webp)
+The [inventory audit demo](https://github.com/Trendyol/stove/tree/main/examples/cucumber-example#demonstrate-a-cpu-hotspot-and-a-memory-leak) produces real baseline and faulty runs without Docker. Use the class histogram to count the extra receipts, then follow their archive in the shutdown dump.
 
 All [examples and recipes](../recipes/index.md) register heap diagnostics. With a matching Stove Server running, try `./gradlew :examples:cucumber-example:test --rerun` for a JVM histogram without Docker. The standalone Spring example uses Actuator on a loopback management port and includes retained objects. The Ktor OIDC BFF uses JVM histograms in JVM mode and snapshots from the native executable in native mode.
 
@@ -59,6 +59,12 @@ Use `retainedObjects = true` with the HotSpot test JVM or an HPROF endpoint. In 
 
 The Memory view shows up to five objects with the largest **retained size** and up to eight references toward a GC root for each. Retained size estimates how many bytes could be freed if that object became unreachable. Sizes can overlap. Paths show class and field names when available and can stop before reaching a root. Only the shutdown snapshot has this evidence.
 
+Choose **View shutdown dominators** to jump from the totals to the retained objects. Each row shows its retained size and the first reference holding it, when known. In the inventory audit example, the library object is a `java.util.ArrayList`, but **Held by** points to the application field `ReservationAudit.archive`. Expand the row to see the list's shallow size and follow the references toward a GC root.
+
+![Shutdown dump from the inventory audit: the ArrayList itself occupies 24 bytes and retains 36 MiB. Its first incoming reference is ReservationAudit.archive. The displayed path stops before a GC root.](../assets/heap-diagnostics-memory.webp)
+
+Use **Code scope** to filter reported class changes (Go: allocation sites) by application or dependency package. For retained objects, the filter also checks classes on the displayed root path, so the map in that example appears under the application's prefix. **Outside application** shows objects with no matching class on that bounded path or the object itself. Summary totals always describe the whole heap.
+
 Live dump capture can pause the application JVM and depends on heap size and disk speed. Stove reports capture and retention analysis durations separately. If optional retention analysis fails after the comparison is ready, you can still see class changes. Stove sends only the bounded summaries via Dashboard, with no raw dumps, object contents, or reference graph.
 
 ### How much time does an HPROF endpoint add to `Stove.stop()`?
@@ -81,8 +87,12 @@ The task runs only when invoked and needs several GiB of free disk. Its CSV is w
 
 Open **Drill Down → Run history → Memory**. The history uses the dashboard's app and metadata filters. Stove considers up to ten completed runs with captures, including passes and failures, grouped by source and runtime. The test JVM reports its version and object layout. For an endpoint, use `runtime` or Dashboard metadata to split captures after a runtime or sampling configuration change. A class or allocation site gets a signal when it grows by at least 64 KiB in two or more runs and in at least half of its comparable group. An absent row means zero change when the comparison is complete. In a partial comparison, its change is unknown and is shown as **Not reported**.
 
+Set **Baseline run** to run 3 and **Target run** to run 5 to compare their shutdown heaps. Run 4 is included by default. Turn off **Include intermediate runs** to compare only runs 3 and 5. Recurring class growth is recalculated on that selection. Each row's startup-to-shutdown change is still local to that run.
+
+If retained-object evidence is available, **Heap dominators across runs** compares the largest reported object of a chosen class at shutdown against the baseline run. It does not sum overlapping retainers or track individual object identities between JVMs. A class outside the top five has an unknown retained size, not zero. Go pprof has no dominator evidence.
+
 Compare runs with similar workloads and settings. Warmup, caches, and different amounts of work can all cause growth. Use a recurring signal to select a run and look at the supporting snapshot before concluding that there is a leak.
 
-![Memory history for a demo application: PriceCacheEntry grew in two passing runs and one failing run. Each run links to its heap comparison.](../assets/heap-diagnostics-history.webp)
+![Inventory audit history comparing only runs 1 and 3. ReservationAudit was outside the reported objects in run 1 and retained 36 MiB in run 3. The change is unknown because no baseline size was reported.](../assets/heap-diagnostics-history.webp)
 
 Agents can ask [Stove MCP](../Components/21-mcp.md#heap-diagnostics) for the same evidence using `stove_heap_trends` and `stove_heap_diagnostics`.

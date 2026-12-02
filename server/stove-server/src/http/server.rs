@@ -126,7 +126,7 @@ fn run_routes(http_event_limit_bytes: usize) -> Router<AppState> {
     .route(
       "/events/batch",
       post(super::routes::post_event_batch).layer(DefaultBodyLimit::max(
-        http_event_limit_bytes.min(1024 * 1024),
+        http_event_limit_bytes.min(crate::ingest::MAX_BATCH_BYTES),
       )),
     )
     .route("/runs", get(super::routes::get_runs))

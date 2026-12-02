@@ -11,10 +11,6 @@ interface TestHeaderProps {
 export function TestHeader({ test, liveConnected }: TestHeaderProps) {
   const path = test.test_path.filter((segment) => segment !== test.test_name);
   const running = isRunning(test.status);
-  let progressLabel = "Test complete";
-  if (running) {
-    progressLabel = liveConnected ? "Receiving evidence" : "Checking for updates";
-  }
 
   return (
     <div className="test-dossier">
@@ -33,10 +29,12 @@ export function TestHeader({ test, liveConnected }: TestHeaderProps) {
           <span>
             <strong>{formatDuration(test.duration_ms)}</strong> elapsed
           </span>
-          <span className={running ? "is-live" : ""}>
-            {running && <i />}
-            {progressLabel}
-          </span>
+          {running && (
+            <span className="is-live">
+              <i />
+              {liveConnected ? "Receiving evidence" : "Checking for updates"}
+            </span>
+          )}
           <code title={test.id}>{test.id}</code>
         </div>
       </div>

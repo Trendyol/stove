@@ -1,6 +1,7 @@
 /* ── Mock-specific notebook grammar ──────────────────────────────── */
 
 .ambient-toggle {
+  --switch-accent: var(--stove-violet);
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -13,33 +14,6 @@
   color: var(--stove-text-secondary);
   font-size: 10px;
   white-space: nowrap;
-}
-
-.ambient-toggle input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.ambient-toggle > span {
-  position: relative;
-  width: 24px;
-  height: 13px;
-  border-radius: 999px;
-  background: var(--stove-border-strong);
-  transition: background 140ms ease;
-}
-
-.ambient-toggle > span::after {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--stove-surface);
-  content: "";
-  transition: transform 140ms ease;
 }
 
 .ambient-toggle strong {
@@ -637,14 +611,6 @@
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-}
-
-.ambient-toggle input:checked + span {
-  background: var(--stove-violet);
-}
-
-.ambient-toggle input:checked + span::after {
-  transform: translateX(11px);
 }
 
 .mock-ledger-status.is-matched strong {

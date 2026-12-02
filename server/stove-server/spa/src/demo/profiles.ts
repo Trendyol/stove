@@ -6,6 +6,7 @@ import type {
   Run,
   Span,
 } from "../api/types";
+import { matchesPackage } from "../utils/package-focus";
 import { frameKey, type ProfileFrame } from "../utils/profiles";
 
 const frame = (name: string, file: string, line: number): ProfileFrame => ({ name, file, line });
@@ -39,6 +40,8 @@ const metrics = [
  * It does not simulate a profiler or contact an ingestion server. */
 export function demoProfileReport(run: Run, spans: Span[], params: URLSearchParams): ProfileReport {
   const allowed = new Set([
+    "package_prefixes",
+    "exclude_package_prefixes",
     "service",
     "instance",
     "metric",
@@ -149,6 +152,14 @@ export function demoProfileReport(run: Run, spans: Span[], params: URLSearchPara
       }
     }
   }
+  const exclude = params.has("exclude_package_prefixes");
+  const prefixes =
+    params
+      .get(exclude ? "exclude_package_prefixes" : "package_prefixes")
+      ?.split(",")
+      .map((p) => p.trim()) ?? [];
+  const filter = { prefixes, exclude };
+  const visible = (name: string) => matchesPackage(filter, name);
   for (const series of groups.values()) {
     const methods = new Map<string, ProfileSeries["hotspots"][number]>();
     for (const stack of series.stacks) {
@@ -169,13 +180,16 @@ export function demoProfileReport(run: Run, spans: Span[], params: URLSearchPara
       .map((h) => ({ ...h, self_percent: (h.self_value / series.total) * 100 }))
       .sort((a, b) => b.self_value - a.self_value || a.frame.name.localeCompare(b.frame.name));
     series.stacks.sort((a, b) => b.value - a.value);
+    series.stacks = series.stacks.filter((s) => visible(s.frames[s.frames.length - 1].name));
+    series.hotspots = series.hotspots.filter((h) => visible(h.frame.name));
     const hottest = series.hotspots[0];
-    series.findings.push({
-      kind: "hotspot",
-      evidence: `Fictional example: ${hottest.frame.name} accounts for ${hottest.self_percent.toFixed(1)}% of self ${series.unit}.`,
-      suggestion:
-        "Explore its callers and compare CPU with allocations. These synthetic samples do not explain the payment timeout; inspect the trace and mock evidence for that failure.",
-    });
+    if (hottest && hottest.self_value > 0)
+      series.findings.push({
+        kind: "hotspot",
+        evidence: `Fictional example: ${hottest.frame.name} accounts for ${hottest.self_percent.toFixed(1)}% of self ${series.unit}.`,
+        suggestion:
+          "Explore its callers and compare CPU with allocations. These synthetic samples do not explain the payment timeout; inspect the trace and mock evidence for that failure.",
+      });
     if (series.sample_records < 20)
       series.findings.push({
         kind: "limited_coverage",
@@ -199,8 +213,9 @@ export function demoProfileTrends(
   runs: Run[],
   spans: Span[],
   params: URLSearchParams,
+  runIds?: string[],
 ): ProfileTrendReport {
-  const latest = runs.slice(0, 10);
+  const latest = runs.slice(0, 10).filter((run) => !runIds || runIds.includes(run.id));
   const selectors = new URLSearchParams();
   for (const key of ["service", "metric"]) {
     const value = params.get(key);

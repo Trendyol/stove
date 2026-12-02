@@ -29,7 +29,6 @@ export function TopFilterPicker({ metadataKey, value, values, onChange }: TopFil
       label={metadataLabel(metadataKey)}
       labelTitle={metadataKey}
       wrapperClassName="stove-top-filter"
-      className="stove-focus-ring"
       value={value === null ? "all" : `value:${value}`}
       options={options}
       onChange={(value) => onChange(value === "all" ? null : value.slice(6))}

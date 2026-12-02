@@ -15,6 +15,7 @@ pub(crate) mod error;
 pub(crate) mod focus;
 pub mod grpc;
 pub(crate) mod heap;
+mod history;
 pub mod http;
 pub mod ingest;
 pub(crate) mod mcp;

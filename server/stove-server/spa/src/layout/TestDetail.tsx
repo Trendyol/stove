@@ -173,7 +173,6 @@ function TestDetailContent({ runId, test, liveConnected }: TestDetailProps) {
           onClearTrace={clearTrace}
           onOpenTrace={openTrace}
           traceId={traceId}
-          onSelectTab={setTab}
           onSummary={updateSummary}
         />
       </div>

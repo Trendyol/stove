@@ -18,37 +18,46 @@ pub enum LogFormat {
   Text,
 }
 
-/// Event counts per HTTP request and per ordered PostgreSQL transaction.
+/// Event counts per transport batch and per ordered PostgreSQL transaction.
 #[derive(Clone, Copy, Debug)]
 pub struct EventBatching {
-  pub(crate) http_batch_size: usize,
-  pub(crate) postgres_group_size: usize,
+  pub(crate) http: usize,
+  pub(crate) grpc: u16,
+  pub(crate) postgres_group: usize,
 }
 
 impl Default for EventBatching {
   fn default() -> Self {
     Self {
-      http_batch_size: 256,
-      postgres_group_size: 32,
+      http: 256,
+      grpc: 256,
+      postgres_group: 32,
     }
   }
 }
 
 impl EventBatching {
   pub fn new(http_batch_size: usize, postgres_group_size: usize) -> Result<Self> {
+    Self {
+      http: http_batch_size,
+      postgres_group: postgres_group_size,
+      ..Self::default()
+    }
+    .validated()
+  }
+
+  fn validated(self) -> Result<Self> {
     for (name, value) in [
-      ("http_batch_size", http_batch_size),
-      ("postgres_group_size", postgres_group_size),
+      ("http_batch_size", self.http),
+      ("grpc_batch_size", usize::from(self.grpc)),
+      ("postgres_group_size", self.postgres_group),
     ] {
       anyhow::ensure!(
         (1..=1024).contains(&value),
         "{name} must be between 1 and 1024, got {value}"
       );
     }
-    Ok(Self {
-      http_batch_size,
-      postgres_group_size,
-    })
+    Ok(self)
   }
 }
 
@@ -135,6 +144,10 @@ struct CliConfig {
   #[arg(long, env = "STOVE_HTTP_BATCH_SIZE")]
   http_batch_size: Option<usize>,
 
+  /// Maximum events per gRPC batch, advertised to clients (1..=1024; default 256).
+  #[arg(long, env = "STOVE_GRPC_BATCH_SIZE")]
+  grpc_batch_size: Option<u16>,
+
   /// Maximum events per PostgreSQL ingestion transaction (1..=1024; default 32).
   #[arg(long, env = "STOVE_POSTGRES_GROUP_SIZE")]
   postgres_group_size: Option<usize>,
@@ -173,6 +186,7 @@ struct CliConfig {
 #[serde(deny_unknown_fields)]
 struct FileConfig {
   http_batch_size: Option<usize>,
+  grpc_batch_size: Option<u16>,
   postgres_group_size: Option<usize>,
   http_event_limit_mib: Option<u16>,
   log_format: Option<LogFormat>,
@@ -340,16 +354,21 @@ impl Config {
       "HTTP event limit must be between 1 and 2047 MiB"
     );
     let batch_defaults = EventBatching::default();
-    let event_batching = EventBatching::new(
-      cli
+    let event_batching = EventBatching {
+      http: cli
         .http_batch_size
         .or_else(|| file.as_ref().and_then(|c| c.http_batch_size))
-        .unwrap_or(batch_defaults.http_batch_size),
-      cli
+        .unwrap_or(batch_defaults.http),
+      grpc: cli
+        .grpc_batch_size
+        .or_else(|| file.as_ref().and_then(|c| c.grpc_batch_size))
+        .unwrap_or(batch_defaults.grpc),
+      postgres_group: cli
         .postgres_group_size
         .or_else(|| file.as_ref().and_then(|c| c.postgres_group_size))
-        .unwrap_or(batch_defaults.postgres_group_size),
-    )?;
+        .unwrap_or(batch_defaults.postgres_group),
+    }
+    .validated()?;
     Ok(Self {
       event_batching,
       http_event_limit_bytes: usize::from(http_event_limit_mib) * 1024 * 1024,
@@ -572,7 +591,7 @@ mod tests {
 
     assert_eq!(config.port, 4040);
     assert_eq!(config.grpc_port, 4041);
-    assert_eq!(config.event_batching.postgres_group_size, 32);
+    assert_eq!(config.event_batching.postgres_group, 32);
     assert!(config.database_url.is_none());
     assert_eq!(config.retention.passed_runs_per_app, 3);
     assert_eq!(config.retention.failed_runs_per_app, 5);
@@ -606,7 +625,11 @@ mod tests {
   fn batch_limits_use_cli_over_file_and_reject_out_of_range_values() {
     let dir = TempDir::new().unwrap();
     let path = dir.path().join("stove.toml");
-    fs::write(&path, "http_batch_size = 512\npostgres_group_size = 64").unwrap();
+    fs::write(
+      &path,
+      "http_batch_size = 512\ngrpc_batch_size = 8\npostgres_group_size = 64",
+    )
+    .unwrap();
     let config = Config::try_parse_from([
       "stove",
       "--config-file",
@@ -615,9 +638,14 @@ mod tests {
       "128",
     ])
     .unwrap();
-    assert_eq!(config.event_batching.http_batch_size, 128);
-    assert_eq!(config.event_batching.postgres_group_size, 64);
-    for flag in ["--http-batch-size", "--postgres-group-size"] {
+    assert_eq!(config.event_batching.http, 128);
+    assert_eq!(config.event_batching.grpc, 8);
+    assert_eq!(config.event_batching.postgres_group, 64);
+    for flag in [
+      "--http-batch-size",
+      "--grpc-batch-size",
+      "--postgres-group-size",
+    ] {
       for invalid in ["0", "1025"] {
         assert!(Config::try_parse_from(["stove", flag, invalid]).is_err());
       }

@@ -923,7 +923,7 @@ async fn two_postgres_pods_share_ordered_live_events_deduplication_and_retention
 }
 
 #[tokio::test]
-async fn postgres_http_group_rolls_back_and_replays_across_pods() -> Result<()> {
+async fn postgres_http_and_grpc_batches_roll_back_and_replay_across_pods() -> Result<()> {
   use prost::Message;
   let database = PostgresTestDatabase::start().await?;
   let (first, second) = tokio::try_join!(
@@ -959,6 +959,12 @@ async fn postgres_http_group_rolls_back_and_replays_across_pods() -> Result<()> 
   let mut invalid = events.clone();
   invalid[4].event = None; // Fails after the group has written the test and both entries.
   assert_eq!(post(&first, &invalid).await?.status(), 400);
+  let mut grpc = second.grpc_client().await?;
+  let error = grpc
+    .send_event_batch(tokio_stream::iter(invalid))
+    .await
+    .unwrap_err();
+  assert_eq!(error.code(), tonic::Code::InvalidArgument);
   let mut conflicting = events.clone();
   conflicting[4].event_id.clone_from(&events[3].event_id);
   assert_eq!(post(&first, &conflicting).await?.status(), 400);
@@ -980,9 +986,13 @@ async fn postgres_http_group_rolls_back_and_replays_across_pods() -> Result<()> 
 
   post(&first, &events[..2]).await?.error_for_status()?;
   // Both pods race to replay the committed prefix and append the same suffix.
-  let (a, b) = tokio::try_join!(post(&first, &events), post(&second, &events))?;
-  let a = proto::EventAck::decode(a.error_for_status()?.bytes().await?)?;
-  let b = proto::EventAck::decode(b.error_for_status()?.bytes().await?)?;
+  let (a, b) = tokio::join!(
+    post(&first, &events),
+    grpc.send_event_batch(tokio_stream::iter(events))
+  );
+  let a = proto::EventAck::decode(a?.error_for_status()?.bytes().await?)?;
+  let b = b?.into_inner();
+  assert_eq!(b.max_batch_events, 256);
   for ack in [&a, &b] {
     assert!(ack.accepted);
     assert_eq!((&*ack.event_id, ack.sequence), ("span", 5));
@@ -1010,6 +1020,34 @@ async fn postgres_http_group_rolls_back_and_replays_across_pods() -> Result<()> 
     .await?;
   assert_eq!(entries.as_array().map(Vec::len), Some(1));
   assert_eq!(entries[0]["attempt_count"], 2);
+  Ok(())
+}
+
+#[tokio::test]
+async fn grpc_batch_rejects_invalid_envelopes_before_committing() -> Result<()> {
+  let stove = RunningStove::start(None).await?;
+  let mut grpc = stove.grpc_client().await?;
+  let first = identified(run_started("bounded", "app", 1, &[]), "start", 1);
+  let large = identified(
+    test_started("bounded", "big", 2, &"x".repeat(550 * 1024)),
+    "big",
+    2,
+  );
+  for events in [
+    vec![],
+    vec![first.clone(), proto::DashboardEvent::default()],
+    vec![first.clone(); 257],
+    vec![first.clone(), large.clone(), large],
+  ] {
+    let error = grpc
+      .send_event_batch(tokio_stream::iter(events))
+      .await
+      .unwrap_err();
+    assert_eq!(error.code(), tonic::Code::InvalidArgument);
+  }
+  let ack = grpc.send_event(first).await?.into_inner();
+  assert!(ack.accepted && !ack.duplicate);
+  assert_eq!(ack.max_batch_events, 256);
   Ok(())
 }
 

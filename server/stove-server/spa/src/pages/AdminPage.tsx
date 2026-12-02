@@ -20,10 +20,7 @@ export function AdminPage({ apps, onNavigateDashboard }: AdminPageProps) {
     <main className="stove-admin-page" aria-labelledby="stove-admin-title">
       <div className="stove-admin-page-content">
         <header className="stove-admin-header">
-          <div>
-            <div className="stove-kicker">Runtime controls</div>
-            <h2 id="stove-admin-title">Dashboard administration</h2>
-          </div>
+          <h1 id="stove-admin-title">Dashboard administration</h1>
           <a
             className="stove-admin-back stove-focus-ring"
             href={appPath("/")}

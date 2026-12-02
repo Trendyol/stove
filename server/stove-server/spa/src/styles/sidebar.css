@@ -27,16 +27,6 @@
 .stove-top-filter > span {
   overflow-wrap: anywhere;
 }
-.stove-top-filter select {
-  width: 100%;
-  min-width: 0;
-  padding: 9px 10px;
-  border: 1px solid var(--stove-border);
-  border-radius: 8px;
-  background: var(--stove-surface);
-  color: var(--stove-text);
-  font: inherit;
-}
 
 .stove-app-picker > label,
 .stove-sidebar-section-label {
@@ -52,45 +42,9 @@
 }
 
 .stove-app-picker > label {
-  margin-bottom: 8px;
-}
-
-.stove-app-select-wrap {
-  position: relative;
-}
-
-.stove-app-glyph {
-  display: none;
-}
-
-.stove-app-select-wrap select {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  height: 36px;
-  appearance: none;
-  cursor: pointer;
-  border: 1px solid var(--stove-border);
-  border-radius: 7px;
-  background: var(--stove-base);
-  padding: 6px 30px 6px 10px;
-  color: var(--stove-text-heading);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.stove-app-select-wrap select:hover {
-  border-color: var(--stove-border-strong);
-}
-
-.stove-app-select-wrap svg {
-  position: absolute;
-  top: 50%;
-  right: 10px;
-  transform: translateY(-50%);
-  width: 14px;
-  color: var(--stove-text-muted);
-  pointer-events: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
 }
 
 .stove-app-version {
@@ -105,18 +59,6 @@
   display: grid;
   gap: 6px;
   padding: 0 14px 8px;
-}
-
-.stove-run-picker > select {
-  min-width: 0;
-  width: 100%;
-  border: 1px solid var(--stove-border);
-  border-radius: 8px;
-  outline: 0;
-  background: var(--stove-surface);
-  padding: 7px 8px;
-  color: var(--stove-text);
-  font-size: 12px;
 }
 
 .stove-metadata-filters {
@@ -527,8 +469,9 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  padding: 5px;
-  color: var(--stove-text-muted);
+  min-height: 32px;
+  padding: 4px;
+  color: var(--stove-text-secondary);
   font-size: 12px;
   text-transform: capitalize;
 }
@@ -563,7 +506,12 @@
   outline: 0;
   background: transparent;
   color: var(--stove-text);
-  font-size: 11px;
+  font-size: 12px;
+}
+
+.stove-test-search:focus-within {
+  outline: 2px solid var(--stove-blue);
+  outline-offset: 2px;
 }
 
 .stove-test-search input::placeholder {
@@ -667,12 +615,12 @@
 
 .stove-test-item {
   display: grid;
-  width: calc(100% - 10px);
+  width: calc(100% - 12px);
   height: 72px;
   grid-template-columns: 16px minmax(0, 1fr);
   align-items: start;
   gap: 7px;
-  margin: 3px 5px;
+  margin: 4px 6px;
   cursor: pointer;
   border: 0;
   border-radius: 7px;
@@ -686,6 +634,7 @@
 }
 
 .stove-test-item.is-selected {
+  box-shadow: inset 3px 0 var(--stove-blue);
   background: var(--stove-blue-soft);
 }
 
@@ -775,7 +724,9 @@
   padding: 6px;
   color: var(--stove-text-muted);
   font-size: 12px;
-  transition: 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .stove-clear-button:hover {
@@ -878,9 +829,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--stove-ember), var(--stove-green));
-  box-shadow: 0 0 12px color-mix(in srgb, var(--stove-green) 30%, transparent);
-  transition: width 300ms ease;
+  background: var(--stove-green);
 }
 
 .stove-run-progress p strong {

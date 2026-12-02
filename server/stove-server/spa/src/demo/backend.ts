@@ -369,10 +369,22 @@ export function createDemoBackend(SQL: SqlJsStatic, version: string) {
           if (trend) {
             const app = decodeURIComponent(trend[1]);
             const appRuns = filtered.filter((run) => run.app_name === app);
+            const runIds: string[] | undefined = url.searchParams.has("run_ids")
+              ? JSON.parse(url.searchParams.get("run_ids")!)
+              : undefined;
+            if (
+              runIds !== undefined &&
+              (!Array.isArray(runIds) ||
+                !runIds.length ||
+                runIds.length > 10 ||
+                runIds.some((id) => typeof id !== "string" || !id.trim()))
+            ) {
+              return new Response("Expected 1 to 10 nonempty run IDs", { status: 400 });
+            }
             return ok(
               trend[2] === "heap"
-                ? demoHeapTrends(app, appRuns)
-                : demoProfileTrends(app, appRuns, rows("spans"), url.searchParams),
+                ? demoHeapTrends(app, appRuns, runIds)
+                : demoProfileTrends(app, appRuns, rows("spans"), url.searchParams, runIds),
             );
           }
           if (path === "/runs/metadata") return ok(metadataOptionsForRuns(filtered));

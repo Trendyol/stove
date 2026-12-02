@@ -41,6 +41,43 @@ operations, expected/actual values, and the feature's location. The original
 Cucumber failure is preserved. JSON is written to `build/reports/cucumber.json`.
 The failure demo is excluded by default, including when running the IDE suite.
 
+## Demonstrate a CPU hotspot and a memory leak
+
+Start a Stove Server from the same checkout on its default ports. From the
+repository root, run the same four scenarios three times:
+
+```shell
+for mode in baseline leak leak; do
+  ./gradlew :examples:cucumber-example:test --rerun -PinventoryAudit="$mode" || break
+done
+```
+
+All four scenarios should pass every time. In `baseline`, a successful reservation
+only updates stock. In `leak`, [ReservationAudit](src/main/kotlin/stove/cucumber/example/audit/ReservationAudit.kt)
+also fingerprints and archives 524,288 receipts per successful reservation.
+The archive keeps them after the request finishes. The demo stops after two batches;
+ordinary test runs do not create an archive or request a shutdown dump.
+
+In <http://localhost:4040>, select **cucumber-inventory-audit** and open **Drill Down**.
+Leave the dashboard's metadata filters clear so both modes are in the history.
+
+1. In **This run → Profiles**, select **CPU time**. Set **Code scope** to
+   **Application packages**, enter `stove.cucumber.example.audit`, and click
+   **Apply scope**. Look for `ReservationAudit.fingerprint` in the flame graph
+   and hotspot table. In one local recording it accounted for 41% of sampled
+   CPU; the percentage will vary.
+2. Switch to **Memory**. The class table shows 1,048,576 additional
+   `ReservationAudit$Receipt` instances. Choose **View shutdown dominators**. The backing
+   `java.util.ArrayList` shows **Held by** `ReservationAudit.archive`; expand it
+   to follow the reference path. The local capture attributed 32 MiB to the receipts
+   themselves and 36 MiB to the audit object including its arrays. These sizes overlap.
+3. In **Run history → Memory**, select `stove.cucumber.example.audit.ReservationAudit`
+   as the **Dominator class**. Compare all three runs: the baseline had no reported
+   audit dominator; both faulty runs did. Set the **Baseline run** to the second
+   run and the **Target run** to the third to see recurring receipt growth in
+   both. Under **Run history → Profiles**, the CPU series shows whether
+   `fingerprint` was also hot in those runs.
+
 ## Dashboard, tracing, and profiling
 
 Start `stove` in another terminal, then run the tests:

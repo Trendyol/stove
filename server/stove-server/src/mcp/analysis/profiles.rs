@@ -35,7 +35,8 @@ impl Analyzer {
         || query.instance.is_some()
       {
         return Err(
-          "Baseline comparison requires run-wide selectors; use service and metric only".into(),
+          "Baseline comparison requires run-wide selectors; use service, metric or package filters"
+            .into(),
         );
       }
       let other = self.profile_summary(&baseline, &query)?;

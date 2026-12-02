@@ -48,6 +48,7 @@ export function Header({
           className={`stove-topbar-link stove-focus-ring ${activeRoute === "admin" ? "is-active" : ""}`}
           href={appPath("/admin")}
           onClick={onNavigateAdmin}
+          aria-label="Administration"
           title="Administration"
         >
           <svg aria-hidden="true" className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
