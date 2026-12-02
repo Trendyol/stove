@@ -4685,7 +4685,41 @@ Install <code>stove-server</code>, run <code>stove</code>, add <code>dashboard {
 </span><span id="__span-17-4"><a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="w">    </span><span class="n">metadata</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mapOf</span><span class="p">(</span><span class="s">"gitlab.pipeline_id"</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="p">(</span><span class="n">System</span><span class="p">.</span><span class="na">getenv</span><span class="p">(</span><span class="s">"CI_PIPELINE_ID"</span><span class="p">)</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="s">"local"</span><span class="p">))</span>
 </span><span id="__span-17-5"><a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="p">)</span>
 </span></code></pre></div>
-<p>With <code>DashboardIngestion.Http</code>, each event is sent as a protobuf-encoded <code>DashboardEvent</code> in the body of <code>POST &lt;baseUrl&gt;/api/v1/events</code> (<code>Content-Type: application/x-protobuf</code>) and acknowledged with a protobuf <code>EventAck</code>. The base URL may include the gateway path prefix but must not include <code>/api/v1/events</code>, a query, or a fragment. Queueing, retry, and auto-disable semantics are identical to the default <code>DashboardIngestion.Grpc</code> transport, and the server applies the same validation, deduplication, and live broadcast pipeline to both.</p>
+<p>With <code>DashboardIngestion.Http</code>, the first event is posted to <code>&lt;baseUrl&gt;/api/v1/events</code>. A server that supports batching advertises <code>Stove-Event-Batch-Size</code> on its protobuf acknowledgement. When events are already queued, the client sends up to the advertised count (default 128) or 1 MiB per request to <code>&lt;baseUrl&gt;/api/v1/events/batch</code>. A lone event is sent immediately; larger individual events use the single-event endpoint and its configured size limit. Older clients and servers continue to use single requests.</p>
+<p>The batch body is a sequence of length-delimited protobuf <code>DashboardEvent</code> messages. The server commits them in order and acknowledges the last event only after every commit succeeds. By default PostgreSQL groups up to 32 consecutive events from one run per transaction; run start and run end commit separately. A failed group rolls back, and previously committed groups remain safe to replay. If the acknowledgement is lost or a request fails transiently, the client retries the batch once with its original IDs. If that also fails, or the server rejects a batch, the client replays the events individually. The server deduplicates the committed prefix. Gateways should forward both POST routes and the capability header; include any gateway prefix in the base URL, but omit the endpoint path, query, and fragment.</p>
+<p>For a slow CI drain, first check that the response to a successful single-event POST includes the batch header and that subsequent requests reach the batch route. Without that negotiation, every event costs one gateway round trip.</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Default</th>
+<th>What it changes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Stove.stop(gracefulTerminationWait = …)</code></td>
+<td>30 seconds</td>
+<td>How long the exporter waits without progress. It keeps draining past that interval while progress continues.</td>
+</tr>
+<tr>
+<td><code>STOVE_HTTP_EVENT_LIMIT_MIB</code></td>
+<td>64 MiB</td>
+<td>The size allowed for one event. Align the runner, server, and gateway limits for large events. Raising it does not enlarge batches.</td>
+</tr>
+<tr>
+<td><code>STOVE_HTTP_BATCH_SIZE</code></td>
+<td>128 events</td>
+<td>Server-advertised maximum per HTTP request (1–1024). Set to 1 to use single requests. The 1 MiB batch cap still applies; the client never waits to fill a batch.</td>
+</tr>
+<tr>
+<td><code>STOVE_POSTGRES_GROUP_SIZE</code></td>
+<td>32 events</td>
+<td>Maximum per PostgreSQL transaction (1–1024), within a single received batch. Set to 1 to commit each event separately. SQLite always commits one at a time.</td>
+</tr>
+</tbody>
+</table>
+<p>Set these counts on <strong>every server replica</strong> and restart them. For example, start at <code>128 / 32</code>, try <code>256 / 32</code> to isolate the HTTP cost, then <code>256 / 64</code> to isolate the transaction cost. Compare last test to process exit across repeated runs at the same concurrency, checking that every event was received.</p>
 <p>The server exposes its HTTP API documentation at <code>/swagger-ui</code> and its OpenAPI document at <code>/api-docs/openapi.json</code>. The ingestion request and response are binary protobuf payloads; the shared <code>.proto</code> files in <code>stove-dashboard-api</code> remain the authoritative message schema.</p>
 <p>For profiling on the same deployment, configure <code>stove.profiling.serverUrl</code> separately. Its multipart <code>POST /ingest</code> uses the HTTP port too. See <a href="../../observability/profiling/#shared-stove-server-over-https">shared profiling deployment</a> for a common CI setting, path prefixes, required headers, upload limits, Java certificate trust, authentication limitations, and verification steps.</p>
 <h2 id="what-you-see">What you see<a class="headerlink" href="#what-you-see" title="Permanent link">&para;</a></h2>
@@ -4836,6 +4870,10 @@ stored <code>stove_version</code>; if it is absent, the UI says "not reported" i
 <tr>
 <td><code>POST /api/v1/events</code></td>
 <td>ingest a protobuf-encoded <code>DashboardEvent</code>; responds with a protobuf <code>EventAck</code></td>
+</tr>
+<tr>
+<td><code>POST /api/v1/events/batch</code></td>
+<td>ingest ordered, length-delimited events; responds with the last <code>EventAck</code></td>
 </tr>
 <tr>
 <td><code>GET /api/v1/runs</code></td>
@@ -5014,6 +5052,16 @@ stored <code>stove_version</code>; if it is absent, the UI says "not reported" i
 <td><code>--database-url-file</code></td>
 <td>unset</td>
 <td>file containing the PostgreSQL URL; also <code>STOVE_DATABASE_URL_FILE</code></td>
+</tr>
+<tr>
+<td><code>--http-batch-size</code></td>
+<td>128</td>
+<td>Events per HTTP batch (1–1024). Also <code>STOVE_HTTP_BATCH_SIZE</code> or file property <code>http_batch_size</code>.</td>
+</tr>
+<tr>
+<td><code>--postgres-group-size</code></td>
+<td>32</td>
+<td>Events per PostgreSQL transaction (1–1024). Also <code>STOVE_POSTGRES_GROUP_SIZE</code> or file property <code>postgres_group_size</code>.</td>
 </tr>
 <tr>
 <td><code>--http-event-limit-mib</code></td>
