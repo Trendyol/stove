@@ -22,7 +22,7 @@ class StoveBusinessException(
  * Asserts that a block either completes successfully or throws the expected exception type.
  * Unlike shouldThrow, this doesn't fail if no exception is thrown.
  */
-inline fun <reified T : Throwable> shouldThrowMaybe(block: () -> Any) {
+inline fun <reified T : Throwable> shouldThrowMaybe(block: () -> Unit) {
   val expectedExceptionClass = T::class
   val thrownThrowable = try {
     block()

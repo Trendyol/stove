@@ -428,7 +428,7 @@ class KafkaSystem(
       val selectedPartition = partition.takeUnless { it == PARTITION_BY_KEY }
       val record = ProducerRecord<String, Any>(topic, selectedPartition, key, value)
       headers.forEach { (k, v) -> record.headers().add(k, v.toByteArray()) }
-      testCase.map { record.headers().add("testCase", it.toByteArray()) }
+      testCase.onSome { record.headers().add("testCase", it.toByteArray()) }
       injectTraceHeaders(record)
       kafkaPublisher.dispatch(record)
     }

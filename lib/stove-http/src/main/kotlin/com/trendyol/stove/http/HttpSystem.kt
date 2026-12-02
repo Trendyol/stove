@@ -467,7 +467,7 @@ class HttpSystem(
           headers.forEach { (key, value) -> header(key, value) }
           header(HttpHeaders.Accept, "application/x-ndjson")
           queryParams.forEach { (key, value) -> parameter(key, value) }
-          token.map { header(HeaderConstants.AUTHORIZATION, HeaderConstants.bearer(it)) }
+          token.onSome { header(HeaderConstants.AUTHORIZATION, HeaderConstants.bearer(it)) }
         }.readJsonContentStream {
           options.contentConverter.deserialize(Charset.defaultCharset(), typeInfo<TExpected>(), it) as TExpected
         }
@@ -816,7 +816,7 @@ class HttpSystem(
   ): HttpResponse = ktorHttpClient.request {
     this.method = method
     configureRequest(uri, headers, token)
-    body.map { setBody(it) }
+    body.onSome { setBody(it) }
   }
 
   @PublishedApi
@@ -827,7 +827,7 @@ class HttpSystem(
   ) {
     url { appendEncodedPathSegments(uri) }
     headers.forEach { (key, value) -> header(key, value) }
-    token.map { header(HeaderConstants.AUTHORIZATION, HeaderConstants.bearer(it)) }
+    token.onSome { header(HeaderConstants.AUTHORIZATION, HeaderConstants.bearer(it)) }
     injectTraceHeaders()
   }
 
@@ -966,7 +966,7 @@ class HttpSystem(
       urlString = buildWebSocketUrl(uri),
       request = {
         headers.forEach { (key, value) -> this.headers.append(key, value) }
-        token.map {
+        token.onSome {
           this.headers.append(HeaderConstants.AUTHORIZATION, HeaderConstants.bearer(it))
         }
         injectWebSocketTraceHeaders()
