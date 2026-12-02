@@ -28,7 +28,7 @@ pub struct EventBatching {
 impl Default for EventBatching {
   fn default() -> Self {
     Self {
-      http_batch_size: 128,
+      http_batch_size: 256,
       postgres_group_size: 32,
     }
   }
@@ -131,7 +131,7 @@ struct CliConfig {
   #[arg(long, env = "STOVE_RETENTION_RULES")]
   retention_rules: Option<String>,
 
-  /// Maximum events per HTTP batch, advertised to clients (1..=1024; default 128).
+  /// Maximum events per HTTP batch, advertised to clients (1..=1024; default 256).
   #[arg(long, env = "STOVE_HTTP_BATCH_SIZE")]
   http_batch_size: Option<usize>,
 
@@ -552,6 +552,7 @@ mod tests {
 
     assert_eq!(config.port, 4040);
     assert_eq!(config.grpc_port, 4041);
+    assert_eq!(config.event_batching.postgres_group_size, 32);
     assert!(config.database_url.is_none());
     assert_eq!(config.retention.passed_runs_per_app, 3);
     assert_eq!(config.retention.failed_runs_per_app, 5);
@@ -591,10 +592,10 @@ mod tests {
       "--config-file",
       path.to_str().unwrap(),
       "--http-batch-size",
-      "256",
+      "128",
     ])
     .unwrap();
-    assert_eq!(config.event_batching.http_batch_size, 256);
+    assert_eq!(config.event_batching.http_batch_size, 128);
     assert_eq!(config.event_batching.postgres_group_size, 64);
     for flag in ["--http-batch-size", "--postgres-group-size"] {
       for invalid in ["0", "1025"] {

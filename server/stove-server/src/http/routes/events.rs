@@ -165,6 +165,7 @@ mod tests {
       .unwrap();
 
     assert_eq!(response.status(), reqwest::StatusCode::OK);
+    assert_eq!(response.headers()["stove-event-batch-size"], "256");
     let ack = proto::EventAck::decode(response.bytes().await.unwrap().as_ref()).unwrap();
     assert!(ack.accepted);
     assert_eq!(ack.event_id, "event-1");
