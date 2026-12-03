@@ -150,9 +150,7 @@ export function DrillDownPanel({
       {view.kind === "run" && evidence === "metrics" && metrics.data && run && (
         <ApplicationMetricsPanel key={run.id} capture={metrics.data} runId={run.id} />
       )}
-      {(showRunMemory || memoryInspection) && (
-        <div className="profile-controls">{packageControl}</div>
-      )}
+      {(showRunMemory || memoryInspection) && packageControl}
       {showRunMemory && run && (
         <RunHeapPanel filter={focus.filter} key={run.id} runId={run.id} live={live} />
       )}

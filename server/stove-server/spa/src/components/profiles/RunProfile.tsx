@@ -101,7 +101,6 @@ export function RunProfile({
             onChange={setSeriesId}
           />
         )}
-        {packageControl}
         {correlation && (
           <div>
             <strong>
@@ -142,6 +141,7 @@ export function RunProfile({
           {live && <span>Updates every 5s</span>}
         </div>
       </div>
+      {packageControl}
       {correlation && (
         <p className="profile-scope-note">
           Showing samples tagged with this {correlation.spanId ? "local root span" : "trace"}. Short

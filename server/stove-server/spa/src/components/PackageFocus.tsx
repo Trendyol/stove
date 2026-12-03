@@ -60,7 +60,6 @@ export function PackageFocus({
   return (
     <form
       className="package-focus"
-      data-has-prefix={group !== "all"}
       onSubmit={(e) => {
         e.preventDefault();
         if (group !== "all") {

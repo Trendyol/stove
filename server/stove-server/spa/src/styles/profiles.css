@@ -251,11 +251,10 @@
   align-items: end;
   gap: 8px 12px;
   min-width: 0;
-}
-.profile-controls {
   margin-bottom: 16px;
 }
 .profile-controls label,
+.package-focus label,
 .history-controls label {
   display: grid;
   min-width: 0;
@@ -265,13 +264,8 @@
   font-weight: 500;
   color: var(--stove-text-secondary);
 }
-.profile-controls label {
-  width: min(100%, 192px);
-}
-.package-focus {
-  max-width: 100%;
-}
-.package-focus[data-has-prefix="false"] {
+.profile-controls label,
+.package-focus label {
   width: min(100%, 192px);
 }
 .package-focus [role="alert"] {
@@ -810,12 +804,6 @@
   .profile-controls label,
   .package-focus input:not([role="combobox"]) {
     width: 100%;
-  }
-  .package-focus[data-has-prefix="true"] {
-    grid-column: 1 / -1;
-  }
-  .package-focus[data-has-prefix="true"] > label {
-    flex: 1 1 144px;
   }
   .profiles-panel :is(.profile-button, summary, .package-focus input:not([role="combobox"])) {
     min-height: 44px;
