@@ -17,6 +17,7 @@ interface SelectFieldProps {
   options: readonly SelectOption[];
   disabled?: boolean;
   placeholder?: string;
+  onOpen?: () => void;
   onChange: (value: string) => void;
 }
 
@@ -29,6 +30,7 @@ export function SelectField({
   options,
   disabled,
   placeholder,
+  onOpen,
   onChange,
 }: SelectFieldProps) {
   const id = useId();
@@ -40,6 +42,9 @@ export function SelectField({
       isItemEqualToValue={(a, b) => a.value === b.value}
       onValueChange={(option) => {
         if (option) onChange(option.value);
+      }}
+      onOpenChange={(open) => {
+        if (open) onOpen?.();
       }}
       disabled={disabled}
       autoHighlight

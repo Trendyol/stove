@@ -1,12 +1,10 @@
 import type { Database, SqlJsStatic, SqlValue } from "sql.js";
-import { parseLiveDashboardEvent } from "../api/live-event";
 import type {
   AppSummary,
   DatabaseQueryResult,
   DatabaseSchema,
   EvidenceCounts,
   FocusedEvidence,
-  LiveDashboardEvent,
   RetentionPolicy,
   Run,
   Test,
@@ -64,12 +62,11 @@ export function createDemoBackend(SQL: SqlJsStatic, version: string) {
   let retention: RetentionPolicy = { passed_runs_per_app: 0, failed_runs_per_app: 0, rules: [] };
   let idleTimeout = DEFAULT_IDLE_TIMEOUT_SECONDS;
   let topFilterKey: string | null = null;
-  let seq = 0;
   let replayTimer: ReturnType<typeof setTimeout> | undefined;
   let replaying = false;
   let replayRunId: string | undefined;
   let replayNumber = 0;
-  const listeners = new Set<(events: readonly LiveDashboardEvent[]) => void>();
+  const listeners = new Set<() => void>();
 
   function insert(table: Table, row: object) {
     const fields = Object.keys(row);
@@ -89,7 +86,7 @@ export function createDemoBackend(SQL: SqlJsStatic, version: string) {
     clearTimeout(replayTimer);
     replaying = false;
     replayRunId = undefined;
-    for (const listener of listeners) listener([]);
+    for (const listener of listeners) listener();
   }
 
   function reset() {
@@ -194,14 +191,6 @@ export function createDemoBackend(SQL: SqlJsStatic, version: string) {
     };
   }
 
-  function emit(runId: string, eventType: string, payload: object) {
-    const event = parseLiveDashboardEvent(
-      JSON.stringify({ run_id: runId, event_type: eventType, payload, seq: ++seq }),
-    );
-    if (!event) throw new Error(`Invalid demo event: ${eventType}`);
-    for (const listener of listeners) listener([event]);
-  }
-
   function replay() {
     if (replaying) return null;
     replaying = true;
@@ -222,7 +211,6 @@ export function createDemoBackend(SQL: SqlJsStatic, version: string) {
     };
     replayRunId = run.id;
     insert("runs", run);
-    emit(run.id, "run_started", run);
     const activeTest: Test = {
       ...test,
       run_id: run.id,
@@ -232,16 +220,14 @@ export function createDemoBackend(SQL: SqlJsStatic, version: string) {
       error: null,
     };
     insert("tests", activeTest);
-    emit(run.id, "test_started", { ...activeTest, test_id: test.id });
     const steps: (() => void)[] = [];
-    const recordTypes = {
-      entries: "entry_recorded",
-      spans: "span_recorded",
-      snapshots: "snapshot",
-      mock_interactions: "mock_interaction",
-      mock_warnings: "mock_warning",
-    } as const;
-    for (const table of Object.keys(recordTypes) as (keyof typeof recordTypes)[]) {
+    for (const table of [
+      "entries",
+      "spans",
+      "snapshots",
+      "mock_interactions",
+      "mock_warnings",
+    ] as const) {
       for (const record of fixture[table].filter(
         (row) =>
           row.run_id === source.id &&
@@ -263,7 +249,6 @@ export function createDemoBackend(SQL: SqlJsStatic, version: string) {
               : {}),
           };
           insert(table, next);
-          emit(run.id, recordTypes[table], { ...next, test_id: test.id });
         });
       }
     }
@@ -278,22 +263,10 @@ export function createDemoBackend(SQL: SqlJsStatic, version: string) {
         "UPDATE runs SET status = 'FAILED', ended_at = ?, duration_ms = ?, failed = 1 WHERE id = ?",
         [ended, duration, run.id],
       );
-      emit(run.id, "test_ended", {
-        test_id: test.id,
-        status: "FAILED",
-        duration_ms: duration,
-        error: test.error,
-        ended_at: ended,
-      });
+
       replaying = false;
-      emit(run.id, "run_ended", {
-        ended_at: ended,
-        status: "FAILED",
-        total_tests: 1,
-        passed: 0,
-        failed: 1,
-        duration_ms: duration,
-      });
+      for (const listener of listeners) listener();
+
       replayRunId = undefined;
       prune();
     });
@@ -661,7 +634,7 @@ export function createDemoBackend(SQL: SqlJsStatic, version: string) {
     get replaying() {
       return replaying;
     },
-    subscribe(listener: (events: readonly LiveDashboardEvent[]) => void) {
+    subscribe(listener: () => void) {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);

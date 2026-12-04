@@ -14,7 +14,6 @@ use super::{TestSchema, assert_round_trip, seed_evidence};
 use crate::http::routes::{DatabaseQueryRequest, execute_database_query};
 use crate::http::server::AppState;
 use crate::ingest::EventIngestor;
-use crate::sse::manager::SseManager;
 use crate::storage::repository::Backend;
 use crate::storage::repository::postgres_backend::PostgresBackend;
 
@@ -181,12 +180,10 @@ fn explorer_disconnect_is_503_without_replaying_sql_and_next_query_recovers() {
       database.name
     ))
     .unwrap();
-  let sse_manager = Arc::new(SseManager::new());
   let state = AppState {
     public_url: None,
     repository: repo.clone(),
-    ingestor: EventIngestor::new(repo.clone(), sse_manager.clone()),
-    sse_manager,
+    ingestor: EventIngestor::new(repo.clone()),
     health_probe: Arc::new(tokio::sync::Semaphore::new(1)),
   };
   let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -219,82 +216,6 @@ fn explorer_disconnect_is_503_without_replaying_sql_and_next_query_recovers() {
     .unwrap()
     .get(0);
   assert_eq!(attempts, 1, "interrupted SQL must not be replayed");
-}
-
-#[test]
-fn live_event_listener_reconnects_after_termination() {
-  let Some(mut database) = TestSchema::from_env() else {
-    return;
-  };
-  let backend = PostgresBackend::connect(&database.url, &equal_retention(2)).unwrap();
-  let mut receiver = backend.subscribe_live_event_notifications();
-  let first_pid = wait_for_listener(&mut database, None);
-  terminate(&mut database, first_pid);
-  wait_for_listener(&mut database, Some(first_pid));
-  let metrics = backend.metrics.prometheus();
-  assert!(
-    metrics
-      .lines()
-      .any(|line| line.starts_with("stove_app_worker_runs_total{")
-        && line.contains("worker=\"postgres_notifications\"")
-        && line.contains("outcome=\"error\"")
-        && !line.ends_with(" 0"))
-  );
-  assert!(metrics.lines().any(|line| {
-    line.starts_with("stove_app_worker_last_success_timestamp_seconds{")
-      && line.contains("worker=\"postgres_notifications\"")
-      && !line.ends_with(" 0")
-  }));
-
-  database
-    .root
-    .batch_execute("NOTIFY stove_live_events")
-    .unwrap();
-  let deadline = Instant::now() + Duration::from_secs(5);
-  loop {
-    if receiver.try_recv().is_ok() {
-      break;
-    }
-    assert!(
-      Instant::now() < deadline,
-      "reconnected listener did not deliver notification"
-    );
-    std::thread::sleep(Duration::from_millis(20));
-  }
-  drop(receiver);
-  // Wait until the listener observes closure and releases its connection.
-  let deadline = Instant::now() + Duration::from_secs(5);
-  while listener_pid(&mut database, None).is_some() {
-    assert!(
-      Instant::now() < deadline,
-      "listener did not stop when subscriber closed"
-    );
-    std::thread::sleep(Duration::from_millis(20));
-  }
-}
-
-fn listener_pid(database: &mut TestSchema, previous: Option<i32>) -> Option<i32> {
-  database
-    .root
-    .query_opt(
-      "SELECT pid FROM pg_stat_activity WHERE application_name = $1
-     AND query = 'LISTEN stove_live_events' AND state = 'idle'
-     AND ($2::int IS NULL OR pid <> $2)",
-      &[&database.name, &previous],
-    )
-    .unwrap()
-    .map(|row| row.get(0))
-}
-
-fn wait_for_listener(database: &mut TestSchema, previous: Option<i32>) -> i32 {
-  let deadline = Instant::now() + Duration::from_secs(5);
-  loop {
-    if let Some(pid) = listener_pid(database, previous) {
-      return pid;
-    }
-    assert!(Instant::now() < deadline, "listener did not connect");
-    std::thread::sleep(Duration::from_millis(20));
-  }
 }
 
 #[test]

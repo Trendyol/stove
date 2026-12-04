@@ -115,16 +115,14 @@ mod tests {
   use std::sync::Arc;
 
   use super::*;
-  use crate::{ingest::EventIngestor, sse::manager::SseManager, storage::repository::Repository};
+  use crate::{ingest::EventIngestor, storage::repository::Repository};
 
   fn state() -> AppState {
     let repository = Arc::new(Repository::connect_sqlite(":memory:", &equal_retention(1)).unwrap());
-    let sse_manager = Arc::new(SseManager::new());
     AppState {
       public_url: None,
-      ingestor: EventIngestor::new(repository.clone(), sse_manager.clone()),
+      ingestor: EventIngestor::new(repository.clone()),
       repository,
-      sse_manager,
       health_probe: Arc::new(tokio::sync::Semaphore::new(1)),
     }
   }

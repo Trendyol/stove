@@ -27,7 +27,6 @@ interface TestDetailTabProps {
   runId: string;
   testId: string;
   testRunning: boolean;
-  liveConnected: boolean;
   onOpenTrace: (traceId: string) => void;
   traceId?: string;
   onClearTrace: () => void;
@@ -37,8 +36,7 @@ interface TestDetailTabProps {
 interface TestQueryScope {
   runId: string;
   testId: string;
-  liveConnected: boolean;
-  pollWhileDisconnected: boolean;
+  running: boolean;
 }
 
 export function TestDetailTab({
@@ -46,7 +44,6 @@ export function TestDetailTab({
   runId,
   testId,
   testRunning,
-  liveConnected,
   onOpenTrace,
   traceId,
   onClearTrace,
@@ -54,12 +51,7 @@ export function TestDetailTab({
 }: TestDetailTabProps) {
   const navigation = useEvidenceNavigation();
   const focus = useFocusedEvidenceState();
-  const scope = {
-    runId,
-    testId,
-    liveConnected,
-    pollWhileDisconnected: testRunning,
-  };
+  const scope = { runId, testId, running: testRunning };
 
   if (navigation?.focus && focus && (!navigation.full || focus.error || focus.isPending))
     return <FocusedEvidenceView query={focus} runId={runId} testId={testId} />;
@@ -262,10 +254,10 @@ function FlowView({
 }
 
 function useTestTabQuery<T>(
-  { runId, testId, ...polling }: TestQueryScope,
+  { runId, testId, running }: TestQueryScope,
   queryFor: (runId: string, testId: string) => DashboardQuery<T>,
 ) {
-  return useDashboardListQuery({ query: queryFor(runId, testId), ...polling });
+  return useDashboardListQuery({ query: queryFor(runId, testId), running });
 }
 
 function useTabSummary(

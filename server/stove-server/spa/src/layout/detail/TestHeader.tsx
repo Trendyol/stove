@@ -5,10 +5,9 @@ import { isRunning } from "../../utils/status";
 
 interface TestHeaderProps {
   test: Test;
-  liveConnected: boolean;
 }
 
-export function TestHeader({ test, liveConnected }: TestHeaderProps) {
+export function TestHeader({ test }: TestHeaderProps) {
   const path = test.test_path.filter((segment) => segment !== test.test_name);
   const running = isRunning(test.status);
 
@@ -32,7 +31,7 @@ export function TestHeader({ test, liveConnected }: TestHeaderProps) {
           {running && (
             <span className="is-live">
               <i />
-              {liveConnected ? "Receiving evidence" : "Checking for updates"}
+              Test in progress
             </span>
           )}
           <code title={test.id}>{test.id}</code>

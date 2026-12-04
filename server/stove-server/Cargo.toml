@@ -48,9 +48,6 @@ tower-http = { version = "0.7", features = ["cors", "compression-gzip"] }
 utoipa = "6"
 utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 
-# SSE (live updates to browser)
-tokio-stream = "0.1"
-
 # Database
 diesel = { version = "2.3", default-features = false, features = ["postgres", "sqlite", "r2d2", "serde_json", "returning_clauses_for_sqlite_3_35", "32-column-tables"] }
 # Publishing enables `vendored-postgres` so release archives do not depend on
@@ -101,6 +98,7 @@ uuid = { version = "1", features = ["v4"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "gzip", "http2"] }
 
 [dev-dependencies]
+tokio-stream = "0.1"
 tempfile = "3"
 testcontainers = "0.28"
 

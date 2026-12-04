@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 
 use postgres::Client;
 
-use super::database::connect_driver;
+fn connect_driver(url: &str) -> crate::error::Result<Client> {
+  Ok(Client::connect(url, super::database::tls_connector()?)?)
+}
 use crate::storage::migrations::postgres::migration_count;
 use crate::storage::models::{NewEntry, NewSpan};
 use crate::storage::repository::{MetadataSelectors, Repository};
@@ -49,12 +51,14 @@ impl Drop for TestSchema {
 }
 
 #[test]
-fn postgres_live_event_pages_respect_the_byte_budget() {
-  if let Some(database) = TestSchema::from_env() {
-    crate::storage::repository::distributed::assert_live_event_page_byte_budget(
-      &database.repository(),
-    );
-  }
+fn upgrade_preserves_ingestion_receipts_and_evidence() {
+  let Some(database) = TestSchema::from_env() else {
+    return;
+  };
+  crate::storage::migrations::postgres::seed_before_pull_migration(
+    &mut connect_driver(&database.url).unwrap(),
+  );
+  crate::storage::migrations::tests::assert_pull_upgrade(database.repository());
 }
 
 #[test]
@@ -76,7 +80,7 @@ fn postgres_round_trip_retention_admin_and_migrations() {
 
 #[test]
 fn configured_group_size_sets_the_rollback_boundary() {
-  use crate::{config::EventBatching, ingest::EventIngestor, proto, sse::manager::SseManager};
+  use crate::{config::EventBatching, ingest::EventIngestor, proto};
   use std::sync::Arc;
 
   let Some(database) = TestSchema::from_env() else {
@@ -86,8 +90,8 @@ fn configured_group_size_sets_the_rollback_boundary() {
   repo
     .save_run_start("run", "app", "2024-06-01T10:00:00Z", &[])
     .unwrap();
-  let ingestor = EventIngestor::new(repo.clone(), Arc::new(SseManager::new()))
-    .with_batching(EventBatching::new(256, 2).unwrap());
+  let ingestor =
+    EventIngestor::new(repo.clone()).with_batching(EventBatching::new(256, 2).unwrap());
   let mut events: Vec<_> = (1..=4)
     .map(|sequence| proto::DashboardEvent {
       run_id: "run".into(),
@@ -109,14 +113,14 @@ fn configured_group_size_sets_the_rollback_boundary() {
 
 #[test]
 fn postgres_heap_history_reads_both_outcomes_and_drops_purged_captures() {
-  use crate::{heap, ingest::EventIngestor, proto, sse::manager::SseManager};
+  use crate::{heap, ingest::EventIngestor, proto};
   use std::sync::Arc;
 
   let Some(database) = TestSchema::from_env() else {
     return;
   };
   let repo = Arc::new(database.repository());
-  let ingestor = EventIngestor::new(repo.clone(), Arc::new(SseManager::new()));
+  let ingestor = EventIngestor::new(repo.clone());
   let sample = |total_bytes, total_instances| proto::HeapSample {
     captured_at: Some(prost_types::Timestamp {
       seconds: 1_717_236_000,

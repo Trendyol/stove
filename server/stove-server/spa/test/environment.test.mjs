@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import createJiti from "jiti";
-import { QueryClient } from "@tanstack/react-query";
 
 const jiti = createJiti(import.meta.url);
 const { isRunEnvironment, environmentKey } = await jiti.import("../src/api/environment.ts");
-const { parseLiveDashboardEvent } = await jiti.import("../src/api/live-event.ts");
-const { applyLiveDashboardEvents } = await jiti.import("../src/api/live-cache.ts");
 
 const environment = {
   components: [
@@ -19,27 +16,8 @@ const environment = {
 test("environment validates nested records and preserves systems that never started", () => {
   assert.equal(isRunEnvironment(environment), true);
   assert.equal(isRunEnvironment({ components: [{ ...environment.components[0], phases: [{}] }] }), false);
-  const event = parseLiveDashboardEvent(JSON.stringify({
-    seq: 2, run_id: "run", event_type: "run_environment", payload: environment,
-  }));
-  assert.deepEqual(event.payload, environment);
 });
 
-test("live environment cancels a stale read and preserves the newer snapshot", async () => {
-  const client = new QueryClient();
-  let complete;
-  const pending = client.fetchQuery({
-    queryKey: environmentKey("run"),
-    queryFn: () => new Promise((resolve) => { complete = resolve; }),
-  }).catch(() => {});
-  applyLiveDashboardEvents(client, [{
-    seq: 2, run_id: "run", event_type: "run_environment", payload: environment,
-  }]);
-  complete(null);
-  await pending;
-  assert.deepEqual(client.getQueryData(environmentKey("run")), environment);
-  client.clear();
-});
 
 test("keyed display names are preserved and registration keys appear separately", async () => {
   const jsx = createJiti(import.meta.url, { jsx: { runtime: "automatic" } });

@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { dashboardQueries } from "./api/dashboard-queries";
 import { AgentConnectionProvider } from "./components/agent-connection/AgentConnectionProvider";
 import { ErrorNotice } from "./components/ErrorNotice";
 import { useAppData } from "./hooks/useAppData";
@@ -6,7 +8,6 @@ import { Header } from "./layout/Header";
 import { LinkedWorkspace } from "./layout/LinkedWorkspace";
 import { AdminPage } from "./pages/AdminPage";
 import { appPath, navigateLink, useLocation } from "./utils/location";
-import type { StoveRoute } from "./utils/routes";
 
 export default function App() {
   return (
@@ -25,15 +26,27 @@ function AppContent() {
         This evidence link is invalid. <a href={appPath("/")}>Open dashboard</a>
       </main>
     );
-  return <DashboardApp route={location.kind === "admin" ? "admin" : "dashboard"} />;
+  return location.kind === "admin" ? <AdminApp /> : <DashboardApp />;
 }
-function DashboardApp({ route }: { route: StoveRoute }) {
+function AdminApp() {
+  const apps = useQuery(dashboardQueries.apps());
+  return (
+    <div className="stove-app-shell flex h-screen flex-col font-sans text-[var(--stove-text)]">
+      <Header
+        activeRoute="admin"
+        versionMismatchSummary={null}
+        onNavigateAdmin={(event) => navigateLink(event, "/admin")}
+      />
+      <AdminPage apps={apps.data ?? []} onNavigateDashboard={(event) => navigateLink(event, "/")} />
+    </div>
+  );
+}
+function DashboardApp() {
   const {
     error,
     loading,
     retry,
     apps,
-    allApps,
     topFilter,
     activeApp,
     latestRun,
@@ -49,7 +62,6 @@ function DashboardApp({ route }: { route: StoveRoute }) {
     tests,
     testBrowser,
     selectedTest,
-    liveConnected,
     mismatchedApps,
     versionMismatchSummary,
     selectApp,
@@ -57,49 +69,45 @@ function DashboardApp({ route }: { route: StoveRoute }) {
     filterRunsByMetadata,
     selectTest,
   } = useAppData();
+  const runScope = latestRun?.status === "RUNNING" ? "running" : "complete";
 
   return (
     <div className="stove-app-shell flex h-screen flex-col font-sans text-[var(--stove-text)]">
       <Header
-        activeRoute={route}
-        liveConnected={liveConnected}
+        activeRoute="dashboard"
+        refreshScope={latestRun ? runScope : "discover"}
         versionMismatchSummary={versionMismatchSummary}
         onNavigateAdmin={(event) => navigateLink(event, "/admin")}
       />
-      {route === "dashboard" && error && (
+      {error && (
         <ErrorNotice onRetry={() => void retry()}>
           Could not load dashboard data: {error.message}
         </ErrorNotice>
       )}
-      {route === "dashboard" && loading && !error && <div role="status">Loading dashboard…</div>}
-      {route === "admin" ? (
-        <AdminPage apps={allApps} onNavigateDashboard={(event) => navigateLink(event, "/")} />
-      ) : (
-        <DashboardWorkspace
-          topFilter={topFilter}
-          apps={apps}
-          activeApp={activeApp}
-          mismatchedApps={mismatchedApps}
-          runs={runs}
-          metadataOptions={metadataOptions}
-          runPickerFeedback={runPickerFeedback}
-          hasOlderRuns={hasOlderRuns}
-          loadingOlderRuns={loadingOlderRuns}
-          onLoadOlderRuns={loadOlderRuns}
-          selectedRunId={selectedRunId}
-          metadataFilter={metadataFilter}
-          scopedMetadata={scopedMetadata}
-          latestRun={latestRun}
-          tests={tests}
-          testBrowser={testBrowser}
-          selectedTest={selectedTest}
-          liveConnected={liveConnected}
-          onSelectApp={selectApp}
-          onSelectRun={selectRun}
-          onMetadataFilterChange={filterRunsByMetadata}
-          onSelectTest={selectTest}
-        />
-      )}
+      {loading && !error && <div role="status">Loading dashboard…</div>}
+      <DashboardWorkspace
+        topFilter={topFilter}
+        apps={apps}
+        activeApp={activeApp}
+        mismatchedApps={mismatchedApps}
+        runs={runs}
+        metadataOptions={metadataOptions}
+        runPickerFeedback={runPickerFeedback}
+        hasOlderRuns={hasOlderRuns}
+        loadingOlderRuns={loadingOlderRuns}
+        onLoadOlderRuns={loadOlderRuns}
+        selectedRunId={selectedRunId}
+        metadataFilter={metadataFilter}
+        scopedMetadata={scopedMetadata}
+        latestRun={latestRun}
+        tests={tests}
+        testBrowser={testBrowser}
+        selectedTest={selectedTest}
+        onSelectApp={selectApp}
+        onSelectRun={selectRun}
+        onMetadataFilterChange={filterRunsByMetadata}
+        onSelectTest={selectTest}
+      />
     </div>
   );
 }

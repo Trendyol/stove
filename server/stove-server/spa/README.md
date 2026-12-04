@@ -12,7 +12,7 @@ npm run dev:demo
 Open <http://localhost:5173/stove/dashboard-demo/>. The demo uses the real dashboard components
 and API validators with a private, in-memory SQLite database. All navigation, filters, evidence
 inspectors, SQL queries, retention, and purge controls operate on fictional data in the page.
-**Replay a test** emits the same live event types as the server. **Reset demo** or a page reload
+**Replay a test** adds evidence to SQLite over time; the dashboard reads it at the selected interval. **Reset demo** or a page reload
 restores the fixtures. There is no connection to a Stove server.
 
 ```sh
@@ -41,6 +41,6 @@ npm run build:assets
 npm run build:demo
 ```
 
-Demo tests validate the REST/event contracts, evidence scope and context, SQL mutations,
+Demo tests validate REST responses, evidence scope and context, SQL mutations,
 retention, purge, reset, and replay lifecycle. After UI changes, also check the timeline,
 Mocks, Trace, State, Flow, admin tools, and narrow layouts in the browser.

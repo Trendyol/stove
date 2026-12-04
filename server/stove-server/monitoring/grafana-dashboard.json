@@ -236,7 +236,7 @@
     {
       "type": "timeseries",
       "title": "HTTP latency p95 / p99",
-      "description": "Time until response headers, including request-body extraction. SSE body lifetime is measured separately by active streams.",
+      "description": "Time until response headers, including request-body extraction.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -403,7 +403,7 @@
     {
       "type": "timeseries",
       "title": "HTTP requests in flight",
-      "description": "Handlers awaiting response headers, excluding scrapes. Persistent SSE streams appear in Active streams.",
+      "description": "Handlers awaiting response headers, excluding scrapes.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -960,7 +960,7 @@
     {
       "type": "timeseries",
       "title": "Active streams",
-      "description": "Live SSE response bodies and gRPC ingestion streams. These are application streams, not underlying TCP connections.",
+      "description": "Active gRPC ingestion streams; a single TCP connection can carry multiple streams.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -1038,7 +1038,7 @@
     {
       "type": "timeseries",
       "title": "Stream failures / second",
-      "description": "SSE cursor/replay failures and gRPC receive errors.",
+      "description": "gRPC stream receive errors.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -1116,7 +1116,7 @@
     {
       "type": "timeseries",
       "title": "Background worker failures / second",
-      "description": "Failed collector attempts, relay polls, or notification connections, including panics/cancellation. PostgreSQL listener failures fall back to polling.",
+      "description": "Failed capacity, diagnostics, idle-run cleanup or runtime heartbeat attempts, including panics and cancellation.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -1194,14 +1194,14 @@
     {
       "type": "timeseries",
       "title": "Background worker freshness",
-      "description": "Time since successful work or listener heartbeat. Zero timestamps mean the worker has never succeeded. The startup-only cursor task is excluded. Normal collector interval is 30 seconds.",
+      "description": "Time since a worker last succeeded. A zero timestamp means the worker has never succeeded.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "targets": [
         {
-          "expr": "time() - stove_app_worker_last_success_timestamp_seconds{job=~\"${job:regex}\",instance=~\"${instance:regex}\",worker!=\"live_event_cursor\"}",
+          "expr": "time() - stove_app_worker_last_success_timestamp_seconds{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}",
           "legendFormat": "{{instance}} {{worker}}",
           "refId": "A",
           "range": true,
@@ -2365,89 +2365,7 @@
           "gridPos": {
             "x": 0,
             "y": 98,
-            "w": 12,
-            "h": 8
-          }
-        },
-        {
-          "type": "stat",
-          "title": "Session diagnostics visibility",
-          "description": "UP means the collector can inspect session statistics. DOWN means unavailable, often because pg_read_all_stats has not been granted.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "targets": [
-            {
-              "expr": "max by (instance) (stove_db_session_diagnostics_available{job=~\"${job:regex}\",instance=~\"${instance:regex}\",backend=\"postgresql\"})",
-              "legendFormat": "{{instance}}",
-              "refId": "A",
-              "range": false,
-              "editorMode": "code",
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${DS_PROMETHEUS}"
-              },
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "color": {
-                "mode": "thresholds"
-              },
-              "mappings": [
-                {
-                  "type": "value",
-                  "options": {
-                    "0": {
-                      "text": "DOWN",
-                      "color": "red"
-                    },
-                    "1": {
-                      "text": "UP",
-                      "color": "green"
-                    }
-                  }
-                }
-              ],
-              "noValue": "No data",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "green",
-                    "value": 1
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            },
-            "orientation": "auto",
-            "textMode": "auto",
-            "colorMode": "value",
-            "graphMode": "none",
-            "justifyMode": "auto"
-          },
-          "id": 41,
-          "gridPos": {
-            "x": 12,
-            "y": 98,
-            "w": 12,
+            "w": 24,
             "h": 8
           }
         },

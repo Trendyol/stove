@@ -3,7 +3,6 @@ use crate::storage::repository::equal_retention;
 use crate::{
   ingest::EventIngestor,
   proto,
-  sse::manager::SseManager,
   storage::{models::RunStatus, repository::Repository},
 };
 use std::sync::Arc;
@@ -52,7 +51,7 @@ pub(in crate::storage::repository) fn lifecycle_round_trip(repo: &Arc<Repository
   repo.update_retention_policy(&equal_retention(0)).unwrap();
   assert_eq!(repo.storage_stats().unwrap().run_idle_timeout_seconds, 3600);
   repo.initialize_idle_timeout(3600).unwrap();
-  let ingestor = EventIngestor::new(repo.clone(), Arc::new(SseManager::new()));
+  let ingestor = EventIngestor::new(repo.clone());
   let start = start();
   ingestor.ingest(&start).unwrap();
   ingestor.ingest(&test_start(2, "unfinished")).unwrap();
@@ -93,14 +92,9 @@ pub(in crate::storage::repository) fn lifecycle_round_trip(repo: &Arc<Repository
   // Late ingestion cannot revive deleted runs or orphan their tests.
   assert!(ingestor.ingest(&test_start(5, "resumed")).is_err());
   assert!(repo.get_run("idle-run").unwrap().is_none());
-  let log = repo.live_events_after(0, 100).unwrap();
-  assert_eq!(log.len(), 1);
-  let notification: serde_json::Value = serde_json::from_str(&log[0].json).unwrap();
-  assert_eq!(notification["event_type"], "run_deleted");
-  assert_eq!(notification["run_id"], "idle-run");
-  assert_eq!(notification["payload"], serde_json::json!({}));
+  // The same identified start is new again only if expiry also removed its receipt.
+  assert!(!ingestor.ingest(&start).unwrap().duplicate);
   repo.clear_all().unwrap();
-  assert_eq!(repo.live_events_after(0, 100).unwrap().len(), 0);
 }
 
 #[test]
@@ -127,7 +121,7 @@ fn sqlite_idle_settings_survive_restart() {
 #[test]
 fn late_completion_outside_retention_commits_before_later_pruning() {
   let repo = Arc::new(Repository::connect_sqlite(":memory:", &equal_retention(1)).unwrap());
-  let ingestor = EventIngestor::new(repo.clone(), Arc::new(SseManager::new()));
+  let ingestor = EventIngestor::new(repo.clone());
   ingestor.ingest(&start()).unwrap();
   repo
     .save_run_start("new", "idle-app", "2026-10-22T00:00:00Z", &[])
@@ -193,11 +187,10 @@ fn cleanup_preserves_active_and_completed_runs() {
   );
   assert!(repo.get_run("idle-run").unwrap().is_none());
   assert!(repo.get_run("another-idle-run").unwrap().is_none());
-  assert_eq!(repo.live_events_after(0, 100).unwrap().len(), 2);
 }
 
 #[test]
-fn sqlite_cleanup_deletes_large_batches_with_one_notification_per_run() {
+fn sqlite_cleanup_bounds_the_number_of_runs_per_sweep() {
   let repo = Repository::connect_sqlite(":memory:", &equal_retention(0)).unwrap();
   repo
     .execute_database_query(
@@ -209,8 +202,6 @@ fn sqlite_cleanup_deletes_large_batches_with_one_notification_per_run() {
     .unwrap();
   assert_eq!(repo.expire_idle_runs().unwrap(), 1000);
   assert_eq!(repo.storage_stats().unwrap().runs, 1);
-  assert_eq!(repo.live_events_after(0, 2000).unwrap().len(), 1000);
   assert_eq!(repo.expire_idle_runs().unwrap(), 1);
   assert_eq!(repo.storage_stats().unwrap().runs, 0);
-  assert_eq!(repo.live_events_after(0, 2000).unwrap().len(), 1001);
 }

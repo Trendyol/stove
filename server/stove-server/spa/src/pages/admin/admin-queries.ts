@@ -8,7 +8,7 @@ export const adminKeys = {
   schema: ["admin", "schema"] as const,
 };
 
-/** Destructive operations must discard cached evidence before REST reconciliation. */
+/** Destructive operations must discard cached evidence after deleting records. */
 export async function refreshDatabaseQueries(queryClient: QueryClient): Promise<void> {
   await Promise.all([
     queryClient.resetQueries({

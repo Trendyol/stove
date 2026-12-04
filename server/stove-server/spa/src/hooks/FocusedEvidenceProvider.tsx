@@ -8,11 +8,9 @@ export const useFocusedEvidenceState = () => useContext(Context);
 /** One query observer serves the header, ledger and any open inspector. */
 export function FocusedEvidenceProvider({
   running,
-  liveConnected,
   children,
 }: {
   running: boolean;
-  liveConnected: boolean;
   children: React.ReactNode;
 }) {
   const navigation = useRequiredEvidenceNavigation();
@@ -21,7 +19,7 @@ export function FocusedEvidenceProvider({
     navigation.testId,
     navigation.focus,
     navigation.context,
-    running && !liveConnected,
+    running,
   );
   return <Context.Provider value={query}>{children}</Context.Provider>;
 }

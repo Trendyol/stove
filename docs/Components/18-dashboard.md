@@ -1,6 +1,6 @@
 # Dashboard
 
-A web UI for evidence emitted by registered Stove systems. Timelines, span trees, snapshots, and Kafka explorer views live in SQLite by default, or in PostgreSQL for a shared deployment. Live updates stream via SSE.
+A web UI for evidence emitted by registered Stove systems. Timelines, span trees, snapshots, and Kafka explorer views live in SQLite by default, or in PostgreSQL for a shared deployment. The browser reads the selected run over REST. Choose **1s**, **2s**, **5s** (default), **10s**, or **Off** in the header, or use **Refresh now**.
 
 <div class="stove-tldr" markdown>
 <span class="stove-tldr-title">In 30 seconds</span>
@@ -13,7 +13,7 @@ Current server versions start the dashboard with bare `stove`; older docs and sc
 
 **[Open the interactive dashboard demo →](https://trendyol.github.io/stove/dashboard-demo/)**
 
-Explore the full dashboard with fictional checkout runs: follow a payment timeout through the timeline and trace, inspect mock requests and OIDC snapshots, browse Kafka evidence, and compare historical runs. **Replay a test** streams a fresh run into the interface. The admin page includes a working SQLite workbench and retention controls.
+Explore the full dashboard with fictional checkout runs: follow a payment timeout through the timeline and trace, inspect mock requests and OIDC snapshots, browse Kafka evidence, and compare historical runs. **Replay a test** starts a fresh run that you can follow with the refresh controls. The admin page includes a working SQLite workbench and retention controls.
 
 The demo stores its data only in browser memory. **Reset demo** restores the sample runs; reloading starts fresh too. No Stove server, Docker, or installation is required.
 
@@ -92,7 +92,7 @@ Agent reports can link directly to a run, test, or specific record. Opening a ci
 
 A cited retry stays on that exact attempt even if a later attempt passed. Snapshot links can open one JSON value and let you return to the complete snapshot. Evidence with no test attribution opens at run scope. If a record was removed by retention or a link points to the wrong scope, the dashboard shows it as unavailable.
 
-Set `public_url = "https://stove.example/observe"` in the server configuration to publish links for readers. Stove serves UI assets, REST, SSE, and MCP under that prefix as well as its usual root paths, so gateways can preserve or strip the prefix. The URL accepts HTTP(S), with no credentials, query, or fragment. This configures addresses only; existing deployment access controls still apply.
+Set `public_url = "https://stove.example/observe"` in the server configuration to publish links for readers. Stove serves UI assets, REST, and MCP under that prefix as well as its usual root paths, so gateways can preserve or strip the prefix. The URL accepts HTTP(S), with no credentials, query, or fragment. This configures addresses only; existing deployment access controls still apply.
 
 ## Monitor deployed storage
 
@@ -288,9 +288,11 @@ The container applies database migrations when it starts. PostgreSQL uses TLS by
 
 Multiple Stove pods must all use the same PostgreSQL database. SQLite is intentionally single-process and must not be placed on a shared volume. Put both HTTP and gRPC ports behind services or load balancers; session affinity is not required.
 
-Each dashboard event carries a stable UUID and a per-run sequence. A pod commits the domain update, deduplication record, and durable live event in one PostgreSQL transaction before acknowledging it. PostgreSQL advisory locks serialize events for the same run, preserve commit order in the live-event log, and coordinate retention pruning for the same application. The UI receives cross-pod updates through PostgreSQL `LISTEN/NOTIFY`, with durable outbox polling and `Last-Event-ID` replay as the correctness fallback. PostgreSQL is therefore both the data store and the coordination dependency; no Redis or message broker is required.
+Each dashboard event carries a stable UUID and a per-run sequence. A pod commits the evidence and its deduplication receipt in the same transaction before acknowledging it. PostgreSQL advisory locks serialize ingestion for each run and coordinate retention for each application. A browser can read the committed evidence from any replica.
 
-Allow up to eight PostgreSQL connections per replica (four dashboard reads, one ingestion write, two database explorer queries, and one dedicated notification listener), plus operational headroom. Run the same Stove image version on every replica. Concurrent first starts are safe because migrations are serialized in PostgreSQL.
+Allow seven pooled PostgreSQL connections per replica (four dashboard reads, one ingestion write, two database explorer queries), plus one temporary connection for idle-run cleanup and operational headroom. Run the same Stove image on every replica. Concurrent starts of that version are safe because PostgreSQL serializes migrations.
+
+**Upgrading from the SSE dashboard:** Drain ingestion and stop all older Stove Server replicas before starting the first new one. Migration V18 removes the browser replay table and its receipt reference; old servers cannot ingest against the migrated schema. Runs, evidence, and producer receipts are preserved. Keep a pre-upgrade database backup if you need to roll back. Reload open dashboards after the upgrade.
 
 Query connections are managed by Diesel’s `r2d2` integration and `r2d2_postgres`. The pools create connections on demand, validate them on checkout, and replace broken connections. Waiting for pool capacity times out after two seconds with HTTP 503 or gRPC `UNAVAILABLE`; idle connections expire after five minutes and connections are retired after thirty minutes. An interrupted operation is returned as an error rather than automatically replayed.
 
@@ -474,11 +476,13 @@ database
 
 Admins can choose **Browse by** on `/admin` and select a recorded metadata field such as `gitlab.team`. The dashboard then shows a **Team** selector above **Application**; other fields use their own label, such as **Environment** or **Region**. The full metadata key is available in the label's tooltip.
 
-Choosing a value narrows the application list and its runs, tests, and evidence. An application appears if any retained run matches, and its summary reflects its latest matching run. The choice is remembered in that browser while switching applications and reloading. **All values** clears it. Existing run metadata filters further narrow the selected scope. Changing the admin field clears the previous scope, and open dashboards pick up the change within the five-second refresh interval. The admin setting persists across restarts on both SQLite and PostgreSQL.
+Choosing a value narrows the application list and its runs, tests, and evidence. An application appears if any retained run matches, and its summary reflects its latest matching run. The choice is remembered in that browser while switching applications and reloading. **All values** clears it. Existing run metadata filters further narrow the selected scope. Changing the admin field clears the previous scope, when the dashboard next reads the catalog. The admin setting persists across restarts on both SQLite and PostgreSQL.
+
+While a run is active, each refresh reads its status, the current page of tests and the evidence you are viewing for a running test. Unopened tabs and other runs are not polled. Snapshot lists contain full state bodies: open State or Flow, use **Refresh now**, or leave the view open for the final read when the run ends. Polling pauses in a hidden tab and stops for a completed run. The application and run pickers fetch the catalog when opened, so a newer run does not interrupt your selection.
 
 The sidebar can switch between retained runs and filter them by any number of metadata key/value pairs. Keys and values are selectable from those present in the application's retained runs, so users do not have to type CI identifiers manually. Every pair uses exact string matching and all supplied pairs must match.
 
-By default, Stove keeps the newest **3 passed runs and 5 failed runs per application**, counted independently. A green run cannot evict a failure. Set `--retention-passed-runs-per-app` / `STOVE_RETENTION_PASSED_RUNS_PER_APP` and `--retention-failed-runs-per-app` / `STOVE_RETENTION_FAILED_RUNS_PER_APP` to change the defaults. A limit of `0` keeps unlimited history for that outcome. Active runs are excluded. Runs are ordered by start time, end time, and the backend's stable tie-breaker. Ingestion protects a just-completed run through its receipt and live-event commit; a later retention pass removes it if it is outside its quota.
+By default, Stove keeps the newest **3 passed runs and 5 failed runs per application**, counted independently. A green run cannot evict a failure. Set `--retention-passed-runs-per-app` / `STOVE_RETENTION_PASSED_RUNS_PER_APP` and `--retention-failed-runs-per-app` / `STOVE_RETENTION_FAILED_RUNS_PER_APP` to change the defaults. A limit of `0` keeps unlimited history for that outcome. Active runs are excluded. Runs are ordered by start time, end time, and the backend's stable tie-breaker. Ingestion protects a just-completed run until its ingestion transaction commits; a later retention pass removes it if it is outside its quota.
 
 Metadata overrides use the same exact matching as dashboard filters: **OR within a key, AND across keys**. Rules are ordered; the first matching rule wins. Each rule gets its own quota per application and outcome, separate from unmatched runs. Values listed together in a rule share that quota. An omitted outcome limit inherits the default; `0` means unlimited. An omitted `app_name` matches across applications, each with a separate quota. For example, keep 12 failures for checkout or payments on the main branch:
 
@@ -570,7 +574,6 @@ The server exposes REST endpoints for integration:
 | `GET /api/v1/runs/{run}/tests/{test}/mock-interactions` | mock exchanges attributed to a test |
 | `GET /api/v1/runs/{run}/tests/{test}/mock-warnings` | mock diagnostics attributed to a test |
 | `GET /api/v1/traces/{trace_id}` | span tree |
-| `GET /api/v1/events/stream` | SSE: live test events |
 
 Useful for CI artifact extraction, custom analyzers, or building tooling on top.
 

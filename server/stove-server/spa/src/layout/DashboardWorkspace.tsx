@@ -36,7 +36,6 @@ interface DashboardWorkspaceProps {
   tests: Test[];
   testBrowser: TestBrowserState;
   selectedTest: Test | undefined;
-  liveConnected: boolean;
   onSelectApp: (appName: string) => void;
   onSelectRun: (runId: string) => void;
   onMetadataFilterChange: (metadata: MetadataFilter) => void;
@@ -68,7 +67,6 @@ function DashboardWorkspaceContent({
   tests,
   testBrowser,
   selectedTest,
-  liveConnected,
   onSelectApp,
   onSelectRun,
   onMetadataFilterChange,
@@ -162,7 +160,6 @@ function DashboardWorkspaceContent({
           <DrillDownPanel
             key={openProfilePane.appName}
             appName={openProfilePane.appName}
-            liveConnected={liveConnected}
             run={latestRun}
             metadata={scopedMetadata}
             tests={tests}
@@ -188,8 +185,8 @@ function DashboardWorkspaceContent({
             }}
           />
         )}
-        {!openProfilePane && latestRun && selectedTest && (
-          <TestDetail runId={latestRun.id} test={selectedTest} liveConnected={liveConnected} />
+        {!openProfilePane && (!isPhone || phoneLevel !== "tests") && latestRun && selectedTest && (
+          <TestDetail runId={latestRun.id} test={selectedTest} />
         )}
         {!openProfilePane && !(latestRun && selectedTest) && (
           <WorkspaceEmpty

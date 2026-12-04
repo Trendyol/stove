@@ -139,22 +139,10 @@ diesel::table! {
 }
 
 diesel::table! {
-  live_events (id) {
-    id -> BigInt,
-    event_id -> Text,
-    run_id -> Nullable<Text>,
-    event_type -> Text,
-    payload -> Jsonb,
-    created_at -> Timestamptz,
-  }
-}
-
-diesel::table! {
   dashboard_event_inbox (event_id) {
     event_id -> Text,
     run_id -> Text,
     sequence -> Nullable<BigInt>,
-    live_event_id -> BigInt,
     created_at -> Timestamptz,
   }
 }
@@ -168,7 +156,6 @@ diesel::allow_tables_to_appear_in_same_query!(
   mock_interactions,
   mock_warnings,
   dashboard_settings,
-  live_events,
   dashboard_event_inbox,
 );
 

@@ -31,3 +31,12 @@ pub(crate) fn run_migrations(client: &mut Client) -> Result<()> {
 pub(crate) fn migration_count() -> usize {
   embedded::migrations::runner().get_migrations().len()
 }
+
+#[cfg(test)]
+pub(crate) fn seed_before_pull_migration(client: &mut Client) {
+  embedded::migrations::runner()
+    .set_target(refinery::Target::Version(16))
+    .run(client)
+    .unwrap();
+  client.batch_execute(super::tests::PRE_PULL_DATA).unwrap();
+}

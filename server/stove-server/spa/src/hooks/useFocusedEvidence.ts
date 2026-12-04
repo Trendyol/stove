@@ -16,7 +16,8 @@ export function useFocusedEvidence(
       ? ({ signal }) => api.getFocusedEvidence(runId, testId, focus, context, signal)
       : skipToken,
     retry: false,
-    staleTime: 5000,
-    refetchInterval: running ? 5000 : false,
+    staleTime: focus?.kind === "snapshot" ? Infinity : 5000,
+    refetchOnReconnect: focus?.kind !== "snapshot",
+    meta: { refresh: running && focus?.kind !== "snapshot" ? "evidence" : "onFinish" },
   });
 }

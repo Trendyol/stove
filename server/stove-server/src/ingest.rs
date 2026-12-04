@@ -12,7 +12,6 @@ use crate::config::EventBatching;
 use crate::error::AppError;
 use crate::error::Result as AppResult;
 use crate::proto;
-use crate::sse::manager::SseManager;
 use crate::storage::repository::Repository;
 
 pub use events::*;
@@ -36,25 +35,22 @@ pub(crate) fn push_batch_event(
   Ok(())
 }
 
-/// Receives dashboard events from Stove test processes, commits them
-/// transactionally, then fans committed events out to the live UI.
+/// Receives dashboard events from Stove test processes and commits them transactionally.
 ///
 /// Shared by the gRPC service and the HTTP ingestion endpoint so both
-/// transports apply identical validation, deduplication, and broadcast rules.
+/// transports apply identical validation, deduplication, and ordering rules.
 #[derive(Clone)]
 pub struct EventIngestor {
   pub(crate) batching: EventBatching,
   repository: Arc<Repository>,
-  sse_manager: Arc<SseManager>,
 }
 
 impl EventIngestor {
   #[must_use]
-  pub fn new(repository: Arc<Repository>, sse_manager: Arc<SseManager>) -> Self {
+  pub fn new(repository: Arc<Repository>) -> Self {
     Self {
       batching: EventBatching::default(),
       repository,
-      sse_manager,
     }
   }
 
@@ -102,9 +98,6 @@ impl EventIngestor {
       let measurements: Vec<_> = group.iter().map(|_| self.metrics().ingest()).collect();
       let duplicates = self.repository.commit_dashboard_group(group)?;
       ack.duplicate = duplicates == group.len();
-      if !ack.duplicate {
-        self.sse_manager.notify_commit();
-      }
       for (index, measurement) in measurements.into_iter().enumerate() {
         measurement.finish(index < duplicates);
       }
@@ -134,15 +127,10 @@ impl From<&proto::DashboardEvent> for EventIdentity {
 }
 
 pub(crate) trait EventReads {
-  fn open_assertion(
-    &mut self,
-    run: &str,
-    test: &str,
-    key: &str,
-  ) -> AppResult<Option<crate::storage::models::OpenAssertion>>;
+  fn open_assertion(&mut self, run: &str, test: &str, key: &str) -> AppResult<Option<String>>;
   fn trace_test_id(&mut self, run: &str, trace: &str) -> AppResult<Option<String>>;
 
-  fn prepare_event(&mut self, event: &proto::DashboardEvent) -> AppResult<PreparedDashboardEvent> {
+  fn prepare_event(&mut self, event: &proto::DashboardEvent) -> AppResult<PersistedDashboardEvent> {
     let Some(inner_event) = &event.event else {
       warn!("Received DashboardEvent with no event payload");
       return Err(AppError::InvalidEvent(
@@ -176,11 +164,10 @@ pub(crate) trait EventReads {
         let correlation_key = preparers::assertion_correlation_key(inner)?;
         let open_assertion =
           self.open_assertion(&event.run_id, &inner.test_id, &correlation_key)?;
-        preparers::prepare_entry_recorded(&event.run_id, inner, open_assertion)
+        preparers::prepare_entry_recorded(&event.run_id, inner, correlation_key, open_assertion)
       }
       proto::dashboard_event::Event::SpanRecorded(inner) => {
-        let trace_test_id = self.trace_test_id(&event.run_id, &inner.trace_id)?;
-        preparers::prepare_span_recorded(&event.run_id, inner, trace_test_id)
+        preparers::prepare_span_recorded(&event.run_id, inner)
       }
       proto::dashboard_event::Event::Snapshot(inner) => {
         Ok(preparers::prepare_snapshot(&event.run_id, inner))

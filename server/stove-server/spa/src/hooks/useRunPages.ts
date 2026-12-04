@@ -1,23 +1,17 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { mergeRuns } from "../api/live-cache/reconciliation";
 import { runPagesOptions } from "../api/run-queries";
 import type { MetadataFilter } from "../utils/metadata-filter";
 
-export function useRunPages(
-  app: string | undefined,
-  metadata: MetadataFilter | null,
-  liveConnected: boolean,
-) {
+export function useRunPages(app: string | undefined, metadata: MetadataFilter | null) {
   const enabled = Boolean(app) && metadata !== null;
   const query = useInfiniteQuery({
     ...runPagesOptions({ app, metadata: metadata ?? {} }),
     enabled,
-    refetchInterval: enabled && !liveConnected ? 5000 : false,
-    staleTime: liveConnected ? Infinity : 0,
+    meta: { refresh: "catalog" },
   });
   const runs = useMemo(
-    () => (enabled ? mergeRuns(query.data?.pages.flatMap((page) => page.runs) ?? [], []) : []),
+    () => (enabled ? (query.data?.pages.flatMap((page) => page.runs) ?? []) : []),
     [enabled, query.data],
   );
   return {

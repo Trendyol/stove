@@ -18,10 +18,7 @@ function readSelection(): Selection {
 }
 
 export function useTopFilter() {
-  const query = useQuery({
-    ...topFilterQueryOptions,
-    refetchInterval: 5000,
-  });
+  const query = useQuery(topFilterQueryOptions);
   const [selection, setSelection] = useState(readSelection);
   const key = query.data?.settings.metadata_key ?? null;
   const value = key !== null && selection?.key === key ? selection.value : null;

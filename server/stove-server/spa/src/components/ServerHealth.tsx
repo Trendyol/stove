@@ -3,7 +3,7 @@ import { useId } from "react";
 import { api } from "../api/client";
 import { isDemo } from "../utils/demo-mode";
 
-export function ServerHealth({ liveConnected }: { liveConnected: boolean }) {
+export function ServerHealth() {
   const id = useId();
   const health = useQuery({
     queryKey: ["server-health"],
@@ -14,8 +14,8 @@ export function ServerHealth({ liveConnected }: { liveConnected: boolean }) {
   });
   // A failed refresh must not leave a previously healthy report on screen.
   const report = health.isError ? undefined : health.data;
-  const healthy = !isDemo && report?.healthy === true && liveConnected;
-  const label = healthLabel(health.isError, report?.healthy, liveConnected);
+  const healthy = !isDemo && report?.healthy === true;
+  const label = healthLabel(health.isError, report?.healthy);
   const summary = healthSummary(health.isError, Boolean(report), healthy);
 
   return (
@@ -69,15 +69,6 @@ export function ServerHealth({ liveConnected }: { liveConnected: boolean }) {
                   message={check.message}
                 />
               ))}
-              <HealthRow
-                name="Live updates"
-                healthy={liveConnected}
-                message={
-                  liveConnected
-                    ? "Live event stream is connected."
-                    : "Live event stream is disconnected. Reconnecting; dashboard data is refreshed by polling."
-                }
-              />
             </dl>
             {report ? (
               <p className="stove-health-meta">
@@ -123,17 +114,12 @@ function HealthRow({
   );
 }
 
-function healthLabel(
-  failed: boolean,
-  reportHealthy: boolean | undefined,
-  connected: boolean,
-): string {
+function healthLabel(failed: boolean, reportHealthy: boolean | undefined): string {
   if (isDemo) return "Demo data";
   if (failed) return "Health unavailable";
   if (reportHealthy === false) return "Needs attention";
-  if (!connected) return "Reconnecting";
   if (reportHealthy === undefined) return "Checking health";
-  return "Connected";
+  return "Healthy";
 }
 
 function healthSummary(failed: boolean, hasReport: boolean, healthy: boolean): string {

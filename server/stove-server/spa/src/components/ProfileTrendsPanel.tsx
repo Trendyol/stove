@@ -37,6 +37,7 @@ export function ProfileTrendsPanel({
   const [seriesId, setSeriesId] = useState("");
   const queryKey = ["profile-trends", appName, metadata];
   const query = useQuery({
+    meta: { refresh: "manual" },
     queryKey,
     queryFn:
       metadata === null ? skipToken : ({ signal }) => api.profileTrends(appName, metadata, signal),

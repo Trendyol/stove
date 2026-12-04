@@ -526,3 +526,32 @@ button.stove-stream-status {
   color: var(--stove-text-muted);
   font-size: 12px;
 }
+
+.stove-refresh-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.stove-refresh-controls select {
+  min-height: 30px;
+  border: 1px solid var(--stove-border);
+  border-radius: 6px;
+  background: var(--stove-panel-strong);
+  color: var(--stove-text);
+  padding-inline: 4px;
+}
+.stove-refresh-controls button:disabled {
+  cursor: progress;
+  opacity: 0.65;
+}
+@media (max-width: 800px) {
+  .stove-refresh-controls button span {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .stove-refresh-controls select {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

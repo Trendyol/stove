@@ -3,7 +3,6 @@ use std::time::Duration;
 use diesel::prelude::*;
 use diesel::r2d2::{ConnectionManager, ManageConnection, Pool, PooledConnection};
 use native_tls::TlsConnector;
-use postgres::Client;
 use postgres_native_tls::MakeTlsConnector;
 use r2d2_postgres::PostgresConnectionManager;
 
@@ -58,12 +57,6 @@ fn build_pool<M: ManageConnection>(manager: M, max_size: u32) -> Result<Pool<M>>
       .max_lifetime(Some(Duration::from_mins(30)))
       .build(manager)?,
   )
-}
-
-// LISTEN needs its own session for the lifetime of the subscription; it must not
-// borrow from a query pool or return a listening session to other operations.
-pub(super) fn connect_driver(database_url: &str) -> Result<Client> {
-  Ok(Client::connect(database_url, tls_connector()?)?)
 }
 
 pub(super) fn tls_connector() -> Result<MakeTlsConnector> {

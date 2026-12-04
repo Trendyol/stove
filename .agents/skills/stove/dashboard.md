@@ -117,9 +117,11 @@ PostgreSQL stores metadata as `JSONB` and indexes it with GIN `jsonb_path_ops`. 
 
 Use only PostgreSQL when running more than one Stove server replica, and configure every replica with the same database URL and Stove image version. Put both the HTTP and gRPC ports behind services; neither requires session affinity. Do not share a SQLite file between pods.
 
-PostgreSQL coordinates per-run event ordering, live-event commit order, and per-application retention with advisory locks. Each ACK follows one transaction containing the domain write, event inbox record, and durable live event. UUID-based retry deduplication prevents a retried event from being applied twice. Cross-pod SSE uses `LISTEN/NOTIFY` for wake-ups and durable polling plus `Last-Event-ID` replay for correctness. No Redis or broker is needed.
+PostgreSQL advisory locks serialize ingestion for each run and coordinate retention for each application. Each ACK follows a transaction that commits the evidence and its deduplication receipt together. The dashboard polls the selected run over REST and can read from any replica. The header offers Off, 1s, 2s, 5s (default), 10s, and **Refresh now**.
 
-Budget up to eight PostgreSQL connections per replica (four readers, one writer, two database explorer connections, and a dedicated live-event listener) plus headroom. The first replica on a new database seeds the shared retention setting; Admin-page changes persist in PostgreSQL and all replicas observe them. Use `/api/v1/meta` for startup/readiness and allow at least 10 seconds after SIGTERM for graceful drain.
+When upgrading from a server that still pushes browser events, drain ingestion and stop all old replicas before starting the first new one. Migration V18 removes the replay table used by older binaries.
+
+Budget seven pooled PostgreSQL connections per replica (four readers, one writer and two database explorer connections), plus one temporary connection for idle-run cleanup and operational headroom. The first replica on a new database seeds the shared retention setting; Admin-page changes persist in PostgreSQL and all replicas observe them. Use `/api/v1/meta` for startup/readiness and allow at least 10 seconds after SIGTERM for graceful drain.
 
 ## Run the packaged server
 

@@ -6,7 +6,6 @@ use axum::routing::{delete, get, post, put};
 use tower_http::cors::CorsLayer;
 
 use crate::ingest::EventIngestor;
-use crate::sse::manager::SseManager;
 use crate::storage::repository::Repository;
 
 pub(crate) const DEFAULT_HTTP_EVENT_LIMIT_MIB: u16 = 64;
@@ -16,29 +15,22 @@ pub(crate) const DEFAULT_HTTP_EVENT_LIMIT_MIB: u16 = 64;
 pub struct AppState {
   pub public_url: Option<String>,
   pub repository: Arc<Repository>,
-  pub sse_manager: Arc<SseManager>,
   pub(crate) ingestor: EventIngestor,
   pub(crate) health_probe: Arc<tokio::sync::Semaphore>,
 }
 
-/// Create the axum router with all API routes, SSE, and embedded SPA.
-pub fn create_router(
-  repository: Arc<Repository>,
-  sse_manager: Arc<SseManager>,
-  ingestor: EventIngestor,
-) -> Router {
-  create_router_with_public_url(repository, sse_manager, ingestor, None)
+/// Create the axum router with all API routes and embedded SPA.
+pub fn create_router(repository: Arc<Repository>, ingestor: EventIngestor) -> Router {
+  create_router_with_public_url(repository, ingestor, None)
 }
 
 pub fn create_router_with_public_url(
   repository: Arc<Repository>,
-  sse_manager: Arc<SseManager>,
   ingestor: EventIngestor,
   public_url: Option<String>,
 ) -> Router {
   create_router_with_http_event_limit(
     repository,
-    sse_manager,
     ingestor,
     public_url,
     usize::from(DEFAULT_HTTP_EVENT_LIMIT_MIB) * 1024 * 1024,
@@ -47,7 +39,6 @@ pub fn create_router_with_public_url(
 
 pub fn create_router_with_http_event_limit(
   repository: Arc<Repository>,
-  sse_manager: Arc<SseManager>,
   ingestor: EventIngestor,
   public_url: Option<String>,
   http_event_limit_bytes: usize,
@@ -57,7 +48,6 @@ pub fn create_router_with_http_event_limit(
   let state = AppState {
     public_url,
     repository,
-    sse_manager,
     ingestor,
     health_probe: Arc::new(tokio::sync::Semaphore::new(1)),
   };
@@ -77,7 +67,8 @@ pub fn create_router_with_http_event_limit(
         .route(
           "/runs/{run_id}/application-metrics",
           get(crate::application_metrics::get),
-        ),
+        )
+        .fallback(|| async { axum::http::StatusCode::NOT_FOUND }),
     )
     .merge(crate::profiling::routes())
     .merge(super::openapi::router())
@@ -169,7 +160,6 @@ fn run_routes(http_event_limit_bytes: usize) -> Router<AppState> {
       get(super::routes::get_snapshots),
     )
     .route("/traces/{trace_id}", get(super::routes::get_trace))
-    .route("/events/stream", get(super::routes::sse_handler))
     .route("/data", delete(super::routes::clear_all))
 }
 

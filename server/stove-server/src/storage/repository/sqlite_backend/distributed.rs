@@ -1,86 +1,47 @@
 use diesel::dsl::max;
 use diesel::prelude::*;
-use diesel::sql_types::BigInt;
 
 use super::SqliteBackend;
 use super::writes::apply_persisted_event;
 use crate::error::Result;
-use crate::ingest::{CommitOutcome, EventIdentity, EventReads, StoredLiveEvent};
+use crate::ingest::{EventIdentity, EventReads};
 use crate::storage::repository::distributed::{
-  LIVE_EVENT_PAGE_BYTES, LiveEventRow, StoredEventIdentity, duplicate_outcome,
-  live_event_id_to_u64, live_event_page_sql, sequence_to_i64, verify_next_sequence,
+  StoredEventIdentity, is_duplicate, sequence_to_i64, verify_next_sequence,
 };
-use crate::storage::schema::sqlite::{dashboard_event_inbox, live_events};
+use crate::storage::schema::sqlite::dashboard_event_inbox;
 
 impl SqliteBackend {
-  pub fn commit_dashboard_event(
-    &self,
-    event: &crate::proto::DashboardEvent,
-  ) -> Result<CommitOutcome> {
+  pub fn commit_dashboard_event(&self, event: &crate::proto::DashboardEvent) -> Result<bool> {
     let identity = EventIdentity::from(event);
     let sequence = sequence_to_i64(identity.sequence, "SQLite")?;
     let mut database = self.lock_write();
     database.conn().transaction(|conn| {
-      let event = conn.prepare_event(event)?;
+      let prepared = conn.prepare_event(event)?;
       let stored = dashboard_event_inbox::table
         .find(&identity.event_id)
         .select((
           dashboard_event_inbox::run_id,
           dashboard_event_inbox::sequence,
-          dashboard_event_inbox::live_event_id,
         ))
         .first::<StoredEventIdentity>(conn)
         .optional()?;
-      if let Some(outcome) = duplicate_outcome(
-        &identity.event_id,
-        &event.live.run_id,
-        sequence,
-        stored.as_ref(),
-      )? {
-        return Ok(outcome);
+      if is_duplicate(&identity.event_id, &event.run_id, sequence, stored.as_ref())? {
+        return Ok(true);
       }
 
-      verify_sequence(conn, &event.live.run_id, sequence, &identity.event_id)?;
-      apply_persisted_event(conn, &event.persisted)?;
-      super::lifecycle::touch_run(conn, &event.live.run_id)?;
+      verify_sequence(conn, &event.run_id, sequence, &identity.event_id)?;
+      apply_persisted_event(conn, &prepared)?;
+      super::lifecycle::touch_run(conn, &event.run_id)?;
 
-      let live_event_id = append_live_event(conn, &identity.event_id, &event.live)?;
       diesel::insert_into(dashboard_event_inbox::table)
         .values((
           dashboard_event_inbox::event_id.eq(&identity.event_id),
-          dashboard_event_inbox::run_id.eq(&event.live.run_id),
+          dashboard_event_inbox::run_id.eq(&event.run_id),
           dashboard_event_inbox::sequence.eq(sequence),
-          dashboard_event_inbox::live_event_id.eq(live_event_id),
         ))
         .execute(conn)?;
-      Ok(CommitOutcome {
-        duplicate: false,
-        live_event_id: live_event_id_to_u64(live_event_id)?,
-      })
+      Ok(false)
     })
-  }
-
-  pub fn latest_live_event_id(&self) -> Result<u64> {
-    let mut database = self.lock_read();
-    let id = live_events::table
-      .select(max(live_events::id))
-      .first::<Option<i64>>(database.conn())?
-      .unwrap_or_default();
-    live_event_id_to_u64(id)
-  }
-
-  pub fn live_events_after(&self, after_id: u64, limit: usize) -> Result<Vec<StoredLiveEvent>> {
-    let after_id = i64::try_from(after_id).unwrap_or(i64::MAX);
-    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-    let mut database = self.lock_read();
-    diesel::sql_query(live_event_page_sql("length(CAST(payload AS BLOB))"))
-      .bind::<BigInt, _>(after_id)
-      .bind::<BigInt, _>(limit)
-      .bind::<BigInt, _>(LIVE_EVENT_PAGE_BYTES)
-      .load::<LiveEventRow>(database.conn())?
-      .into_iter()
-      .map(StoredLiveEvent::try_from)
-      .collect()
   }
 }
 
@@ -107,34 +68,4 @@ fn verify_sequence(
         .optional()?,
     )
   })
-}
-
-pub(super) fn append_live_event(
-  conn: &mut SqliteConnection,
-  event_id: &str,
-  live: &crate::ingest::LiveDashboardEvent,
-) -> Result<i64> {
-  let mut live = live.clone();
-  if let crate::ingest::LiveDashboardPayload::RunStarted(payload) = &mut live.payload {
-    use crate::storage::schema::sqlite::runs;
-    payload.last_activity_at = runs::table
-      .find(&live.run_id)
-      .select(runs::last_activity_at)
-      .first(conn)?;
-  }
-
-  let live_event_id = diesel::insert_into(live_events::table)
-    .values((
-      live_events::event_id.eq(event_id),
-      live_events::run_id.eq(live.parent_run_id()),
-      live_events::event_type.eq(live.event_type()),
-      live_events::payload.eq("{}"),
-    ))
-    .returning(live_events::id)
-    .get_result::<i64>(conn)?;
-  let json = serde_json::to_string(&live.with_seq(live_event_id_to_u64(live_event_id)?))?;
-  diesel::update(live_events::table.find(live_event_id))
-    .set(live_events::payload.eq(json))
-    .execute(conn)?;
-  Ok(live_event_id)
 }

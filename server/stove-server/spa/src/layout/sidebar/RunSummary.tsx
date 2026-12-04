@@ -34,7 +34,7 @@ export function RunSummary({
           {total} tests · {formatDuration(run.duration_ms)}
         </span>
       </section>
-      <RunEnvironment run={run} />
+      <RunEnvironment key={run.id} run={run} />
       <details className="stove-run-details">
         <summary>Run details</summary>
         <dl>

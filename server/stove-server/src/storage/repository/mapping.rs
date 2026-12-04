@@ -8,7 +8,7 @@ use diesel::sql_types::{BigInt, Nullable, Text};
 use std::collections::BTreeMap;
 
 use crate::storage::models::{
-  AppSummary, Entry, MockInteraction, MockWarning, OpenAssertion, Run, Snapshot, Span, Test,
+  AppSummary, Entry, MockInteraction, MockWarning, Run, Snapshot, Span, Test,
 };
 
 #[derive(Queryable)]
@@ -287,21 +287,7 @@ impl From<MockWarningRow> for MockWarning {
 #[derive(QueryableByName)]
 pub(super) struct OpenAssertionRow {
   #[diesel(sql_type = Text)]
-  assertion_id: String,
-  #[diesel(sql_type = BigInt)]
-  attempt_count: i64,
-  #[diesel(sql_type = BigInt)]
-  failure_count: i64,
-}
-
-impl From<OpenAssertionRow> for OpenAssertion {
-  fn from(row: OpenAssertionRow) -> Self {
-    Self {
-      assertion_id: row.assertion_id,
-      attempt_count: row.attempt_count,
-      failure_count: row.failure_count,
-    }
-  }
+  pub assertion_id: String,
 }
 
 #[derive(QueryableByName)]

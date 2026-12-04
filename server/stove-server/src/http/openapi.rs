@@ -35,7 +35,6 @@ use utoipa_swagger_ui::{Config, SwaggerUi};
     super::routes::get_test_spans,
     super::routes::get_snapshots,
     super::routes::get_trace,
-    super::routes::sse_handler,
     super::routes::clear_all,
     super::routes::get_test_mock_interactions,
     super::routes::get_run_mock_interactions,
@@ -51,7 +50,7 @@ use utoipa_swagger_ui::{Config, SwaggerUi};
     super::routes::preview_purge,
     super::routes::purge_runs
   ),
-  components(schemas(crate::ingest::LiveDashboardEvent, crate::focus::EvidenceKind, crate::storage::repository::TestOutcome)),
+  components(schemas(crate::focus::EvidenceKind, crate::storage::repository::TestOutcome)),
   tags(
     (name = "system", description = "Server metadata and capabilities"),
     (
@@ -60,7 +59,6 @@ use utoipa_swagger_ui::{Config, SwaggerUi};
     ),
     (name = "runs", description = "Applications and test runs"),
     (name = "evidence", description = "Tests, reports, snapshots, and traces"),
-    (name = "events", description = "Live dashboard updates"),
     (name = "mocks", description = "Observed mock interactions and diagnostics"),
     (name = "admin", description = "Storage administration")
   )

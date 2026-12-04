@@ -21,23 +21,23 @@ pub(crate) fn migration_count() -> usize {
 }
 
 #[test]
-fn deleting_live_events_looks_up_receipts_by_index() {
-  let mut conn = Connection::open_in_memory().unwrap();
+fn upgrade_preserves_ingestion_receipts_and_evidence() {
+  let dir = tempfile::tempdir().unwrap();
+  let path = dir.path().join("upgrade.db");
+  let mut conn = Connection::open(&path).unwrap();
   conn.execute_batch("PRAGMA foreign_keys=ON").unwrap();
-  run_migrations(&mut conn).unwrap();
-  let plan = conn
-    .prepare("EXPLAIN QUERY PLAN DELETE FROM live_events WHERE run_id='expired'")
-    .unwrap()
-    .query_map([], |row| row.get::<_, String>(3))
-    .unwrap()
-    .collect::<rusqlite::Result<Vec<_>>>()
+  embedded::migrations::runner()
+    .set_target(refinery::Target::Version(17))
+    .run(&mut conn)
     .unwrap();
-  assert!(
-    plan
-      .iter()
-      .any(|step| step.contains("idx_dashboard_event_inbox_live_event_id")),
-    "{plan:?}"
-  );
+  conn.execute_batch(super::tests::PRE_PULL_DATA).unwrap();
+  drop(conn);
+  let repo = crate::storage::repository::Repository::connect_sqlite(
+    path.to_str().unwrap(),
+    &crate::storage::repository::equal_retention(0),
+  )
+  .unwrap();
+  super::tests::assert_pull_upgrade(repo);
 }
 
 #[test]
@@ -101,7 +101,10 @@ fn idle_cleanup_migration_preserves_receipts_and_event_sequence() {
         .execute_batch("DELETE FROM runs WHERE id='active'")
         .unwrap();
     }
-    run_migrations(&mut connection).unwrap();
+    embedded::migrations::runner()
+      .set_target(refinery::Target::Version(11))
+      .run(&mut connection)
+      .unwrap();
     let count = |table: &str| {
       connection
         .query_row(&format!("SELECT count(*) FROM {table}"), [], |r| {
@@ -122,6 +125,9 @@ fn idle_cleanup_migration_preserves_receipts_and_event_sequence() {
       .unwrap()
       .count();
     assert_eq!(violations, 0);
-    run_migrations(&mut connection).unwrap();
+    embedded::migrations::runner()
+      .set_target(refinery::Target::Version(11))
+      .run(&mut connection)
+      .unwrap();
   }
 }

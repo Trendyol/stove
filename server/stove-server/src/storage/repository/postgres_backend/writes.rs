@@ -62,11 +62,6 @@ impl PostgresBackend {
   pub fn clear_all(&self) -> Result<()> {
     self.checkout_write()?.transaction(|conn| {
       diesel::delete(runs::table).execute(conn)?;
-      diesel::delete(
-        crate::storage::schema::postgres::live_events::table
-          .filter(crate::storage::schema::postgres::live_events::run_id.is_null()),
-      )
-      .execute(conn)?;
       Ok(())
     })
   }

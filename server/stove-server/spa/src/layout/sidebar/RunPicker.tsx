@@ -13,6 +13,7 @@ export interface RunPickerFeedback {
 }
 
 interface RunPickerProps {
+  onOpen?: () => void;
   feedback?: RunPickerFeedback;
   runs: Run[];
   metadataOptions: RunMetadataFacet[];
@@ -34,13 +35,19 @@ export function RunPicker({
   onLoadOlderRuns,
   selectedRunId,
   onSelectRun,
+  onOpen,
   metadataFilter,
   onMetadataFilterChange,
 }: RunPickerProps) {
   const loadLabel = feedback?.pageError ? "Retry older runs" : "Load older runs";
   return (
     <section className="stove-run-picker" aria-label="Run selection">
-      <RunSelect runs={runs} selectedRunId={selectedRunId} onSelectRun={onSelectRun} />
+      <RunSelect
+        onOpen={onOpen}
+        runs={runs}
+        selectedRunId={selectedRunId}
+        onSelectRun={onSelectRun}
+      />
       {feedback?.pageError && (
         <p role="alert">Could not load older runs: {feedback.pageError.message}</p>
       )}
@@ -78,7 +85,8 @@ function RunSelect({
   runs,
   selectedRunId,
   onSelectRun,
-}: Pick<RunPickerProps, "runs" | "selectedRunId" | "onSelectRun">) {
+  onOpen,
+}: Pick<RunPickerProps, "runs" | "selectedRunId" | "onSelectRun" | "onOpen">) {
   return (
     <>
       <div className="stove-sidebar-section-label">
@@ -86,6 +94,7 @@ function RunSelect({
         <span>{runs.length}</span>
       </div>
       <SelectField
+        onOpen={onOpen}
         label="Run"
         hideLabel
         value={selectedRunId ?? ""}

@@ -16,8 +16,6 @@ const { QueryClient, QueryClientProvider } = await jiti.import("@tanstack/react-
 const { api } = await jiti.import("../src/api/client.ts");
 const { DrillDownPanel } = await jiti.import("../src/components/DrillDownPanel.tsx");
 const { RunHeapPanel } = await jiti.import("../src/components/heap/RunHeapPanel.tsx");
-const { applyLiveDashboardEvents, invalidateDashboardQueries } = await jiti.import("../src/api/live-cache.ts");
-const { parseLiveDashboardEvent } = await jiti.import("../src/api/live-event.ts");
 const { isHeapDiagnostics } = await jiti.import("../src/api/response-schemas.ts");
 const clients = [];
 afterEach(() => { cleanup(); clients.splice(0).forEach(c => c.clear()); });
@@ -86,33 +84,6 @@ const heapCapture = {
   },
 };
 
-test("memory refreshes when polling observes run completion without a capture event", async () => {
-  let complete = false;
-  api.heapDiagnostics = async (id) => ({ run_id: id, report: complete ? heapCapture : null, interpretation: "" });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  clients.push(client);
-  const panel = (live) => h(QueryClientProvider, { client }, h(RunHeapPanel, { runId: run.id, live }));
-  const screen = render(panel(true));
-  await screen.findByText(/will appear when Stove stops/);
-  complete = true;
-  screen.rerender(panel(false));
-  await screen.findByText("app.Cache");
-});
-
-test("reconnecting discards a memory request started before the capture was published", async () => {
-  const first = Promise.withResolvers();
-  let requests = 0;
-  const empty = { run_id: run.id, report: null, interpretation: "" };
-  api.heapDiagnostics = () => ++requests === 1 ? first.promise : Promise.resolve({ ...empty, report: heapCapture });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  clients.push(client);
-  const screen = render(h(QueryClientProvider, { client }, h(RunHeapPanel, { runId: run.id })));
-  await waitFor(() => assert.equal(requests, 1));
-  act(() => invalidateDashboardQueries(client));
-  first.resolve(empty);
-  await screen.findByText("app.Cache");
-});
-
 test("memory stays inside Drill Down, refreshes on capture, and inspects a failed historical run", async () => {
   const metadata = { branch: ["main"] };
   const capture = heapCapture;
@@ -147,11 +118,7 @@ test("memory stays inside Drill Down, refreshes on capture, and inspects a faile
   await screen.findByText(/No memory capture for this run/);
   assert.deepEqual(historyCalls, []);
   available = true;
-  const notification = parseLiveDashboardEvent(JSON.stringify({
-    seq: 1, run_id: run.id, event_type: "heap_diagnostics", payload: {},
-  }));
-  assert.ok(notification);
-  act(() => applyLiveDashboardEvents(clients.at(-1), [notification]));
+  await act(async () => clients.at(-1).refetchQueries({queryKey: ["heap"], type: "active"}));
   await screen.findByText("+2 MiB");
   assert.ok(screen.getByText("-32 KiB"));
   const retention = within(screen.getByRole("region", { name: "Retained objects at shutdown" }));

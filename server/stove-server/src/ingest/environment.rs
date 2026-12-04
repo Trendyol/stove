@@ -1,23 +1,15 @@
-use super::{
-  LiveDashboardEvent, LiveDashboardPayload, PersistedDashboardEvent, PreparedDashboardEvent,
-};
+use super::PersistedDashboardEvent;
 use crate::error::{AppError, Result};
 use crate::proto::RunEnvironmentEvent;
 
 pub(super) fn prepare(
   run_id: &str,
   environment: &RunEnvironmentEvent,
-) -> Result<PreparedDashboardEvent> {
+) -> Result<PersistedDashboardEvent> {
   validate(environment)?;
-  Ok(PreparedDashboardEvent {
-    live: LiveDashboardEvent::new(
-      run_id,
-      LiveDashboardPayload::RunEnvironment(environment.clone()),
-    ),
-    persisted: PersistedDashboardEvent::RunEnvironment {
-      run_id: run_id.to_string(),
-      environment: environment.clone(),
-    },
+  Ok(PersistedDashboardEvent::RunEnvironment {
+    run_id: run_id.to_string(),
+    environment: environment.clone(),
   })
 }
 

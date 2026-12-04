@@ -107,13 +107,13 @@ impl AppMetrics {
       streams: int_gauge_vec(
         registry,
         "stove_app_streams_active",
-        "Active SSE connections and gRPC ingestion streams.",
+        "Active gRPC ingestion streams.",
         &["transport"],
       ),
       stream_errors: counter_vec(
         registry,
         "stove_app_stream_errors_total",
-        "Stream receive or durable replay failures.",
+        "gRPC stream receive failures.",
         &["transport"],
       ),
       worker_runs: counter_vec(
@@ -136,10 +136,8 @@ impl AppMetrics {
       )
       .with_label_values::<&str>(&[]),
     });
-    for transport in ["sse", "grpc"] {
-      metrics.streams.with_label_values(&[transport]);
-      metrics.stream_errors.with_label_values(&[transport]);
-    }
+    metrics.streams.with_label_values(&["grpc"]);
+    metrics.stream_errors.with_label_values(&["grpc"]);
     metrics
   }
 

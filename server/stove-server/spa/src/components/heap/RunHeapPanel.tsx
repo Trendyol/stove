@@ -18,8 +18,8 @@ export function RunHeapPanel({
   filter?: PackageFilter;
 }) {
   const query = useQuery({
-    // Run completion is also observed by polling when the event stream is disconnected.
-    queryKey: [...heapKeys.detail(runId), live],
+    meta: { refresh: live ? "evidence" : "manual" },
+    queryKey: heapKeys.detail(runId),
     queryFn: ({ signal }) => api.heapDiagnostics(runId, signal),
   });
   const data = query.data;

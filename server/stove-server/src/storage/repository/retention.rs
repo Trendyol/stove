@@ -160,7 +160,7 @@ impl RetentionPolicy {
       }
       let count = counts.entry((bucket, outcome)).or_default();
       *count += 1;
-      // Count the protected run in its bucket but let its receipt/outbox commit.
+      // Count the protected run in its bucket but let its receipt commit.
       if *count > limit && Some(candidate.id.as_str()) != protected_run {
         expired.push(candidate.id);
       }

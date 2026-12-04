@@ -73,12 +73,14 @@ export function Sidebar({
       <div className="stove-run-controls">
         <TopFilterPicker {...topFilter} />
         <AppPicker
+          onOpen={topFilter.onOpen}
           apps={apps}
           mismatchedApps={mismatchedApps}
           selectedApp={selectedApp}
           onSelectApp={onSelectApp}
         />
         <RunPicker
+          onOpen={topFilter.onOpen}
           runs={runs}
           metadataOptions={metadataOptions}
           feedback={runPickerFeedback}

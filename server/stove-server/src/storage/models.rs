@@ -388,13 +388,6 @@ pub struct NewEntry {
   pub correlation_key: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OpenAssertion {
-  pub assertion_id: String,
-  pub attempt_count: i64,
-  pub failure_count: i64,
-}
-
 /// Data required to save a new mock interaction.
 #[derive(Clone, Debug, Default)]
 pub struct NewMockInteraction {

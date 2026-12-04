@@ -55,6 +55,7 @@ export function HistoryComparison<S extends { runs: HistoryRun[] }>({
     .map((r) => r.run_id);
   const narrowed = ids.length !== runs.length;
   const query = useQuery({
+    meta: { refresh: "manual" },
     queryKey: [...queryKey, key, ids],
     queryFn: async ({ signal }) =>
       (await load(ids, signal)).series.find((candidate) => seriesKey(candidate) === key) ?? null,

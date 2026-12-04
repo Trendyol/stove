@@ -3,15 +3,13 @@ use crate::storage::repository::equal_retention;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::{EventIngestor, EventReads};
+use super::EventIngestor;
 use crate::proto;
-use crate::sse::manager::SseManager;
 use crate::storage::repository::Repository;
 
 pub(super) fn test_service() -> EventIngestor {
   let repo = Arc::new(Repository::connect_sqlite(":memory:", &equal_retention(1)).unwrap());
-  let sse = Arc::new(SseManager::new());
-  EventIngestor::new(repo, sse)
+  EventIngestor::new(repo)
 }
 
 fn ts(seconds: i64) -> prost_types::Timestamp {
@@ -32,18 +30,20 @@ async fn sqlite_ingestion_waiting_for_the_writer_does_not_starve_async_work() {
   locked_rx.recv().unwrap();
 
   let ingest = tokio::spawn(async move {
-    svc.ingest(&proto::DashboardEvent {
-      run_id: "run-responsive".to_string(),
-      event_id: "event-responsive".to_string(),
-      sequence: 1,
-      event: Some(proto::dashboard_event::Event::RunStarted(
-        proto::RunStartedEvent {
-          timestamp: Some(ts(1_704_067_200)),
-          app_name: "responsive-app".to_string(),
-          ..Default::default()
-        },
-      )),
-    })
+    svc
+      .ingest_request_batch(vec![proto::DashboardEvent {
+        run_id: "run-responsive".to_string(),
+        event_id: "event-responsive".to_string(),
+        sequence: 1,
+        event: Some(proto::dashboard_event::Event::RunStarted(
+          proto::RunStartedEvent {
+            timestamp: Some(ts(1_704_067_200)),
+            app_name: "responsive-app".to_string(),
+            ..Default::default()
+          },
+        )),
+      }])
+      .await
   });
 
   let started = Instant::now();
@@ -59,12 +59,12 @@ async fn sqlite_ingestion_waiting_for_the_writer_does_not_starve_async_work() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn acknowledgement_does_not_wait_for_the_sse_read_lane() {
+async fn acknowledgement_does_not_wait_for_dashboard_reads() {
   let directory = tempfile::tempdir().unwrap();
   let path = directory.path().join("independent-ack.db");
   let repo =
     Arc::new(Repository::connect_sqlite(path.to_str().unwrap(), &equal_retention(1)).unwrap());
-  let svc = EventIngestor::new(repo, Arc::new(SseManager::new()));
+  let svc = EventIngestor::new(repo);
   let locked_repository = svc.repository.clone();
   let (locked_tx, locked_rx) = std::sync::mpsc::sync_channel(1);
   let (release_tx, release_rx) = std::sync::mpsc::sync_channel(1);
@@ -77,21 +77,23 @@ async fn acknowledgement_does_not_wait_for_the_sse_read_lane() {
   locked_rx.recv().unwrap();
 
   let acknowledgement = tokio::time::timeout(Duration::from_millis(250), async move {
-    svc.ingest(&proto::DashboardEvent {
-      run_id: "run-independent-ack".to_string(),
-      event_id: "event-independent-ack".to_string(),
-      sequence: 1,
-      event: Some(proto::dashboard_event::Event::RunStarted(
-        proto::RunStartedEvent {
-          timestamp: Some(ts(1_704_067_200)),
-          app_name: "responsive-app".to_string(),
-          ..Default::default()
-        },
-      )),
-    })
+    svc
+      .ingest_request_batch(vec![proto::DashboardEvent {
+        run_id: "run-independent-ack".to_string(),
+        event_id: "event-independent-ack".to_string(),
+        sequence: 1,
+        event: Some(proto::dashboard_event::Event::RunStarted(
+          proto::RunStartedEvent {
+            timestamp: Some(ts(1_704_067_200)),
+            app_name: "responsive-app".to_string(),
+            ..Default::default()
+          },
+        )),
+      }])
+      .await
   })
   .await
-  .expect("the ACK must not wait for the SSE relay's read connection")
+  .expect("the ACK must not wait for a dashboard read connection")
   .unwrap();
 
   assert!(acknowledgement.accepted);
@@ -100,9 +102,8 @@ async fn acknowledgement_does_not_wait_for_the_sse_read_lane() {
 }
 
 #[tokio::test]
-async fn no_broadcast_on_invalid_event_order() {
+async fn invalid_event_order_leaves_storage_empty() {
   let svc = test_service();
-  let rx = svc.sse_manager.subscribe();
 
   let result = svc.ingest(&proto::DashboardEvent {
     run_id: "nonexistent-run".to_string(),
@@ -120,46 +121,11 @@ async fn no_broadcast_on_invalid_event_order() {
   });
 
   assert!(result.is_err(), "invalid event ordering should be rejected");
-  assert!(
-    !rx.has_changed().unwrap(),
-    "invalid events must not be broadcast"
-  );
-  assert_eq!(
-    svc
-      .repository
-      .get_run_page(
-        &crate::storage::repository::RunFilter {
-          app: None,
-          ..Default::default()
-        },
-        100,
-        None
-      )
-      .map(|page| page.runs)
-      .unwrap()
-      .len(),
-    0
-  );
-  assert_eq!(
-    svc
-      .repository
-      .get_run_page(
-        &crate::storage::repository::RunFilter {
-          app: None,
-          ..Default::default()
-        },
-        100,
-        None
-      )
-      .map(|page| page.runs)
-      .unwrap()
-      .len(),
-    0
-  );
+  assert_eq!(svc.repository.storage_stats().unwrap().runs, 0);
 }
 
 #[tokio::test]
-async fn acknowledgement_requires_a_committed_domain_and_outbox_event() {
+async fn acknowledged_run_is_immediately_readable() {
   let svc = test_service();
 
   let acknowledgement = svc
@@ -202,7 +168,7 @@ async fn acknowledgement_requires_a_committed_domain_and_outbox_event() {
     .map(|page| page.runs)
     .unwrap();
   assert_eq!(runs.len(), 1);
-  assert_eq!(svc.repository.latest_live_event_id().unwrap(), 1);
+  assert_eq!(runs[0].id, "run-1");
 }
 
 #[tokio::test]
@@ -499,75 +465,8 @@ async fn assertions_with_distinct_expectations_do_not_share_retry_identity() {
   assert_ne!(entries[0].assertion_id, entries[1].assertion_id);
 }
 
-#[test]
-fn every_live_variant_matches_its_wire_envelope_storage_tag_and_schema() {
-  let service = test_service();
-  let cases = [
-    run_wire_cases(),
-    test_wire_cases(),
-    recorded_wire_cases(),
-    mock_wire_cases(),
-  ]
-  .concat();
-
-  let document = serde_json::to_value(crate::http::openapi_document()).unwrap();
-  let schemas = &document["components"]["schemas"];
-  let variants = schemas["LiveDashboardPayload"]["oneOf"].as_array().unwrap();
-  assert_eq!(variants.len(), cases.len() + 1);
-
-  for (payload, expected_tag) in cases {
-    assert_wire_event(&service, &document, payload, expected_tag);
-  }
-}
-
-fn assert_wire_event(
-  service: &EventIngestor,
-  document: &serde_json::Value,
-  payload: proto::dashboard_event::Event,
-  expected_tag: &str,
-) {
-  let prepared = service
-    .repository
-    .with_write_db_locked(|conn| {
-      conn.prepare_event(&proto::DashboardEvent {
-        run_id: "run-wire".to_string(),
-        event: Some(payload),
-        ..Default::default()
-      })
-    })
-    .unwrap();
-  let live = prepared.live.with_seq(42);
-  let json = serde_json::to_value(&live).unwrap();
-
-  assert_eq!(json.as_object().unwrap().len(), 4);
-  assert_eq!(json["seq"], 42);
-  assert_eq!(json["run_id"], "run-wire");
-  assert_eq!(json["event_type"], expected_tag);
-  assert_eq!(live.event_type(), expected_tag);
-  assert_wire_schema(document, expected_tag, &json["payload"]);
-}
-
-fn assert_wire_schema(
-  document: &serde_json::Value,
-  expected_tag: &str,
-  payload: &serde_json::Value,
-) {
-  let variants = document["components"]["schemas"]["LiveDashboardPayload"]["oneOf"]
-    .as_array()
-    .unwrap();
-  let variant = variants
-    .iter()
-    .find(|variant| variant["properties"]["event_type"]["enum"][0] == expected_tag)
-    .unwrap();
-  let payload_ref = variant["properties"]["payload"]["$ref"].as_str().unwrap();
-  let payload_schema = document
-    .pointer(payload_ref.strip_prefix('#').unwrap())
-    .unwrap();
-  assert_wire_fields(payload_schema, payload, expected_tag);
-}
-
 #[tokio::test]
-async fn invalid_statuses_never_commit_domain_or_live_events() {
+async fn invalid_statuses_do_not_change_the_test_or_entries() {
   use proto::dashboard_event::Event;
   let svc = test_service();
   svc
@@ -612,7 +511,6 @@ async fn invalid_statuses_never_commit_domain_or_live_events() {
       Err(crate::error::AppError::InvalidEvent(_))
     ));
   }
-  assert_eq!(svc.repository.latest_live_event_id().unwrap(), 0);
   assert_eq!(
     svc
       .repository
@@ -633,144 +531,6 @@ async fn invalid_statuses_never_commit_domain_or_live_events() {
     svc.repository.get_entries("run-1", "test-1").unwrap().len(),
     0
   );
-}
-
-fn run_wire_cases() -> Vec<(proto::dashboard_event::Event, &'static str)> {
-  use proto::dashboard_event::Event;
-  vec![
-    (
-      Event::RunEnvironment(proto::RunEnvironmentEvent::default()),
-      "run_environment",
-    ),
-    (
-      Event::RunStarted(proto::RunStartedEvent::default()),
-      "run_started",
-    ),
-    (
-      Event::RunEnded(proto::RunEndedEvent::default()),
-      "run_ended",
-    ),
-  ]
-}
-
-fn test_wire_cases() -> Vec<(proto::dashboard_event::Event, &'static str)> {
-  use proto::dashboard_event::Event;
-  vec![
-    (
-      Event::TestStarted(proto::TestStartedEvent::default()),
-      "test_started",
-    ),
-    (
-      Event::TestEnded(proto::TestEndedEvent {
-        status: "PASSED".into(),
-        ..Default::default()
-      }),
-      "test_ended",
-    ),
-  ]
-}
-
-fn recorded_wire_cases() -> Vec<(proto::dashboard_event::Event, &'static str)> {
-  use proto::dashboard_event::Event;
-  let sample = proto::HeapSample {
-    captured_at: Some(ts(1_704_067_200)),
-    ..Default::default()
-  };
-  vec![
-    (
-      Event::ApplicationMetrics(proto::ApplicationMetricsEvent {
-        captured_at: Some(ts(1_704_067_200)),
-        result: Some(proto::application_metrics_event::Result::Scrape(
-          "app_ready 1\n".into(),
-        )),
-      }),
-      "application_metrics",
-    ),
-    (
-      Event::HeapDiagnostics(proto::HeapDiagnosticsEvent {
-        runtime: "HotSpot".into(),
-        baseline: Some(sample),
-        before_stop: Some(sample),
-        ..Default::default()
-      }),
-      "heap_diagnostics",
-    ),
-    (
-      Event::EntryRecorded(proto::EntryRecordedEvent {
-        result: "PASSED".into(),
-        ..Default::default()
-      }),
-      "entry_recorded",
-    ),
-    (
-      Event::SpanRecorded(proto::SpanRecordedEvent {
-        status: "UNSET".into(),
-        ..Default::default()
-      }),
-      "span_recorded",
-    ),
-  ]
-}
-
-fn mock_wire_cases() -> Vec<(proto::dashboard_event::Event, &'static str)> {
-  use proto::dashboard_event::Event;
-  vec![
-    (Event::Snapshot(proto::SnapshotEvent::default()), "snapshot"),
-    (
-      Event::MockInteraction(proto::MockInteractionEvent::default()),
-      "mock_interaction",
-    ),
-    (
-      Event::MockWarning(proto::MockWarningEvent::default()),
-      "mock_warning",
-    ),
-  ]
-}
-
-fn assert_wire_fields(
-  payload_schema: &serde_json::Value,
-  payload: &serde_json::Value,
-  expected_tag: &str,
-) {
-  let fields = payload.as_object().unwrap();
-  let required = payload_schema["required"]
-    .as_array()
-    .map_or_default(Vec::as_slice);
-  assert_eq!(
-    payload_schema["properties"]
-      .as_object()
-      .map_or(0, serde_json::Map::len),
-    fields.len()
-  );
-  assert_eq!(required.len(), fields.len());
-  for (field, value) in fields {
-    assert!(
-      required.iter().any(|name| name == field),
-      "{expected_tag}.{field}"
-    );
-    assert_nullable(
-      &payload_schema["properties"][field],
-      value,
-      expected_tag,
-      field,
-    );
-  }
-  if let Some(id) = payload.get("id") {
-    assert_eq!(id, -42);
-  }
-}
-
-fn assert_nullable(schema: &serde_json::Value, value: &serde_json::Value, tag: &str, field: &str) {
-  if value.is_null() {
-    assert!(
-      schema["type"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|kind| kind == "null"),
-      "{tag}.{field} must allow null"
-    );
-  }
 }
 
 #[test]
@@ -799,28 +559,7 @@ fn metrics_count_committed_events_and_duplicates_separately() {
 }
 
 #[test]
-fn server_deletion_variant_matches_wire_and_schema() {
-  let document = serde_json::to_value(crate::http::openapi_document()).unwrap();
-  let variants = document["components"]["schemas"]["LiveDashboardPayload"]["oneOf"]
-    .as_array()
-    .unwrap();
-  let event = crate::ingest::LiveDashboardEvent::new(
-    "deleted-run",
-    crate::ingest::LiveDashboardPayload::RunDeleted(crate::ingest::LiveRunDeletedPayload {}),
-  )
-  .with_seq(43);
-  let json = serde_json::to_value(&event).unwrap();
-  assert_eq!(event.event_type(), "run_deleted");
-  assert_eq!(json["payload"], serde_json::json!({}));
-  assert!(
-    variants
-      .iter()
-      .any(|variant| variant["properties"]["event_type"]["enum"][0] == event.event_type())
-  );
-}
-
-#[test]
-fn application_metrics_are_stored_without_broadcasting_samples() {
+fn application_metrics_persist_the_original_scrape() {
   use proto::{application_metrics_event::Result, dashboard_event::Event};
   let svc = test_service();
   let run_id = "metrics-capture";
@@ -847,13 +586,6 @@ fn application_metrics_are_stored_without_broadcasting_samples() {
     captured_at: Some(ts(1_704_067_200)),
     result: Some(Result::Scrape(scrape.into())),
   }));
-  let prepared = svc
-    .repository
-    .with_write_db_locked(|conn| conn.prepare_event(&event))
-    .unwrap();
-  let live = serde_json::to_value(&prepared.live).unwrap();
-  assert_eq!(live["event_type"], "application_metrics");
-  assert_eq!(live["payload"], serde_json::json!({}));
   svc.ingest(&event).unwrap();
   let report = svc.repository.get_application_metrics(run_id).unwrap();
   assert_eq!(serde_json::to_value(report).unwrap()["scrape"], scrape);

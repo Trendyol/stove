@@ -45,14 +45,6 @@ fn environment_is_durable_idempotent_and_updates_without_test_activity() {
   let repository = &service.repository;
   let persisted = repository.get_run_environment(RUN_ID).unwrap().unwrap();
   assert_eq!(persisted, environment("SUCCEEDED"));
-  let live = service.repository.live_events_after(0, 10).unwrap();
-  assert_eq!(live.len(), 3);
-  let last: serde_json::Value = serde_json::from_str(&live.last().unwrap().json).unwrap();
-  assert_eq!(last["payload"]["components"][0]["key"], "analytics");
-  assert_eq!(
-    last["payload"]["components"][0]["phases"][0]["status"],
-    "SUCCEEDED"
-  );
   repository.clear_all().unwrap();
   assert!(repository.get_run_environment(RUN_ID).unwrap().is_none());
 }
@@ -73,9 +65,6 @@ fn lifecycle_failure_fails_the_run_without_inventing_failed_tests() {
   assert_eq!(run.status, RunStatus::Failed);
   assert_eq!(run.total_tests, 0);
   assert_eq!(run.failed, 0);
-  let live = service.repository.live_events_after(1, 10).unwrap();
-  let last: serde_json::Value = serde_json::from_str(&live[0].json).unwrap();
-  assert_eq!(last["payload"]["status"], "FAILED");
 }
 
 #[test]

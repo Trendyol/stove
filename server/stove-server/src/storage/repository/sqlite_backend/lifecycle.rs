@@ -1,8 +1,6 @@
 use super::super::lifecycle::{IdleTimeout, SWEEP_BATCH_SIZE};
 use super::SqliteBackend;
-use super::distributed::append_live_event;
 use crate::error::Result;
-use crate::ingest::LiveDashboardEvent;
 use crate::storage::schema::sqlite::{dashboard_settings, runs};
 use diesel::prelude::*;
 use diesel::sql_types::Text;
@@ -81,11 +79,7 @@ fn sweep_on(conn: &mut SqliteConnection) -> Result<usize> {
     .select(runs::id)
     .load::<String>(conn)?;
   // The enclosing IMMEDIATE transaction holds SQLite's writer lock from
-  // candidate selection through deletion and notification publication.
+  // candidate selection through deletion.
   super::writes::delete_runs_on(conn, &candidates)?;
-  for run_id in &candidates {
-    let live = LiveDashboardEvent::run_deleted(run_id);
-    append_live_event(conn, &uuid::Uuid::new_v4().to_string(), &live)?;
-  }
   Ok(candidates.len())
 }

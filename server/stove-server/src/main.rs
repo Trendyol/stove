@@ -12,7 +12,6 @@ use stove::http;
 use stove::ingest::EventIngestor;
 use stove::proto;
 use stove::skills;
-use stove::sse;
 use stove::storage;
 
 #[tokio::main]
@@ -55,10 +54,7 @@ async fn run(config: config::Config) -> anyhow::Result<()> {
   // Network/IO errors are swallowed inside; never blocks startup.
   skills::maybe_update_skills(&config).await;
 
-  let sse_manager = Arc::new(sse::manager::SseManager::new());
-  let live_event_relay = sse::relay::spawn(repository.clone(), sse_manager.clone());
-  let ingestor = EventIngestor::new(repository.clone(), sse_manager.clone())
-    .with_batching(config.event_batching);
+  let ingestor = EventIngestor::new(repository.clone()).with_batching(config.event_batching);
   let (shutdown_tx, shutdown_rx) = watch::channel(false);
   let expiry = stove::run_expiry::spawn(repository.clone(), shutdown_rx.clone());
 
@@ -72,12 +68,11 @@ async fn run(config: config::Config) -> anyhow::Result<()> {
     config.public_url.clone(),
     config.http_event_limit_bytes,
     repository,
-    sse_manager,
     ingestor,
     shutdown_rx,
   ));
   print_endpoints(config.port, config.grpc_port, config.log_format);
-  let result = run_until_shutdown(grpc_handle, http_handle, live_event_relay, shutdown_tx).await;
+  let result = run_until_shutdown(grpc_handle, http_handle, shutdown_tx).await;
   expiry.await?;
   result
 }
@@ -85,7 +80,6 @@ async fn run(config: config::Config) -> anyhow::Result<()> {
 async fn run_until_shutdown(
   mut grpc_handle: JoinHandle<anyhow::Result<()>>,
   mut http_handle: JoinHandle<anyhow::Result<()>>,
-  live_event_relay: JoinHandle<()>,
   shutdown_tx: watch::Sender<bool>,
 ) -> anyhow::Result<()> {
   let server_result = tokio::select! {
@@ -103,7 +97,6 @@ async fn run_until_shutdown(
     }
   })
   .await;
-  live_event_relay.abort();
   server_result
 }
 
@@ -162,14 +155,12 @@ async fn serve_http(
   public_url: Option<String>,
   http_event_limit_bytes: usize,
   repository: Arc<storage::repository::Repository>,
-  sse_manager: Arc<sse::manager::SseManager>,
   ingestor: EventIngestor,
   shutdown: watch::Receiver<bool>,
 ) -> anyhow::Result<()> {
   let address = SocketAddr::from(([0, 0, 0, 0], port));
   let router = http::server::create_router_with_http_event_limit(
     repository,
-    sse_manager,
     ingestor,
     public_url,
     http_event_limit_bytes,

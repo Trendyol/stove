@@ -8,7 +8,7 @@ use super::PostgresBackend;
 use crate::error::Result;
 use crate::ingest::EventReads;
 use crate::storage::models::{
-  AppSummary, Entry, MockInteraction, MockWarning, OpenAssertion, Run, Snapshot, Span, Test,
+  AppSummary, Entry, MockInteraction, MockWarning, Run, Snapshot, Span, Test,
 };
 use crate::storage::repository::mapping::{
   AppSummaryRow, EntryRow, MockInteractionRow, MockWarningRow, OpenAssertionRow, RunRow,
@@ -710,14 +710,14 @@ impl EventReads for PgConnection {
     run_id: &str,
     test_id: &str,
     correlation_key: &str,
-  ) -> Result<Option<OpenAssertion>> {
+  ) -> Result<Option<String>> {
     let row = diesel::sql_query(crate::storage::repository::evidence_sql::OPEN_ASSERTION)
       .bind::<Text, _>(run_id)
       .bind::<Text, _>(test_id)
       .bind::<Text, _>(correlation_key)
       .get_result::<OpenAssertionRow>(self)
       .optional()?;
-    Ok(row.map(OpenAssertion::from))
+    Ok(row.map(|row| row.assertion_id))
   }
 
   fn trace_test_id(&mut self, run_id: &str, trace_id: &str) -> Result<Option<String>> {

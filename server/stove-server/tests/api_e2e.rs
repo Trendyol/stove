@@ -297,38 +297,6 @@ async fn send_event(
     .map(|_| ())
 }
 
-fn extract_sse_data_frame(frame: &str) -> Option<String> {
-  let data_lines: Vec<&str> = frame
-    .lines()
-    .filter_map(|line| line.strip_prefix("data:").map(str::trim_start))
-    .collect();
-
-  if data_lines.is_empty() {
-    None
-  } else {
-    Some(data_lines.join("\n"))
-  }
-}
-
-async fn next_sse_data(
-  resp: &mut reqwest::Response,
-  buffer: &mut String,
-) -> Result<String, Box<dyn std::error::Error>> {
-  loop {
-    if let Some(frame_end) = buffer.find("\n\n") {
-      let frame = buffer[..frame_end].to_string();
-      buffer.drain(..frame_end + 2);
-      if let Some(data) = extract_sse_data_frame(&frame) {
-        return Ok(data);
-      }
-    }
-
-    let chunk = tokio::time::timeout(std::time::Duration::from_secs(5), resp.chunk()).await??;
-    let chunk = chunk.ok_or("SSE stream ended before the next event")?;
-    buffer.push_str(std::str::from_utf8(&chunk)?);
-  }
-}
-
 // ---------------------------------------------------------------------------
 // GET /api/v1/meta
 // ---------------------------------------------------------------------------
@@ -1558,7 +1526,7 @@ async fn snapshot_state_json_preserves_complex_json() {
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
-async fn mock_interactions_have_the_same_shape_in_sse_and_rest() {
+async fn acknowledged_mock_interactions_include_matching_and_delay_details() {
   let server = TestServer::start().await;
   let service = DashboardEventServiceImpl::new(server.ingestor.clone());
 
@@ -1571,7 +1539,6 @@ async fn mock_interactions_have_the_same_shape_in_sse_and_rest() {
     )))
     .await
     .unwrap();
-  let mut response = server.get("/events/stream").await;
   service
     .send_event(Request::new(mock_interaction_event(
       "run-mocks",
@@ -1580,16 +1547,6 @@ async fn mock_interactions_have_the_same_shape_in_sse_and_rest() {
     )))
     .await
     .unwrap();
-
-  let data = next_sse_data(&mut response, &mut String::new())
-    .await
-    .unwrap();
-  let live_json: Value = serde_json::from_str(&data).unwrap();
-  assert_eq!(
-    live_json["payload"]["near_misses"],
-    serde_json::json!(["body matcher rejected"])
-  );
-  assert_eq!(live_json["payload"]["configured_delay_ms"], 250);
 
   let rest = server
     .get_json("/runs/run-mocks/tests/test-1/mock-interactions")
@@ -1674,172 +1631,27 @@ async fn get_trace_returns_empty_for_unknown_trace() {
 }
 
 // ---------------------------------------------------------------------------
-// SSE endpoint
+// Concurrent ingestion and dashboard reads
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
-async fn sse_endpoint_returns_200_with_event_stream_content_type() {
+async fn retired_dashboard_stream_returns_not_found() {
   let server = TestServer::start().await;
-
-  let resp = server.get("/events/stream").await;
-  assert_eq!(resp.status(), StatusCode::OK);
-  let content_type = resp
-    .headers()
-    .get("content-type")
-    .unwrap()
-    .to_str()
-    .unwrap();
-  assert!(
-    content_type.contains("text/event-stream"),
-    "Expected text/event-stream, got: {content_type}",
-  );
-}
-
-#[tokio::test]
-async fn sse_stream_pushes_full_events_only_after_their_database_commit() {
-  let server = TestServer::start().await;
-  let service = Arc::new(DashboardEventServiceImpl::new(server.ingestor.clone()));
-  let mut resp = reqwest::Client::builder()
-    .no_gzip()
-    .build()
-    .unwrap()
-    .get(server.url("/events/stream"))
-    .header("Accept-Encoding", "gzip")
-    .send()
-    .await
-    .unwrap();
-  assert!(resp.headers().get("content-encoding").is_none());
-  let mut buffer = String::new();
-
-  assert_eq!(resp.status(), StatusCode::OK);
-
-  send_event(
-    service.as_ref(),
-    run_started_event_with_version("run-live-sse", "live-sse-app", "0.23.2", 1_704_067_200, 0),
-  )
-  .await
-  .unwrap();
-  send_event(
-    service.as_ref(),
-    test_started_event(
-      "run-live-sse",
-      "test-live",
-      "streams before sqlite",
-      "LiveSpec",
-      1_704_067_201,
-      0,
-    ),
-  )
-  .await
-  .unwrap();
-
-  let first_event: Value =
-    serde_json::from_str(&next_sse_data(&mut resp, &mut buffer).await.unwrap()).unwrap();
-  assert_eq!(first_event["seq"], 1);
-  assert_eq!(first_event["run_id"], "run-live-sse");
-  assert_eq!(first_event["event_type"], "run_started");
-  assert_eq!(first_event["payload"]["app_name"], "live-sse-app");
-  assert_eq!(first_event["payload"]["stove_version"], "0.23.2");
-
-  let second_event: Value =
-    serde_json::from_str(&next_sse_data(&mut resp, &mut buffer).await.unwrap()).unwrap();
-  assert_eq!(second_event["seq"], 2);
-  assert_eq!(second_event["event_type"], "test_started");
-  assert_eq!(second_event["payload"]["test_id"], "test-live");
-  assert_eq!(second_event["payload"]["status"], "RUNNING");
-
-  let run_before_flush = server.get_json("/runs/run-live-sse").await;
-  assert_eq!(run_before_flush["status"], "RUNNING");
-
-  let tests_before_flush = server.get_json("/runs/run-live-sse/tests").await["tests"].clone();
-  assert_eq!(tests_before_flush.as_array().map(Vec::len), Some(1));
-
-  let run_after_flush = server.get_json("/runs/run-live-sse").await;
-  assert_eq!(run_after_flush["status"], "RUNNING");
-
-  let tests_after_flush = server.get_json("/runs/run-live-sse/tests").await["tests"].clone();
-  let tests_after_flush = tests_after_flush.as_array().unwrap();
-  assert_eq!(tests_after_flush.len(), 1);
-  assert_eq!(tests_after_flush[0]["id"], "test-live");
-  assert_eq!(tests_after_flush[0]["status"], "RUNNING");
-}
-
-#[tokio::test]
-async fn sse_broadcast_data_is_readable_after_notification() {
-  // Simulates the real-world SSE flow: when the frontend receives an SSE
-  // event and immediately refetches, the data must already be in the DB.
-  //
-  // The broadcast must fire AFTER the DB write, not before.
-  let server = TestServer::start().await;
-  let service = DashboardEventServiceImpl::new(server.ingestor.clone());
-  send_event(
-    &service,
-    run_started_event("run-sse", "sse-app", 1_704_067_200, 0),
-  )
-  .await
-  .unwrap();
-  let mut response = server.get("/events/stream").await;
-  send_event(
-    &service,
-    test_started_event("run-sse", "t-1", "my test", "Spec", 1_704_067_201, 0),
-  )
-  .await
-  .unwrap();
-
-  let message = next_sse_data(&mut response, &mut String::new())
-    .await
-    .unwrap();
-  let event: Value = serde_json::from_str(&message).unwrap();
-  assert_eq!(event["event_type"], "test_started");
-  assert_eq!(event["run_id"], "run-sse");
-
-  // Immediately refetch — data must be present (this is what the browser does)
-  let body = server.get_json("/runs/run-sse/tests").await["tests"].clone();
-  let tests = body.as_array().unwrap();
   assert_eq!(
-    tests.len(),
-    1,
-    "Data must be readable when SSE notification arrives"
+    server.get("/events/stream").await.status(),
+    StatusCode::NOT_FOUND
   );
 }
 
 #[tokio::test]
-async fn sse_stream_sends_keep_alive() {
-  // Without keep-alive, browsers and proxies close idle SSE connections
-  // after 30-90 seconds, causing the UI to stop updating during long tests.
-  //
-  // With keep-alive enabled, the server sends a comment (`: keep-alive`)
-  // periodically. We verify by reading the first chunk with a timeout.
-  let server = TestServer::start().await;
-
-  let mut resp = server.get("/events/stream").await;
-  assert_eq!(resp.status(), StatusCode::OK);
-
-  // Read the first chunk — with keep-alive, the server should send a
-  // comment within the interval (15s). Without it, this times out.
-  let result = tokio::time::timeout(std::time::Duration::from_secs(20), resp.chunk()).await;
-
-  assert!(
-    result.is_ok(),
-    "SSE stream should send a keep-alive comment within 20 seconds"
-  );
-  let chunk = result.unwrap().unwrap();
-  assert!(chunk.is_some(), "Keep-alive chunk should not be empty");
-}
-
-#[tokio::test]
-async fn sse_stream_delivers_interleaved_notifications_for_concurrent_test_load() {
+async fn concurrent_tests_publish_all_committed_entries_to_rest() {
   let server = TestServer::start().await;
   let service = Arc::new(DashboardEventServiceImpl::new(server.ingestor.clone()));
-  let mut resp = server.get("/events/stream").await;
-  let mut buffer = String::new();
   let entry_count_per_test = 80usize;
 
-  assert_eq!(resp.status(), StatusCode::OK);
-
   send_event(
     service.as_ref(),
-    run_started_event("run-sse-load", "sse-load-app", 1_704_067_400, 0),
+    run_started_event("run-concurrent", "concurrent-app", 1_704_067_400, 0),
   )
   .await
   .unwrap();
@@ -1851,7 +1663,7 @@ async fn sse_stream_delivers_interleaved_notifications_for_concurrent_test_load(
       send_event(
         service_a.as_ref(),
         test_started_event(
-          "run-sse-load",
+          "run-concurrent",
           "test-a",
           "handles checkout",
           "ConcurrentSpec",
@@ -1865,7 +1677,7 @@ async fn sse_stream_delivers_interleaved_notifications_for_concurrent_test_load(
       send_event(
         service_b.as_ref(),
         test_started_event(
-          "run-sse-load",
+          "run-concurrent",
           "test-b",
           "handles payment",
           "ConcurrentSpec",
@@ -1886,7 +1698,7 @@ async fn sse_stream_delivers_interleaved_notifications_for_concurrent_test_load(
         send_event(
           service_a.as_ref(),
           entry_recorded_event(
-            "run-sse-load",
+            "run-concurrent",
             "test-a",
             &format!("GET /checkout/{index}"),
             "PASSED",
@@ -1904,7 +1716,7 @@ async fn sse_stream_delivers_interleaved_notifications_for_concurrent_test_load(
         send_event(
           service_b.as_ref(),
           entry_recorded_event(
-            "run-sse-load",
+            "run-concurrent",
             "test-b",
             &format!("POST /payment/{index}"),
             "FAILED",
@@ -1927,7 +1739,7 @@ async fn sse_stream_delivers_interleaved_notifications_for_concurrent_test_load(
       send_event(
         service_a.as_ref(),
         test_ended_event(
-          "run-sse-load",
+          "run-concurrent",
           "test-a",
           "PASSED",
           2_000,
@@ -1942,7 +1754,7 @@ async fn sse_stream_delivers_interleaved_notifications_for_concurrent_test_load(
       send_event(
         service_b.as_ref(),
         test_ended_event(
-          "run-sse-load",
+          "run-concurrent",
           "test-b",
           "FAILED",
           2_200,
@@ -1958,36 +1770,12 @@ async fn sse_stream_delivers_interleaved_notifications_for_concurrent_test_load(
 
   send_event(
     service.as_ref(),
-    run_ended_event("run-sse-load", 2, 1, 1, 4_200, 1_704_067_501, 0),
+    run_ended_event("run-concurrent", 2, 1, 1, 4_200, 1_704_067_501, 0),
   )
   .await
   .unwrap();
 
-  let expected_events = 1 + 2 + (entry_count_per_test * 2) + 2 + 1;
-  let mut event_counts: HashMap<String, usize> = HashMap::new();
-
-  for _ in 0..expected_events {
-    let payload = next_sse_data(&mut resp, &mut buffer).await.unwrap();
-    let event: Value = serde_json::from_str(&payload).unwrap();
-    assert_eq!(event["run_id"], "run-sse-load");
-
-    let event_type = event["event_type"]
-      .as_str()
-      .expect("event_type should be present")
-      .to_string();
-    *event_counts.entry(event_type).or_default() += 1;
-  }
-
-  assert_eq!(event_counts.get("run_started"), Some(&1));
-  assert_eq!(event_counts.get("test_started"), Some(&2));
-  assert_eq!(
-    event_counts.get("entry_recorded"),
-    Some(&(entry_count_per_test * 2))
-  );
-  assert_eq!(event_counts.get("test_ended"), Some(&2));
-  assert_eq!(event_counts.get("run_ended"), Some(&1));
-
-  let tests = server.get_json("/runs/run-sse-load/tests").await["tests"].clone();
+  let tests = server.get_json("/runs/run-concurrent/tests").await["tests"].clone();
   let tests = tests.as_array().unwrap();
   assert_eq!(tests.len(), 2);
 
@@ -1998,12 +1786,12 @@ async fn sse_stream_delivers_interleaved_notifications_for_concurrent_test_load(
   assert_eq!(test_b["status"], "FAILED");
 
   let entries_a = server
-    .get_json("/runs/run-sse-load/tests/test-a/entries")
+    .get_json("/runs/run-concurrent/tests/test-a/entries")
     .await;
   assert_eq!(entries_a.as_array().unwrap().len(), entry_count_per_test);
 
   let entries_b = server
-    .get_json("/runs/run-sse-load/tests/test-b/entries")
+    .get_json("/runs/run-concurrent/tests/test-b/entries")
     .await;
   assert_eq!(entries_b.as_array().unwrap().len(), entry_count_per_test);
 }

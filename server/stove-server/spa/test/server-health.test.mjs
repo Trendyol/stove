@@ -25,12 +25,12 @@ const report = (healthy = true) => ({
     { name: "Storage", healthy, message: healthy ? "Database is responding." : "Database check failed." },
   ],
 });
-function mount(liveConnected = true) {
+function mount() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  return render(h(QueryClientProvider, { client }, h(ServerHealth, { liveConnected })));
+  return render(h(QueryClientProvider, { client }, h(ServerHealth)));
 }
 
-test("a connected stream does not mask unhealthy storage; refresh recovers", async () => {
+test("unhealthy storage is reported and can recover after refresh", async () => {
   let healthy = false;
   globalThis.fetch = async (url, init) => {
     assert.match(url, /\/api\/v1\/health$/);
@@ -46,7 +46,7 @@ test("a connected stream does not mask unhealthy storage; refresh recovers", asy
   fireEvent.click(trigger);
   healthy = true;
   fireEvent.click(view.getByRole("button", { name: "Check again", hidden: true }));
-  await waitFor(() => assert.ok(view.getByRole("button", { name: "Connected" })));
+  await waitFor(() => assert.ok(view.getByRole("button", { name: "Healthy" })));
   assert.ok(view.getByText("All checks passed."));
 });
 
@@ -57,8 +57,8 @@ test("failed refresh removes stale healthy checks, and can recover", async () =>
     return new Response(JSON.stringify(report()));
   };
   const view = mount();
-  await waitFor(() => assert.ok(view.getByRole("button", { name: "Connected" })));
-  fireEvent.click(view.getByRole("button", { name: "Connected" }));
+  await waitFor(() => assert.ok(view.getByRole("button", { name: "Healthy" })));
+  fireEvent.click(view.getByRole("button", { name: "Healthy" }));
   failing = true;
   fireEvent.click(view.getByRole("button", { name: "Check again", hidden: true }));
   await waitFor(() => assert.ok(view.getByRole("button", { name: "Health unavailable" })));
@@ -66,16 +66,7 @@ test("failed refresh removes stale healthy checks, and can recover", async () =>
   assert.equal(view.queryByText("All checks passed."), null);
   failing = false;
   fireEvent.click(view.getByRole("button", { name: "Check again", hidden: true }));
-  await waitFor(() => assert.ok(view.getByRole("button", { name: "Connected" })));
-});
-
-test("healthy server with disconnected stream reports degraded live updates", async () => {
-  globalThis.fetch = async () => new Response(JSON.stringify(report()));
-  const view = mount(false);
-  await waitFor(() => assert.ok(view.getByText("Database is responding.")));
-  assert.ok(view.getByRole("button", { name: "Reconnecting" }));
-  assert.ok(view.getByText(/Live event stream is disconnected/));
-  assert.equal(view.queryByText("All checks passed."), null);
+  await waitFor(() => assert.ok(view.getByRole("button", { name: "Healthy" })));
 });
 
 test("invalid health responses never become a green status", async () => {

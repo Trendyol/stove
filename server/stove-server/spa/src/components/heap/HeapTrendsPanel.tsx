@@ -15,13 +15,11 @@ const heapSeriesKey = (series: HeapTrendSeries) => `${series.source}:${series.ru
 
 export function HeapTrendsPanel({
   appName,
-  liveConnected,
   metadata,
   enabled,
   onInspect,
 }: {
   appName: string;
-  liveConnected: boolean;
   metadata: MetadataFilter | null;
   enabled: boolean;
   onInspect: InspectHeapRun;
@@ -32,7 +30,7 @@ export function HeapTrendsPanel({
     queryFn:
       metadata === null ? skipToken : ({ signal }) => api.heapTrends(appName, metadata, signal),
     enabled: enabled && metadata !== null,
-    refetchInterval: liveConnected ? false : 5000,
+    meta: { refresh: "manual" },
   });
   const report = query.data;
   const selected =

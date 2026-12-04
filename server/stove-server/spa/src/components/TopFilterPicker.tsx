@@ -6,10 +6,17 @@ export interface TopFilterPickerProps {
   metadataKey: string | null;
   value: string | null;
   values: readonly TopFilterValue[];
+  onOpen?: () => void;
   onChange: (value: string | null) => void;
 }
 
-export function TopFilterPicker({ metadataKey, value, values, onChange }: TopFilterPickerProps) {
+export function TopFilterPicker({
+  metadataKey,
+  value,
+  values,
+  onChange,
+  onOpen,
+}: TopFilterPickerProps) {
   if (metadataKey === null) return null;
   const options = [
     { value: "all", label: "All values" },
@@ -26,6 +33,7 @@ export function TopFilterPicker({ metadataKey, value, values, onChange }: TopFil
   }
   return (
     <SelectField
+      onOpen={onOpen}
       label={metadataLabel(metadataKey)}
       labelTitle={metadataKey}
       wrapperClassName="stove-top-filter"

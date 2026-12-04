@@ -18,7 +18,6 @@ export type ProfileView =
 
 export function DrillDownPanel({
   appName,
-  liveConnected = true,
   run,
   view,
   onViewChange,
@@ -28,7 +27,6 @@ export function DrillDownPanel({
   ...scope
 }: ProfileScope & {
   appName: string;
-  liveConnected?: boolean;
   run?: Run;
   tests: Test[];
   view: ProfileView;
@@ -44,7 +42,7 @@ export function DrillDownPanel({
   const memoryInspection = view.kind === "memory-inspection" ? view.run : undefined;
   const historicalRun = inspection?.run ?? memoryInspection;
   const [selectedEvidence, setEvidence] = useState<ProfileEvidence>("profiles");
-  const metrics = useApplicationMetrics(!historicalRun ? run?.id : undefined);
+  const metrics = useApplicationMetrics(view.kind === "run" ? run?.id : undefined);
   const evidence = selectedEvidence === "metrics" && !metrics.data ? "profiles" : selectedEvidence;
   let title = "Drill Down";
   if (inspection) title = "Historical run profile";
@@ -157,7 +155,6 @@ export function DrillDownPanel({
       <div hidden={!showMemoryHistory}>
         <HeapTrendsPanel
           appName={appName}
-          liveConnected={liveConnected}
           metadata={metadata}
           enabled={showMemoryHistory}
           onInspect={(run, trigger) => {

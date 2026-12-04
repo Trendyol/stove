@@ -13,6 +13,7 @@ type MetricFocus = NonNullable<EvidenceLocation["metrics"]>;
 
 export function useApplicationMetrics(runId?: string) {
   return useQuery({
+    meta: { refresh: "onFinish" },
     queryKey: applicationMetricsKeys.detail(runId),
     queryFn:
       runId === undefined ? skipToken : ({ signal }) => api.applicationMetrics(runId, signal),

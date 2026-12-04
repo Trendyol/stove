@@ -62,7 +62,7 @@ export function RunProfile({
     queryKey: ["profiles", runId, parameters.toString()],
     queryFn: ({ signal }) => api.profiles(runId, parameters, signal),
     enabled,
-    refetchInterval: enabled && live ? 5000 : false,
+    meta: { refresh: live ? "evidence" : "manual" },
   });
   const series = query.data?.series ?? [];
   const services = [...new Set(series.map((s) => s.service))].sort();
@@ -129,17 +129,14 @@ export function RunProfile({
             onChange={setTestId}
           />
         )}
-        <div className="profile-refresh">
-          <button
-            type="button"
-            className="profile-button"
-            disabled={query.isFetching}
-            onClick={() => void query.refetch()}
-          >
-            <Icon name="activity" /> Refresh
-          </button>
-          {live && <span>Updates every 5s</span>}
-        </div>
+        <button
+          type="button"
+          className="profile-button"
+          disabled={query.isFetching}
+          onClick={() => void query.refetch()}
+        >
+          <Icon name="refresh" /> Refresh
+        </button>
       </div>
       {packageControl}
       {correlation && (

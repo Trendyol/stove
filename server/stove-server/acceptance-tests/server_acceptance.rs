@@ -746,7 +746,7 @@ async fn postgres_server_runs_migrations_jsonb_filters_retention_and_admin_in_te
 }
 
 #[tokio::test]
-async fn two_postgres_pods_share_ordered_live_events_deduplication_and_retention() -> Result<()> {
+async fn two_postgres_pods_share_committed_evidence_deduplication_and_retention() -> Result<()> {
   let database = PostgresTestDatabase::start().await?;
   let (first, second) = tokio::try_join!(
     RunningStove::start_postgres(&database.url, Some(5)),
@@ -754,10 +754,6 @@ async fn two_postgres_pods_share_ordered_live_events_deduplication_and_retention
   )?;
   let mut first_grpc = first.grpc_client().await?;
   let mut second_grpc = second.grpc_client().await?;
-  let mut first_sse = SseStream::connect(&first, None).await?;
-  let mut second_sse = SseStream::connect(&second, None).await?;
-  let mut shared_events = Vec::new();
-
   let started = identified(
     run_started(
       "distributed-run",
@@ -772,11 +768,10 @@ async fn two_postgres_pods_share_ordered_live_events_deduplication_and_retention
   assert!(ack.accepted);
   assert!(!ack.duplicate);
 
-  let (live_id, live) = next_shared_sse_frame(&mut first_sse, &mut second_sse).await?;
-  assert_eq!(live["run_id"], "distributed-run");
-  assert_eq!(live["event_type"], "run_started");
-  assert_eq!(live["seq"], live_id);
-  shared_events.push((live_id, live));
+  assert_eq!(
+    second.get_json("/runs/distributed-run").await?["status"],
+    "RUNNING"
+  );
 
   for sequence in [1, 3] {
     let invalid = identified(
@@ -807,9 +802,13 @@ async fn two_postgres_pods_share_ordered_live_events_deduplication_and_retention
     )],
   )
   .await?;
-  let test_started = next_shared_sse_frame(&mut first_sse, &mut second_sse).await?;
-  assert_eq!(test_started.1["event_type"], "test_started");
-  shared_events.push(test_started);
+  let entries_path = "/runs/distributed-run/tests/distributed-test/entries";
+  assert_eq!(
+    first
+      .get_json("/runs/distributed-run/tests/distributed-test")
+      .await?["status"],
+    "RUNNING"
+  );
 
   let failed = identified(
     failed_entry("distributed-run", "distributed-test", 1_704_067_202),
@@ -817,10 +816,7 @@ async fn two_postgres_pods_share_ordered_live_events_deduplication_and_retention
     3,
   );
   first_grpc.send_event(failed.clone()).await?;
-  let failed_live = next_shared_sse_frame(&mut first_sse, &mut second_sse).await?;
-  assert_eq!(failed_live.1["event_type"], "entry_recorded");
-  assert_eq!(failed_live.1["payload"]["result"], "FAILED");
-  shared_events.push(failed_live);
+  assert_eq!(second.get_json(entries_path).await?[0]["result"], "FAILED");
 
   let duplicate = second_grpc.send_event(failed).await?.into_inner();
   assert!(duplicate.accepted);
@@ -839,19 +835,8 @@ async fn two_postgres_pods_share_ordered_live_events_deduplication_and_retention
       4,
     ))
     .await?;
-  let passing_live = next_shared_sse_frame(&mut first_sse, &mut second_sse).await?;
-  assert_eq!(passing_live.1["event_type"], "entry_recorded");
-  assert_eq!(passing_live.1["payload"]["result"], "PASSED");
-  shared_events.push(passing_live);
-
-  let mut replay = SseStream::connect(&first, Some(live_id)).await?;
-  for expected in shared_events.iter().skip(1) {
-    assert_eq!(&replay.next().await?, expected);
-  }
-
-  let last_live_id =
-    assert_concurrent_live_delivery(&first_grpc, &second_grpc, &mut first_sse, &mut second_sse)
-      .await?;
+  assert_eq!(first.get_json(entries_path).await?[0]["result"], "PASSED");
+  assert_concurrent_ingestion(&first_grpc, &second_grpc, &second).await?;
 
   assert_eq!(
     first.get_json("/runs/distributed-run").await?["metadata"]["team"],
@@ -875,8 +860,6 @@ async fn two_postgres_pods_share_ordered_live_events_deduplication_and_retention
   );
 
   drop(first_grpc);
-  drop(first_sse);
-  drop(replay);
   drop(first);
 
   send_events(
@@ -902,13 +885,6 @@ async fn two_postgres_pods_share_ordered_live_events_deduplication_and_retention
   )
   .await?;
 
-  let test_ended = second_sse.next().await?;
-  assert_eq!(test_ended.1["event_type"], "test_ended");
-  assert!(test_ended.0 > last_live_id);
-  let run_ended = second_sse.next().await?;
-  assert_eq!(run_ended.1["event_type"], "run_ended");
-  assert!(run_ended.0 > test_ended.0);
-
   let run = second.get_json("/runs/distributed-run").await?;
   assert_eq!(run["status"], "PASSED");
   let entries = second
@@ -932,7 +908,6 @@ async fn postgres_http_and_grpc_batches_roll_back_and_replay_across_pods() -> Re
   )?;
   let run = "grouped";
   let test = "retried-assertion";
-  let mut stream = SseStream::connect(&second, None).await?;
   let mut span = failed_span(run);
   if let Some(proto::dashboard_event::Event::SpanRecorded(s)) = &mut span.event {
     s.attributes.clear(); // Attribution must come from the entry written in this group.
@@ -974,7 +949,7 @@ async fn postgres_http_and_grpc_batches_roll_back_and_replay_across_pods() -> Re
     .with_client(|db| {
       let counts = db.query_one(
         "SELECT (SELECT count(*) FROM dashboard_event_inbox), (SELECT count(*) FROM entries),
-              (SELECT count(*) FROM tests), (SELECT count(*) FROM live_events)",
+              (SELECT count(*) FROM tests), (SELECT count(*) FROM runs)",
         &[],
       )?;
       for (index, expected) in [1, 0, 0, 1].into_iter().enumerate() {
@@ -998,23 +973,10 @@ async fn postgres_http_and_grpc_batches_roll_back_and_replay_across_pods() -> Re
     assert_eq!((&*ack.event_id, ack.sequence), ("span", 5));
   }
   assert_ne!(a.duplicate, b.duplicate);
-  let mut previous = 0;
-  for kind in [
-    "run_started",
-    "test_started",
-    "entry_recorded",
-    "entry_recorded",
-    "span_recorded",
-  ] {
-    let (id, event) = stream.next().await?;
-    assert!(id > previous);
-    assert_eq!(event["seq"], id);
-    assert_eq!(event["event_type"], kind);
-    if kind == "span_recorded" {
-      assert_eq!(event["payload"]["test_id"], test);
-    }
-    previous = id;
-  }
+  let spans = second
+    .get_json(&format!("/runs/{run}/tests/{test}/spans"))
+    .await?;
+  assert_eq!(spans.as_array().map(Vec::len), Some(1));
   let entries = second
     .get_json(&format!("/runs/{run}/tests/{test}/entries"))
     .await?;
@@ -1061,48 +1023,11 @@ fn identified(
   event
 }
 
-struct SseStream {
-  response: reqwest::Response,
-  buffer: String,
-}
-
-impl SseStream {
-  async fn connect(stove: &RunningStove, last_event_id: Option<u64>) -> Result<Self> {
-    let mut request = stove.client.get(stove.api_url("/events/stream"));
-    if let Some(last_event_id) = last_event_id {
-      request = request.header("Last-Event-ID", last_event_id);
-    }
-    let response = request.send().await?;
-    anyhow::ensure!(
-      response.status().is_success(),
-      "SSE endpoint is unavailable"
-    );
-    Ok(Self {
-      response,
-      buffer: String::new(),
-    })
-  }
-
-  async fn next(&mut self) -> Result<(u64, Value)> {
-    next_sse_frame(&mut self.response, &mut self.buffer).await
-  }
-}
-
-async fn next_shared_sse_frame(
-  first: &mut SseStream,
-  second: &mut SseStream,
-) -> Result<(u64, Value)> {
-  let (first_event, second_event) = tokio::try_join!(first.next(), second.next())?;
-  assert_eq!(first_event, second_event);
-  Ok(first_event)
-}
-
-async fn assert_concurrent_live_delivery(
+async fn assert_concurrent_ingestion(
   first_grpc: &DashboardEventServiceClient<Channel>,
   second_grpc: &DashboardEventServiceClient<Channel>,
-  first_sse: &mut SseStream,
-  second_sse: &mut SseStream,
-) -> Result<u64> {
+  reader: &RunningStove,
+) -> Result<()> {
   const EVENT_COUNT: usize = 32;
 
   let mut sends = tokio::task::JoinSet::new();
@@ -1113,13 +1038,13 @@ async fn assert_concurrent_live_delivery(
       second_grpc.clone()
     };
     sends.spawn(async move {
-      let run_id = format!("live-load-{index}");
+      let run_id = format!("concurrent-{index}");
       let event_id = format!("00000000-0000-4000-9000-{index:012}");
       client
         .send_event(identified(
           run_started(
             &run_id,
-            "distributed-live-load",
+            "distributed-concurrent",
             1_704_068_000 + index as i64,
             &[],
           ),
@@ -1131,51 +1056,21 @@ async fn assert_concurrent_live_delivery(
     });
   }
   while let Some(result) = sends.join_next().await {
-    let acknowledgement = result.context("join concurrent live-event sender")??;
+    let acknowledgement = result.context("join concurrent sender")??;
     assert!(acknowledgement.accepted);
     assert!(!acknowledgement.duplicate);
   }
 
-  let mut previous_id = 0;
-  let mut run_ids = BTreeSet::new();
-  for _ in 0..EVENT_COUNT {
-    let (id, event) = next_shared_sse_frame(first_sse, second_sse).await?;
-    assert!(id > previous_id, "live-event IDs must be strictly ordered");
-    assert_eq!(event["seq"], id);
-    assert_eq!(event["event_type"], "run_started");
-    run_ids.insert(event["run_id"].as_str().unwrap_or_default().to_string());
-    previous_id = id;
-  }
-  assert_eq!(run_ids.len(), EVENT_COUNT);
-  Ok(previous_id)
-}
-
-async fn next_sse_frame(
-  response: &mut reqwest::Response,
-  buffer: &mut String,
-) -> Result<(u64, Value)> {
-  tokio::time::timeout(Duration::from_secs(10), async {
-    loop {
-      if let Some(boundary) = buffer.find("\n\n") {
-        let frame = buffer[..boundary].to_string();
-        buffer.drain(..boundary + 2);
-        if let Some(data) = frame.lines().find_map(|line| line.strip_prefix("data: ")) {
-          let id = frame
-            .lines()
-            .find_map(|line| line.strip_prefix("id: "))
-            .context("SSE event has an id")?
-            .parse()
-            .context("parse SSE event id")?;
-          let data = serde_json::from_str(data).context("parse SSE data")?;
-          return Ok((id, data));
-        }
-      }
-      let chunk = response.chunk().await?.context("SSE stream ended")?;
-      buffer.push_str(&String::from_utf8_lossy(&chunk));
-    }
-  })
-  .await
-  .context("wait for cross-pod SSE event")?
+  let page = reader
+    .get_json("/runs?app=distributed-concurrent&limit=100")
+    .await?;
+  assert_eq!(
+    run_ids(&page["runs"]),
+    (0..EVENT_COUNT)
+      .map(|i| format!("concurrent-{i}"))
+      .collect()
+  );
+  Ok(())
 }
 
 async fn assert_exact_concurrent_retention(
@@ -1714,14 +1609,12 @@ async fn real_server_expires_idle_runs_without_further_ingestion() -> Result<()>
 }
 
 #[tokio::test]
-async fn two_pods_delete_once_and_share_notifications_and_idle_settings() -> Result<()> {
+async fn two_pods_share_idle_expiry_and_settings() -> Result<()> {
   let database = PostgresTestDatabase::start().await?;
   let (first, second) = tokio::try_join!(
     RunningStove::start_postgres(&database.url, Some(0)),
     RunningStove::start_postgres(&database.url, Some(0)),
   )?;
-  let mut first_sse = SseStream::connect(&first, None).await?;
-  let mut second_sse = SseStream::connect(&second, None).await?;
   first
     .request_json(
       Method::PUT,
@@ -1739,8 +1632,10 @@ async fn two_pods_delete_once_and_share_notifications_and_idle_settings() -> Res
     [run_started("cancelled-ci", "app", 1_704_067_200, &[])],
   )
   .await?;
-  let (_, start) = next_shared_sse_frame(&mut first_sse, &mut second_sse).await?;
-  assert_eq!(start["event_type"], "run_started");
+  assert_eq!(
+    second.get_json("/runs/cancelled-ci").await?["status"],
+    "RUNNING"
+  );
   tokio::time::timeout(Duration::from_secs(70), async {
     loop {
       if second.get_json("/runs/cancelled-ci").await?.is_null() {
@@ -1751,24 +1646,20 @@ async fn two_pods_delete_once_and_share_notifications_and_idle_settings() -> Res
   })
   .await
   .context("pods did not expire the idle run")??;
-  let (_, expired) = next_shared_sse_frame(&mut first_sse, &mut second_sse).await?;
-  assert_eq!(expired["event_type"], "run_deleted");
-  assert_eq!(expired["run_id"], "cancelled-ci");
-  let database_url = database.url.clone();
-  tokio::task::spawn_blocking(move || -> Result<()> {
-    let mut client = postgres::Client::connect(&database_url, postgres::NoTls)?;
-    assert_eq!(
-      client
-        .query_one(
-          "SELECT count(*) FROM live_events WHERE event_type = 'run_deleted'",
+  assert!(first.get_json("/runs/cancelled-ci").await?.is_null());
+  database
+    .with_client(|db| {
+      assert_eq!(
+        db.query_one(
+          "SELECT count(*) FROM dashboard_event_inbox WHERE run_id = 'cancelled-ci'",
           &[]
         )?
         .get::<_, i64>(0),
-      1
-    );
-    Ok(())
-  })
-  .await??;
+        0
+      );
+      Ok(())
+    })
+    .await?;
   first
     .request_json(
       Method::PUT,

@@ -25,9 +25,6 @@ globalThis.document = dom.window.document;
 globalThis.localStorage = dom.window.localStorage;
 globalThis.HTMLElement = dom.window.HTMLElement;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-globalThis.EventSource = class {
-  close() {}
-};
 globalThis.confirm = () => true;
 setupCombobox(dom.window);
 const jiti = createJiti(import.meta.url, { jsx: { runtime: "automatic" }, fsCache: false });
@@ -492,7 +489,7 @@ test("failed evidence lists expose a retry that recovers the same query", async 
   const { dashboardQueries } = await jiti.import("../src/api/dashboard-queries.ts");
   t.mock.method(api, "getEntries", async () => { throw new Error("Evidence unavailable"); });
   const { result } = mount(() => useDashboardListQuery({
-    query: dashboardQueries.entries("run-1", "test-1"), liveConnected: true, pollWhileDisconnected: false,
+    query: dashboardQueries.entries("run-1", "test-1"), running: false,
   }));
   await waitFor(() => assert.equal(result.current.kind, "error"));
   api.getEntries.mock.mockImplementation(async () => [entry]);
@@ -623,7 +620,7 @@ test("refreshed first page restores pagination after previously reaching the end
   await waitFor(() => assert.equal(result.current.hasOlderRuns, true));
 });
 
-test("retrying a failed test page keeps loaded tests and resumes at the same cursor", async (t) => {
+test("a failed next test page retries the same cursor and can go back", async (t) => {
   dashboardApi(t);
   const cursors = [];
   api.getTests.mock.mockImplementation(async (_, { cursor }) => {
@@ -634,13 +631,15 @@ test("retrying a failed test page keeps loaded tests and resumes at the same cur
   });
   const { result } = mount(useAppData);
   await waitFor(() => assert.equal(result.current.testBrowser.hasMore, true));
-  act(() => result.current.testBrowser.loadMore());
+  act(() => result.current.testBrowser.nextPage());
   await waitFor(() => assert.equal(result.current.testBrowser.error?.message, "page unavailable"));
-  assert.equal(result.current.tests.length, 1);
+  assert.equal(result.current.testBrowser.hasPrevious, true);
   act(() => result.current.testBrowser.retry());
-  await waitFor(() => assert.equal(result.current.tests.length, 2));
+  await waitFor(() => assert.equal(result.current.tests[0]?.id, "next"));
   assert.deepEqual(cursors, [undefined, "more", "more"]);
   assert.equal(result.current.testBrowser.hasMore, false);
+  act(() => result.current.testBrowser.previousPage());
+  await waitFor(() => assert.equal(result.current.tests[0]?.id, testRecord.id));
 });
 
 test("older-page errors recover locally and do not poison another filter", async (t) => {
@@ -707,55 +706,27 @@ test("refetch updates older pages after missed completion and deletion events", 
   assert.equal(result.current.runs.some(r => r.id === "deleted"), false);
 });
 
-test("a late older page cannot overwrite a run completion event", async (t) => {
-  dashboardApi(t);
-  const { applyLiveDashboardEvents } = await jiti.import("../src/api/live-cache.ts");
-  const pending = deferred();
-  api.getRuns.mock.mockImplementation(async ({ cursor }) => cursor ? pending.promise : { runs: [{ ...run, status: "RUNNING" }], next_cursor: "older" });
-  const { result, client } = mount(useAppData);
-  await waitFor(() => assert.equal(result.current.hasOlderRuns, true));
-  act(() => result.current.loadOlderRuns());
-  await waitFor(() => assert.equal(result.current.loadingOlderRuns, true));
-  api.getRuns.mock.mockImplementation(async () => ({ runs: [{ ...run, status: "PASSED" }], next_cursor: null }));
-  await act(async () => {
-    applyLiveDashboardEvents(client, [{ seq: 1, event_type: "run_ended", run_id: run.id, payload: { status: "PASSED", ended_at: run.started_at, total_tests: 1, passed: 1, failed: 0, duration_ms: 100 } }]);
-    pending.resolve({ runs: [{ ...run, status: "RUNNING" }], next_cursor: null });
-  });
-  await waitFor(() => assert.equal(result.current.loadingOlderRuns, false));
-  assert.equal(result.current.runs.find(r => r.id === run.id).status, "PASSED");
-});
 
-test("test pages retry, refresh cursors, and query filters on the server", async (t) => {
+test("test refresh reads only the current cursor and changing the search resets it", async (t) => {
   const { useTestPages } = await jiti.import("../src/hooks/useTestPages.ts");
-  let failOlder = true;
-  let refreshed = false;
   const requests = [];
-  t.mock.method(api, "getTests", async (runId, options) => {
-    requests.push({runId, ...options});
-    if (options.search) return testPage([{...testRecord, id:"outside-first-page"}]);
-    if (!options.cursor) return testPage([testRecord], refreshed ? "fresh-cursor" : "old-cursor", 2);
-    if (failOlder) throw new Error("Older tests unavailable");
-    return testPage([{...testRecord, id:refreshed ? "fresh-test" : "old-test"}], null, 2);
+  t.mock.method(api, "getTests", async (_, {cursor, search}) => {
+    requests.push([cursor, search]);
+    return testPage([{...testRecord, id: search || cursor || "first"}], cursor ? null : "second");
   });
-  const { result, client } = mount(() => {
+  const {result, client} = mount(() => {
     const [search, setSearch] = useState("");
-    return {...useTestPages("run-1", {search}, true), setSearch};
+    return {...useTestPages("run-1", {search}), setSearch};
   });
-  await waitFor(() => assert.equal(result.current.tests.length, 1));
-  act(() => result.current.loadMore());
-  await waitFor(() => assert.equal(result.current.isFetchNextPageError, true));
-  assert.equal(result.current.tests.length, 1);
-  failOlder = false;
-  act(() => result.current.loadMore());
-  await waitFor(() => assert.equal(result.current.tests.length, 2));
-  refreshed = true;
-  await act(async () => client.invalidateQueries({queryKey:["tests", "run-1"]}));
-  await waitFor(() => assert.ok(result.current.tests.some(test => test.id === "fresh-test")));
-  assert.equal(requests[requests.length - 1].cursor, "fresh-cursor");
-  act(() => result.current.setSearch("outside"));
-  await waitFor(() => assert.equal(result.current.tests[0]?.id, "outside-first-page"));
-  assert.equal(requests[requests.length - 1].search, "outside");
-  assert.equal(requests[requests.length - 1].cursor, undefined);
+  await waitFor(() => assert.equal(result.current.tests[0]?.id, "first"));
+  act(() => result.current.nextPage());
+  await waitFor(() => assert.equal(result.current.tests[0]?.id, "second"));
+  requests.length = 0;
+  await act(async () => client.refetchQueries({type:"active",queryKey:["tests","run-1"]}));
+  assert.deepEqual(requests, [["second",""]]);
+  act(() => result.current.setSearch("other"));
+  await waitFor(() => assert.equal(result.current.tests[0]?.id, "other"));
+  assert.deepEqual(requests.at(-1), [undefined,"other"]);
 });
 
 test("selected tests remain available outside the loaded page", async (t) => {

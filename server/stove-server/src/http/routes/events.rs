@@ -99,7 +99,6 @@ mod tests {
   use super::*;
   use crate::http::server::create_router;
   use crate::ingest::EventIngestor;
-  use crate::sse::manager::SseManager;
   use crate::storage::repository::Repository;
 
   async fn spawn_server() -> (String, Arc<Repository>) {
@@ -110,10 +109,8 @@ mod tests {
     batching: crate::config::EventBatching,
   ) -> (String, Arc<Repository>) {
     let repository = Arc::new(Repository::connect_sqlite(":memory:", &equal_retention(1)).unwrap());
-    let sse_manager = Arc::new(SseManager::new());
-    let ingestor =
-      EventIngestor::new(repository.clone(), sse_manager.clone()).with_batching(batching);
-    let router = create_router(repository.clone(), sse_manager, ingestor);
+    let ingestor = EventIngestor::new(repository.clone()).with_batching(batching);
+    let router = create_router(repository.clone(), ingestor);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move {
@@ -203,7 +200,8 @@ mod tests {
         .send()
     };
     assert_eq!(post(&[&first, &second]).await.unwrap().status(), 400);
-    assert_eq!(repository.latest_live_event_id().unwrap(), 1);
+    assert!(repository.get_run("run-batch").unwrap().is_some());
+    assert!(repository.get_test("run-batch", "test").unwrap().is_none());
     second.event = Some(proto::dashboard_event::Event::TestStarted(
       proto::TestStartedEvent {
         test_id: "test".into(),
@@ -219,7 +217,7 @@ mod tests {
       assert_eq!(ack.sequence, 2);
       assert_eq!(ack.duplicate, duplicate);
     }
-    assert_eq!(repository.latest_live_event_id().unwrap(), 2);
+    assert_eq!(repository.storage_stats().unwrap().evidence.tests, 1);
   }
 
   #[tokio::test]
@@ -242,7 +240,7 @@ mod tests {
         .unwrap();
       assert_eq!(response.status(), 400);
     }
-    assert_eq!(repository.latest_live_event_id().unwrap(), 0);
+    assert!(repository.get_run("run-batch").unwrap().is_none());
 
     let response = reqwest::Client::new()
       .post(format!("{base}/api/v1/events"))
@@ -354,12 +352,8 @@ mod tests {
   #[tokio::test]
   async fn swagger_ui_documents_protobuf_ingestion() {
     let repository = Arc::new(Repository::connect_sqlite(":memory:", &equal_retention(1)).unwrap());
-    let sse_manager = Arc::new(SseManager::new());
-    let ingestor = EventIngestor::new(repository.clone(), sse_manager.clone());
-    let router = axum::Router::new().nest(
-      "/gateway/stove",
-      create_router(repository, sse_manager, ingestor),
-    );
+    let ingestor = EventIngestor::new(repository.clone());
+    let router = axum::Router::new().nest("/gateway/stove", create_router(repository, ingestor));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base_url = format!("http://{}/gateway/stove", listener.local_addr().unwrap());
     tokio::spawn(async move {
@@ -401,7 +395,7 @@ mod tests {
       "binary"
     );
     assert_eq!(document["servers"][0]["url"], "..");
-    assert_eq!(document["paths"].as_object().unwrap().len(), 42);
+    assert_eq!(document["paths"].as_object().unwrap().len(), 41);
     assert!(document["paths"]["/api/v1/runs/{run_id}/heap-diagnostics"]["get"].is_object());
     assert!(document["paths"]["/api/v1/apps/{app_name}/heap-trends"]["get"].is_object());
     assert!(document["paths"]["/api/v1/runs/metadata"]["get"].is_object());
@@ -413,7 +407,7 @@ mod tests {
     assert!(document["paths"]["/metrics"]["get"].is_object());
     assert!(document["paths"]["/api/v1/runs"].is_object());
     assert!(document["paths"]["/api/v1/admin/status"].is_object());
-    assert!(document["paths"]["/api/v1/events/stream"].is_object());
+    assert!(document["paths"]["/api/v1/events/stream"].is_null());
 
     let ui = client
       .get(format!("{base_url}/swagger-ui/swagger-initializer.js"))

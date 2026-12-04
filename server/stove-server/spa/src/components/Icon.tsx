@@ -3,6 +3,7 @@ export type IconName =
   | "chevron"
   | "flow"
   | "mock"
+  | "refresh"
   | "search"
   | "snapshot"
   | "trace"
@@ -44,6 +45,12 @@ export function Icon({ name, className = "h-4 w-4" }: IconProps) {
         <>
           <path d="M4 7h7M13 7h7M4 17h7M13 17h7" />
           <path d="m8 4 3 3-3 3M16 14l-3 3 3 3" />
+        </>
+      )}
+      {name === "refresh" && (
+        <>
+          <path d="M20 7v5h-5" />
+          <path d="M20 12a8 8 0 1 0-2.4 5.7M20 12a8 8 0 0 0-2.4-5.7" />
         </>
       )}
       {name === "search" && (

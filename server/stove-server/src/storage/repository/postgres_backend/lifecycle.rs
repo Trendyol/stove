@@ -1,8 +1,6 @@
 use super::super::lifecycle::{IdleTimeout, SWEEP_BATCH_SIZE};
 use super::PostgresBackend;
-use super::distributed::{PendingEvent, append_locked_live_events, lock_live_event_order};
 use crate::error::{AppError, Result};
-use crate::ingest::LiveDashboardEvent;
 use crate::storage::schema::postgres::{dashboard_settings, runs};
 use diesel::connection::SimpleConnection;
 use diesel::prelude::*;
@@ -143,18 +141,5 @@ fn delete_idle_run(conn: &mut PgConnection, run_id: &str, cutoff: &str) -> Resul
       .filter(runs::last_activity_at.le(cutoff)),
   )
   .execute(conn)?;
-  if changed > 0 {
-    // The nullable outbox reference lets this notification outlive the deleted run.
-    let live = LiveDashboardEvent::run_deleted(run_id);
-    lock_live_event_order(conn)?;
-    append_locked_live_events(
-      conn,
-      &[PendingEvent {
-        id: uuid::Uuid::new_v4().to_string(),
-        sequence: None,
-        live,
-      }],
-    )?;
-  }
   Ok(changed)
 }

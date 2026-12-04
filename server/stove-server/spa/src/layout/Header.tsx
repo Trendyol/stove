@@ -1,8 +1,14 @@
 import type { MouseEventHandler } from "react";
 import stoveMarkUrl from "../assets/stove-mark.svg";
 import { ConnectAgentButton } from "../components/agent-connection/AgentConnectionProvider";
+import { Icon } from "../components/Icon";
 import { ServerHealth } from "../components/ServerHealth";
 import { VersionMismatchWarning } from "../components/VersionMismatchWarning";
+import {
+  type RefreshScope,
+  refreshSeconds,
+  useDashboardRefresh,
+} from "../hooks/useDashboardRefresh";
 import { useTheme } from "../hooks/useTheme";
 import { isDemo } from "../utils/demo-mode";
 import { appPath } from "../utils/location";
@@ -11,14 +17,14 @@ import type { VersionMismatchSummary } from "../utils/version-mismatch";
 
 interface HeaderProps {
   activeRoute: StoveRoute;
-  liveConnected: boolean;
+  refreshScope?: RefreshScope;
   versionMismatchSummary: VersionMismatchSummary | null;
   onNavigateAdmin: MouseEventHandler<HTMLAnchorElement>;
 }
 
 export function Header({
   activeRoute,
-  liveConnected,
+  refreshScope,
   versionMismatchSummary,
   onNavigateAdmin,
 }: HeaderProps) {
@@ -42,7 +48,8 @@ export function Header({
           <VersionMismatchWarning summary={versionMismatchSummary} />
         ) : null}
         <ConnectAgentButton />
-        <ServerHealth liveConnected={liveConnected} />
+        {refreshScope && <RefreshControls scope={refreshScope} />}
+        <ServerHealth />
         <a
           aria-current={activeRoute === "admin" ? "page" : undefined}
           className={`stove-topbar-link stove-focus-ring ${activeRoute === "admin" ? "is-active" : ""}`}
@@ -90,5 +97,40 @@ export function Header({
         </button>
       </div>
     </header>
+  );
+}
+
+function RefreshControls({ scope }: { scope: RefreshScope }) {
+  const { seconds, refreshing, refreshNow, setSeconds } = useDashboardRefresh(scope);
+  return (
+    <fieldset className="stove-refresh-controls" aria-label="Dashboard refresh">
+      <button
+        type="button"
+        className="stove-topbar-link stove-focus-ring"
+        aria-label="Refresh now"
+        title="Refresh now"
+        disabled={refreshing}
+        onClick={refreshNow}
+      >
+        <Icon name="refresh" />
+        <span>Refresh now</span>
+      </button>
+      <select
+        className="stove-focus-ring"
+        aria-label="Auto-refresh interval"
+        title="Auto-refresh interval"
+        value={seconds}
+        onChange={(event) => {
+          const value = refreshSeconds.find((s) => String(s) === event.target.value);
+          if (value !== undefined) setSeconds(value);
+        }}
+      >
+        {refreshSeconds.map((s) => (
+          <option key={s} value={s}>
+            {s ? `${s}s` : "Off"}
+          </option>
+        ))}
+      </select>
+    </fieldset>
   );
 }

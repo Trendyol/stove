@@ -3,24 +3,6 @@ import type { components } from "./generated/schema";
 
 export type { Status };
 
-export const EVENT_TYPE = {
-  RUN_DELETED: "run_deleted",
-  RUN_STARTED: "run_started",
-  RUN_ENVIRONMENT: "run_environment",
-  RUN_ENDED: "run_ended",
-  APPLICATION_METRICS: "application_metrics",
-  HEAP_DIAGNOSTICS: "heap_diagnostics",
-  TEST_STARTED: "test_started",
-  TEST_ENDED: "test_ended",
-  ENTRY_RECORDED: "entry_recorded",
-  SPAN_RECORDED: "span_recorded",
-  SNAPSHOT: "snapshot",
-  MOCK_INTERACTION: "mock_interaction",
-  MOCK_WARNING: "mock_warning",
-} as const satisfies { [Type in EventType as Uppercase<Type>]: Type };
-
-export type EventType = LiveDashboardEvent["event_type"];
-
 // REST shapes are owned by the Rust OpenAPI contract.
 export type AppSummary = components["schemas"]["AppSummary"];
 export type RunPage = components["schemas"]["RunPage"];
@@ -53,13 +35,6 @@ export type PurgePreviewRequest = components["schemas"]["PurgePreviewRequest"];
 export type PurgeRequest = components["schemas"]["PurgeRequest"];
 
 export type DatabaseQueryRequest = components["schemas"]["DatabaseQueryRequest"];
-
-// Preserve each generated union variant while making its envelope and payload readonly.
-type ReadonlyEvent<Event> = { readonly [Field in keyof Event]: Readonly<Event[Field]> };
-
-export type LiveDashboardEvent = ReadonlyEvent<components["schemas"]["LiveDashboardEvent"]>;
-export type LiveEventOf<Type extends EventType> = Extract<LiveDashboardEvent, { event_type: Type }>;
-export type LivePayloads = { [Type in EventType]: LiveEventOf<Type>["payload"] };
 
 export type FocusedEvidence = components["schemas"]["FocusedEvidence"];
 export type EvidenceTarget = components["schemas"]["EvidenceTarget"];

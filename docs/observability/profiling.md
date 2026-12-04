@@ -313,8 +313,7 @@ Both HTTP clients use the server's HTTP port, **4040** by default. An ingress ty
 | `POST /ingest?format=jfr&name=…&from=…&until=…&sampleRate=…` | `multipart/form-data` with its boundary, JFR and optional label parts; HTTP 200 on success | Pyroscope Java uploader |
 | `GET /api/v1/runs/{run_id}/profiles` | JSON profile report | Drill Down and API clients |
 | `GET /api/v1/health` | Server health response | Deployment verification |
-| `GET /api/v1/events/stream` | Server-sent events; preserve streaming behavior | Live dashboard updates |
-| `/`, UI assets, and other `/api/v1/*` routes | Existing dashboard routes | Browser |
+| `/`, UI assets, and other `/api/v1/*` routes | Dashboard assets and REST reads for the selected run | Browser |
 | `/mcp` | Existing MCP endpoint | Agent clients |
 
 Apply any public prefix to **all** of these routes. With a base URL of `https://stove.example.internal/observe`, uploads go to `/observe/ingest` and `/observe/api/v1/events`. Configure the server with:
@@ -396,7 +395,7 @@ Package filtering happens before the stack and method display limits. The graph 
 
 The flame graph places callers at the top and deeper calls below. Width shows sampled cost, and color distinguishes methods; color is not a severity score. Hover or focus a frame to inspect its name, value, total share, and available source location. Narrow frames and very deep levels can be hidden at a given zoom; zoom further to inspect them.
 
-**Self** excludes callees; **Total** includes them. **Stack records** counts aggregated records, not an exact number of method calls. CPU totals across threads can exceed the recording's wall-clock duration. Live runs refresh every five seconds; this is separate from the profiler's upload interval.
+**Self** excludes callees; **Total** includes them. **Stack records** counts aggregated records, not an exact number of method calls. CPU totals across threads can exceed the recording's wall-clock duration. Live runs use the refresh interval selected in the dashboard header (five seconds by default). This does not change the profiler's upload interval.
 
 **Graph coverage** describes the fraction of the total represented by returned stacks. The API returns at most 200 stacks per series; omitted stack values still contribute to method totals. The table contains at most 20 returned hotspots, so reordering it does not fetch a complete ranking of every method. Check coverage and truncation before treating an empty search as evidence that a method did no work.
 

@@ -1,9 +1,7 @@
 use super::*;
 #[cfg(test)]
 use crate::storage::repository::equal_retention;
-use crate::{
-  ingest::EventIngestor, proto, sse::manager::SseManager, storage::repository::Repository,
-};
+use crate::{ingest::EventIngestor, proto, storage::repository::Repository};
 use prometheus::TextEncoder;
 use std::time::Instant;
 
@@ -47,7 +45,7 @@ fn pending_events_and_failed_work_are_cleaned_up_on_drop() {
 #[test]
 fn pending_ingestion_age_exposes_a_blocked_database_writer() {
   let repository = Arc::new(Repository::connect_sqlite(":memory:", &equal_retention(0)).unwrap());
-  let ingestor = EventIngestor::new(repository.clone(), Arc::new(SseManager::new()));
+  let ingestor = EventIngestor::new(repository.clone());
   let handle = repository.with_write_db_locked(|_| {
     let handle = std::thread::spawn(move || {
       ingestor.ingest(&proto::DashboardEvent {
@@ -92,13 +90,11 @@ fn pending_ingestion_age_exposes_a_blocked_database_writer() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn http_metrics_use_route_templates_exclude_scrapes_and_track_stream_lifetime() {
+async fn http_metrics_use_route_templates_exclude_scrapes() {
   let repository = Arc::new(Repository::connect_sqlite(":memory:", &equal_retention(0)).unwrap());
-  let manager = Arc::new(SseManager::new());
-  let ingestor = EventIngestor::new(repository.clone(), manager.clone());
+  let ingestor = EventIngestor::new(repository.clone());
   let app = crate::http::server::create_router_with_public_url(
     repository.clone(),
-    manager,
     ingestor,
     Some("https://stove.example/observe".into()),
   );
@@ -143,35 +139,6 @@ async fn http_metrics_use_route_templates_exclude_scrapes_and_track_stream_lifet
         && line.ends_with(" 2"))
   );
   assert!(!requests.iter().any(|line| line.contains("/metrics")));
-  let response = client
-    .get(format!("{base}/api/v1/events/stream"))
-    .send()
-    .await
-    .unwrap();
-  assert_eq!(
-    repository
-      .metrics
-      .app
-      .streams
-      .with_label_values(&["sse"])
-      .get(),
-    1
-  );
-  drop(response);
-  tokio::time::timeout(std::time::Duration::from_secs(2), async {
-    while repository
-      .metrics
-      .app
-      .streams
-      .with_label_values(&["sse"])
-      .get()
-      != 0
-    {
-      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-  })
-  .await
-  .unwrap();
   server.abort();
 }
 
@@ -202,7 +169,7 @@ async fn grpc_stream_gauge_is_released_when_ingestion_fails() {
   };
   use tokio_stream::wrappers::{ReceiverStream, TcpListenerStream};
   let repository = Arc::new(Repository::connect_sqlite(":memory:", &equal_retention(0)).unwrap());
-  let ingestor = EventIngestor::new(repository.clone(), Arc::new(SseManager::new()));
+  let ingestor = EventIngestor::new(repository.clone());
   let service = crate::grpc::service::DashboardEventServiceImpl::new(ingestor);
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let address = format!("http://{}", listener.local_addr().unwrap());

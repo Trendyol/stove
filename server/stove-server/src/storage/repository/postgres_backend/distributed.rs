@@ -1,67 +1,17 @@
-use std::{
-  collections::{HashMap, HashSet},
-  time::Duration,
-};
-
-use diesel::dsl::max;
-use diesel::prelude::*;
-use diesel::sql_types::{Array, BigInt, Integer, Text};
-use postgres::fallible_iterator::FallibleIterator;
-use tokio::sync::mpsc;
-
 use super::PostgresBackend;
 use super::writes::{apply_event, retention_for_write_on};
 use crate::error::Result;
-use crate::ingest::{EventIdentity, EventReads, LiveDashboardEvent, StoredLiveEvent};
+use crate::ingest::{EventIdentity, EventReads};
 use crate::proto::{DashboardEvent, dashboard_event::Event};
 use crate::storage::repository::distributed::{
-  LIVE_EVENT_PAGE_BYTES, LiveEventRow, StoredEventIdentity, conflicting_event_id,
-  duplicate_outcome, live_event_id_to_u64, live_event_page_sql, sequence_to_i64,
-  verify_next_sequence,
+  StoredEventIdentity, conflicting_event_id, is_duplicate, sequence_to_i64, verify_next_sequence,
 };
-use crate::storage::schema::postgres::{dashboard_event_inbox as inbox, live_events, runs};
-
-// PostgreSQL sequences allocate before commit, so two concurrent transactions can
-// otherwise commit IDs out of order and make a cursor skip the lower ID forever.
-// This two-key advisory lock uses a namespace separate from the per-run bigint lock
-// and serializes only the small outbox-insertion tail of each transaction.
-const LIVE_EVENT_ORDER_LOCK: &str = "SELECT pg_advisory_xact_lock(1937012086, 1)";
-
-pub(super) struct PendingEvent {
-  pub(super) id: String,
-  pub(super) sequence: Option<i64>,
-  pub(super) live: LiveDashboardEvent,
-}
+use crate::storage::schema::postgres::dashboard_event_inbox as inbox;
+use diesel::dsl::max;
+use diesel::prelude::*;
+use std::collections::{HashMap, HashSet};
 
 impl PostgresBackend {
-  pub fn subscribe_live_event_notifications(&self) -> mpsc::UnboundedReceiver<()> {
-    let (sender, receiver) = mpsc::unbounded_channel();
-    let database_url = self.database_url().to_string();
-    let metrics = self.metrics.app.clone();
-    let listener = std::thread::Builder::new()
-      .name("stove-postgres-live-events".to_string())
-      .spawn(move || {
-        while !sender.is_closed() {
-          let attempt = metrics.worker("postgres_notifications");
-          let result = listen_for_live_events(&database_url, &sender, &attempt);
-          attempt.finish(result.is_ok());
-          if let Err(error) = result {
-            tracing::warn!(%error, "PostgreSQL live-event listener disconnected; reconnecting in one second, polling remains active");
-            std::thread::sleep(Duration::from_secs(1));
-          }
-        }
-      });
-    if let Err(error) = listener {
-      self
-        .metrics
-        .app
-        .worker("postgres_notifications")
-        .finish(false);
-      tracing::warn!(%error, "Could not spawn PostgreSQL live-event listener; polling remains active");
-    }
-    receiver
-  }
-
   pub fn commit_dashboard_group(&self, events: &[DashboardEvent]) -> Result<usize> {
     let run = &events[0].run_id;
     self.checkout_write()?.transaction(|conn| {
@@ -75,51 +25,30 @@ impl PostgresBackend {
         super::lifecycle::lock_run(conn, run)
       })?;
 
-      let mut pending = apply_group(conn, run, events)?;
+      let pending = apply_group(conn, run, events)?;
       let duplicates = events.len() - pending.len();
-      let Some(first) = pending.first_mut() else {
+      if pending.is_empty() {
         return Ok(duplicates);
-      };
+      }
       if let Some(retention) = &retention {
         super::writes::prune_for_completed_run(conn, run, retention, Some(run))?;
       }
       super::lifecycle::touch_run(conn, run)?;
-      if let crate::ingest::LiveDashboardPayload::RunStarted(payload) = &mut first.live.payload {
-        payload.last_activity_at = runs::table
-          .find(run)
-          .select(runs::last_activity_at)
-          .first(conn)?;
-      }
-
-      self.metrics.wait("advisory_live_event", "write", || {
-        lock_live_event_order(conn)
-      })?;
-      record_receipts_and_notify(conn, run, &pending)?;
+      let receipts = pending
+        .iter()
+        .map(|(id, sequence)| {
+          (
+            inbox::event_id.eq(id),
+            inbox::run_id.eq(run),
+            inbox::sequence.eq(sequence),
+          )
+        })
+        .collect::<Vec<_>>();
+      diesel::insert_into(inbox::table)
+        .values(&receipts)
+        .execute(conn)?;
       Ok(duplicates)
     })
-  }
-
-  pub fn latest_live_event_id(&self) -> Result<u64> {
-    let mut conn = self.checkout_read()?;
-    let id = live_events::table
-      .select(max(live_events::id))
-      .first::<Option<i64>>(&mut *conn)?
-      .unwrap_or_default();
-    live_event_id_to_u64(id)
-  }
-
-  pub fn live_events_after(&self, after_id: u64, limit: usize) -> Result<Vec<StoredLiveEvent>> {
-    let after_id = i64::try_from(after_id).unwrap_or(i64::MAX);
-    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-    let mut conn = self.checkout_read()?;
-    diesel::sql_query(live_event_page_sql("octet_length(CAST(payload AS TEXT))"))
-      .bind::<BigInt, _>(after_id)
-      .bind::<BigInt, _>(limit)
-      .bind::<BigInt, _>(LIVE_EVENT_PAGE_BYTES)
-      .load::<LiveEventRow>(&mut *conn)?
-      .into_iter()
-      .map(StoredLiveEvent::try_from)
-      .collect()
   }
 }
 
@@ -127,7 +56,7 @@ fn apply_group(
   conn: &mut PgConnection,
   run: &str,
   events: &[DashboardEvent],
-) -> Result<Vec<PendingEvent>> {
+) -> Result<Vec<(String, Option<i64>)>> {
   // In a consecutive group a repeated ID necessarily names a different sequence.
   let mut ids = HashSet::with_capacity(events.len());
   for event in events {
@@ -137,10 +66,7 @@ fn apply_group(
   }
   let stored = inbox::table
     .filter(inbox::event_id.eq_any(ids))
-    .select((
-      inbox::event_id,
-      (inbox::run_id, inbox::sequence, inbox::live_event_id),
-    ))
+    .select((inbox::event_id, (inbox::run_id, inbox::sequence)))
     .load::<(String, StoredEventIdentity)>(conn)?
     .into_iter()
     .collect::<HashMap<_, _>>();
@@ -148,79 +74,24 @@ fn apply_group(
   for event in events {
     let identity = EventIdentity::from(event);
     let sequence = sequence_to_i64(identity.sequence, "PostgreSQL")?;
-    // Prepare even replays, and read earlier writes here for assertion and trace attribution.
+    // Prepare even replays, and read earlier writes here for assertion attribution.
     let prepared = conn.prepare_event(event)?;
-    if duplicate_outcome(
+    if is_duplicate(
       &identity.event_id,
       run,
       sequence,
       stored.get(&identity.event_id),
-    )?
-    .is_some()
-    {
+    )? {
       continue;
     }
     // Once the first new sequence follows the stored maximum, all remaining events are new.
     if pending.is_empty() {
       verify_sequence(conn, run, sequence, &identity.event_id)?;
     }
-    apply_event(conn, &prepared.persisted)?;
-    pending.push(PendingEvent {
-      id: identity.event_id,
-      sequence,
-      live: prepared.live,
-    });
+    apply_event(conn, &prepared)?;
+    pending.push((identity.event_id, sequence));
   }
   Ok(pending)
-}
-
-fn record_receipts_and_notify(
-  conn: &mut PgConnection,
-  run: &str,
-  pending: &[PendingEvent],
-) -> Result<()> {
-  let ids = append_locked_live_events(conn, pending)?;
-  let receipts = pending
-    .iter()
-    .zip(&ids)
-    .map(|(event, id)| {
-      (
-        inbox::event_id.eq(&event.id),
-        inbox::run_id.eq(run),
-        inbox::sequence.eq(event.sequence),
-        inbox::live_event_id.eq(id),
-      )
-    })
-    .collect::<Vec<_>>();
-  diesel::insert_into(inbox::table)
-    .values(&receipts)
-    .execute(conn)?;
-  diesel::sql_query("SELECT pg_notify('stove_live_events', $1)")
-    .bind::<Text, _>(ids.last().expect("nonempty group").to_string())
-    .execute(conn)?;
-  Ok(())
-}
-
-fn listen_for_live_events(
-  database_url: &str,
-  sender: &mpsc::UnboundedSender<()>,
-  attempt: &crate::metrics::WorkerGuard,
-) -> Result<()> {
-  let mut client = super::database::connect_driver(database_url)?;
-  client.batch_execute("LISTEN stove_live_events")?;
-  let mut notifications = client.notifications();
-  while !sender.is_closed() {
-    attempt.heartbeat();
-    if notifications
-      .timeout_iter(Duration::from_secs(1))
-      .next()?
-      .is_some()
-      && sender.send(()).is_err()
-    {
-      break;
-    }
-  }
-  Ok(())
 }
 
 fn verify_sequence(
@@ -246,44 +117,4 @@ fn verify_sequence(
         .optional()?,
     )
   })
-}
-
-pub(super) fn lock_live_event_order(conn: &mut PgConnection) -> Result<()> {
-  diesel::sql_query(LIVE_EVENT_ORDER_LOCK).execute(conn)?;
-  Ok(())
-}
-
-pub(super) fn append_locked_live_events(
-  conn: &mut PgConnection,
-  pending: &[PendingEvent],
-) -> Result<Vec<i64>> {
-  // Reserve cursor IDs under the commit-order lock so the payload and receipt can be inserted in bulk.
-  let ids: Vec<i64> = diesel::select(
-    diesel::dsl::sql::<Array<BigInt>>(
-      "ARRAY(SELECT nextval(pg_get_serial_sequence('live_events','id')) FROM generate_series(1,",
-    )
-    .bind::<Integer, _>(i32::try_from(pending.len()).expect("bounded group"))
-    .sql(") ORDER BY 1)"),
-  )
-  .get_result(conn)?;
-  let rows = pending
-    .iter()
-    .zip(&ids)
-    .map(|(event, &id)| {
-      let live = &event.live;
-      Ok((
-        live_events::id.eq(id),
-        live_events::event_id.eq(&event.id),
-        live_events::run_id.eq(live.parent_run_id()),
-        live_events::event_type.eq(live.event_type()),
-        live_events::payload.eq(serde_json::to_value(
-          live.clone().with_seq(live_event_id_to_u64(id)?),
-        )?),
-      ))
-    })
-    .collect::<Result<Vec<_>>>()?;
-  diesel::insert_into(live_events::table)
-    .values(&rows)
-    .execute(conn)?;
-  Ok(ids)
 }

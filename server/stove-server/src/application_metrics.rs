@@ -8,10 +8,7 @@ use utoipa::ToSchema;
 use crate::{
   error::{AppError, Result},
   http::server::AppState,
-  ingest::{
-    LiveApplicationMetricsPayload, LiveDashboardEvent, LiveDashboardPayload,
-    PersistedDashboardEvent, PreparedDashboardEvent,
-  },
+  ingest::PersistedDashboardEvent,
   proto::{ApplicationMetricsEvent, application_metrics_event::Result as CaptureResult},
 };
 
@@ -28,18 +25,12 @@ pub(crate) enum MetricsCapture {
 pub(crate) fn prepare(
   run_id: &str,
   event: &ApplicationMetricsEvent,
-) -> Result<PreparedDashboardEvent> {
+) -> Result<PersistedDashboardEvent> {
   let capture = read_capture(event)
     .ok_or_else(|| AppError::InvalidEvent("Invalid application metrics capture".into()))?;
-  Ok(PreparedDashboardEvent {
-    live: LiveDashboardEvent::new(
-      run_id,
-      LiveDashboardPayload::ApplicationMetrics(LiveApplicationMetricsPayload {}),
-    ),
-    persisted: PersistedDashboardEvent::ApplicationMetrics {
-      run_id: run_id.into(),
-      report_json: serde_json::to_string(&capture)?,
-    },
+  Ok(PersistedDashboardEvent::ApplicationMetrics {
+    run_id: run_id.into(),
+    report_json: serde_json::to_string(&capture)?,
   })
 }
 

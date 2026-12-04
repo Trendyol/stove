@@ -1,30 +1,6 @@
 //! Conversion helpers between protobuf wire types and the dashboard's
 //! internal event representation, shared by every preparer.
 
-use std::collections::HashMap;
-
-use crate::storage::models::RunStatus;
-
-pub(super) fn extract_test_id(attributes: &HashMap<String, String>) -> Option<String> {
-  [
-    "x-stove-test-id",
-    "X-Stove-Test-Id",
-    "stove.test.id",
-    "stove_test_id",
-  ]
-  .iter()
-  .find_map(|key| attributes.get(*key))
-  .cloned()
-}
-
-pub(super) fn run_status(failed: i32) -> RunStatus {
-  if failed > 0 {
-    RunStatus::Failed
-  } else {
-    RunStatus::Passed
-  }
-}
-
 pub(super) fn format_timestamp(ts: Option<&prost_types::Timestamp>) -> String {
   ts.map_or_default(|timestamp| {
     #[allow(clippy::cast_sign_loss)]

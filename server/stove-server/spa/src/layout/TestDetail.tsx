@@ -22,7 +22,6 @@ const TAB_DEFINITIONS: readonly TabDef[] = [
 interface TestDetailProps {
   runId: string;
   test: Test;
-  liveConnected: boolean;
 }
 
 export function TestDetail(props: TestDetailProps) {
@@ -32,7 +31,7 @@ export function TestDetail(props: TestDetailProps) {
     </EvidenceViewMemoryProvider>
   );
 }
-function TestDetailContent({ runId, test, liveConnected }: TestDetailProps) {
+function TestDetailContent({ runId, test }: TestDetailProps) {
   const navigation = useEvidenceNavigation();
   const phone = usePhoneNavigation();
   const isPhone = useIsPhone();
@@ -120,7 +119,7 @@ function TestDetailContent({ runId, test, liveConnected }: TestDetailProps) {
             ← {phone.backLabel ?? "Tests"}
           </button>
         )}
-        <TestHeader test={test} liveConnected={liveConnected} />
+        <TestHeader test={test} />
         <EvidenceActions />
         {testError && (
           <button
@@ -169,7 +168,6 @@ function TestDetailContent({ runId, test, liveConnected }: TestDetailProps) {
           runId={runId}
           testId={test.id}
           testRunning={isRunning(test.status)}
-          liveConnected={liveConnected}
           onClearTrace={clearTrace}
           onOpenTrace={openTrace}
           traceId={traceId}

@@ -1,19 +1,13 @@
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { ApiError, api } from "../api/client";
 import { dashboardQueries } from "../api/dashboard-queries";
-import {
-  applyLiveDashboardEvents,
-  invalidateDashboardQueries,
-  loadAndReconcileDashboardData,
-} from "../api/live-cache";
-import { mergeRuns } from "../api/live-cache/reconciliation";
 import { dashboardKeys } from "../api/query-keys";
 import { matchesRun, normalizeRunFilter } from "../api/run-queries";
-import { useSSE } from "../api/sse";
 import type { TestBrowserState } from "../api/test-queries";
-import type { LiveDashboardEvent, Run, Test } from "../api/types";
+import type { Run, Test } from "../api/types";
 import { summarizeVersionMismatches } from "../utils/version-mismatch";
+import { refreshCatalog } from "./useDashboardRefresh";
 import { useDashboardSelection } from "./useDashboardSelection";
 import { useRunPages } from "./useRunPages";
 import { useTestPages } from "./useTestPages";
@@ -27,26 +21,7 @@ export function useAppData() {
   const topFilter = useTopFilter();
   const { selectedApp, selectedRunId, selectedTestId, metadataFilter } = selection;
 
-  const handleLiveEvents = useCallback(
-    (events: readonly LiveDashboardEvent[]) => applyLiveDashboardEvents(queryClient, events),
-    [queryClient],
-  );
-
-  const { connected: liveConnected } = useSSE({
-    onEvents: handleLiveEvents,
-    onGap: (event) => invalidateDashboardQueries(queryClient, event.run_id),
-    onOverflow: () => invalidateDashboardQueries(queryClient),
-    onConnect: () => invalidateDashboardQueries(queryClient),
-  });
-
-  const appsQuery = useQuery({
-    queryKey: dashboardKeys.apps,
-    queryFn: ({ signal }) =>
-      loadAndReconcileDashboardData(queryClient, dashboardQueries.apps(), signal),
-    refetchInterval: liveConnected ? false : 5000,
-    staleTime: liveConnected ? Number.POSITIVE_INFINITY : 0,
-  });
-
+  const appsQuery = useQuery(dashboardQueries.apps());
   const allApps = appsQuery.data ?? EMPTY_LIST;
   let apps = allApps;
   if (!topFilter.query.data) {
@@ -79,28 +54,30 @@ export function useAppData() {
     }
     return result;
   }, [metadataFilter, scope]);
-  const runsQuery = useRunPages(activeApp, combined, liveConnected);
+  const runsQuery = useRunPages(activeApp, combined);
   const facetsQuery = useQuery({
     queryKey: dashboardKeys.runMetadata(activeApp, scope),
     queryFn: ({ signal }) => api.getRunMetadata(activeApp, scope, signal),
     enabled: Boolean(activeApp),
-    refetchInterval: liveConnected ? false : 5000,
+    meta: { refresh: "catalog" },
   });
+  const runId = selectedRunId ?? runsQuery.runs[0]?.id;
   const selectedRunQuery = useQuery<Run | null>({
-    queryKey: dashboardKeys.run(selectedRunId),
-    queryFn: selectedRunId
+    queryKey: dashboardKeys.run(runId),
+    queryFn: runId
       ? async ({ signal }) => {
           try {
-            return await api.getRun(selectedRunId, signal);
+            return await api.getRun(runId, signal);
           } catch (error) {
-            if (error instanceof ApiError && error.status === 404) return null;
-            throw error;
+            if (!(error instanceof ApiError && error.status === 404)) throw error;
+            await refreshCatalog(queryClient);
+            return null;
           }
         }
       : skipToken,
-    initialData: () => runsQuery.runs.find((run) => run.id === selectedRunId),
-    refetchInterval: selectedRunId && !liveConnected ? 5000 : false,
-    staleTime: liveConnected ? Infinity : 0,
+    initialData: () => runsQuery.runs.find((run) => run.id === runId),
+    staleTime: selectedRunId ? 0 : 5000,
+    meta: { refresh: "run" },
   });
   const selectedRun = selectedRunQuery.data;
   const selectedRunMatches =
@@ -111,9 +88,8 @@ export function useAppData() {
   const runs = useMemo(
     () =>
       selectedRunMatches
-        ? mergeRuns(
-            runsQuery.runs.filter((run) => run.id !== selectedRun.id),
-            [selectedRun],
+        ? [...runsQuery.runs.filter((run) => run.id !== selectedRun.id), selectedRun].sort(
+            (a, b) => b.started_at.localeCompare(a.started_at) || b.id.localeCompare(a.id),
           )
         : runsQuery.runs,
     [runsQuery.runs, selectedRun, selectedRunMatches],
@@ -126,18 +102,12 @@ export function useAppData() {
   const appsSettled = topFilter.query.isSuccess && appsQuery.isSuccess && !appsQuery.isFetching;
   const runsSettled =
     appsSettled && (combined === null || (runsQuery.isSuccess && !runsQuery.isFetching));
-  const latestRun =
-    runs.find((run) => run.id === selectedRunId) ??
-    (!selectedRunId || (selectedRunQuery.isSuccess && !selectedRunMatches) ? runs[0] : undefined);
+  const latestRun = selectedRunMatches ? selectedRun : undefined;
 
   const [testOutcome, setTestOutcome] = useState<"all" | "pass" | "fail">("all");
   const [testSearch, setTestSearch] = useState("");
   const deferredSearch = useDeferredValue(testSearch);
-  const testsQuery = useTestPages(
-    latestRun?.id,
-    { outcome: testOutcome, search: deferredSearch },
-    liveConnected,
-  );
+  const testsQuery = useTestPages(latestRun?.id, { outcome: testOutcome, search: deferredSearch });
   const selectedTestQuery = useQuery<Test | null>({
     queryKey: ["test", latestRun?.id, selectedTestId],
     enabled:
@@ -155,8 +125,7 @@ export function useAppData() {
           }
         : skipToken,
     initialData: () => testsQuery.tests.find((test) => test.id === selectedTestId),
-    refetchInterval: selectedTestId && !liveConnected ? 5000 : false,
-    staleTime: liveConnected ? Infinity : 0,
+    meta: { refresh: "test" },
   });
   const tests = testsQuery.tests;
   const testBrowser: TestBrowserState = {
@@ -167,7 +136,9 @@ export function useAppData() {
     hasMore: testsQuery.hasNextPage,
     loading: testsQuery.isFetching,
     error: testsQuery.error,
-    loadMore: testsQuery.loadMore,
+    nextPage: testsQuery.nextPage,
+    previousPage: testsQuery.previousPage,
+    hasPrevious: testsQuery.hasPreviousPage,
     retry: testsQuery.retry,
     total: testsQuery.total,
     summary: testsQuery.summary,
@@ -239,6 +210,10 @@ export function useAppData() {
     apps,
     allApps,
     topFilter: {
+      onOpen: () => {
+        if (latestRun && !selectedRunId) selection.keepCurrentRun(latestRun.app_name, latestRun.id);
+        void refreshCatalog(queryClient);
+      },
       metadataKey: topFilter.key,
       value: topFilter.value,
       values: topFilter.values,
@@ -269,7 +244,6 @@ export function useAppData() {
     tests,
     testBrowser,
     selectedTest,
-    liveConnected,
     mismatchedApps,
     versionMismatchSummary,
     selectApp: selection.selectApp,

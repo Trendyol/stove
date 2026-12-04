@@ -38,7 +38,7 @@ const { default: App } = await jiti.import("../src/App.tsx");
 const { useFocusedEvidence } = await jiti.import("../src/hooks/useFocusedEvidence.ts");
 const clients = [];
 afterEach(() => { cleanup(); clients.splice(0).forEach(c => c.clear()); sources.length = 0;
-  document.head.innerHTML = ""; window.history.replaceState(null, "", "/"); });
+  localStorage.removeItem("stove-refresh-seconds"); document.head.innerHTML = ""; window.history.replaceState(null, "", "/"); });
 function wrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   clients.push(client);
@@ -65,6 +65,112 @@ function dashboardApi(t) {
     t.mock.method(api, method, () => { throw new Error("unexpected linked evidence request"); });
   }
 }
+
+test("refresh pulls one run, its visible test page and timeline; Off and hidden tabs do no scheduled work", async (t) => {
+  dashboardApi(t);
+  api.getRuns.mock.mockImplementation(async () => ({runs: [{...run, status: "RUNNING"}], next_cursor: null}));
+  api.getRun.mock.mockImplementation(async () => ({...run, status: "RUNNING"}));
+  api.getTests.mock.mockImplementation(async () => testPage([{...testRecord, status: "RUNNING"}]));
+  const snapshots = t.mock.method(api, "getSnapshots", async () => []);
+  const timers = new Map();
+  let nextId = 0;
+  t.mock.method(window, "setInterval", (tick, ms) => { timers.set(++nextId, {tick, ms}); return nextId; });
+  t.mock.method(window, "clearInterval", id => timers.delete(id));
+  const view = render(h(App), wrapper());
+  await view.findByRole("button", {name: /POST \/products/});
+  const interval = view.getByRole("combobox", {name: "Auto-refresh interval"});
+  const button = view.getByRole("button", {name: "Refresh now"});
+  assert.deepEqual([...interval.options].map(o => o.text), ["Off", "1s", "2s", "5s", "10s"]);
+  assert.equal(interval.value, "5");
+  const timer = ms => [...timers.values()].find(t => t.ms === ms);
+  assert.ok(timer(5000));
+  fireEvent.change(interval, {target: {value: "1"}});
+  assert.equal(localStorage.getItem("stove-refresh-seconds"), "1");
+  assert.equal(timer(5000), undefined);
+
+  const methods = ["getRun", "getTests", "getEntries", "getTest", "getSpans", "getSnapshots",
+    "getRuns", "getApps", "getRunMetadata", "getTopFilter", "getMeta"];
+  const counts = () => methods.map(m => api[m].mock.callCount());
+  const initial = counts();
+  const visibility = t.mock.getter(document, "visibilityState", () => "hidden");
+  act(() => timer(1000).tick());
+  assert.deepEqual(counts(), initial);
+  visibility.mock.restore();
+
+  const slow = deferred();
+  api.getRun.mock.mockImplementation(() => slow.promise);
+  act(() => timer(1000).tick());
+  assert.equal(button.disabled, true);
+  act(() => timer(1000).tick());
+  fireEvent.click(button);
+  assert.equal(api.getRun.mock.callCount(), initial[0] + 1);
+  await act(async () => slow.resolve({...run, status: "RUNNING"}));
+  await waitFor(() => assert.equal(button.disabled, false));
+  assert.deepEqual(counts().map((n, i) => n - initial[i]), [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(api.getEntries.mock.calls.at(-1).arguments.slice(0, 2), [run.id, testRecord.id]);
+
+  fireEvent.change(interval, {target: {value: "0"}});
+  assert.equal(timer(1000), undefined);
+  fireEvent.click(button);
+  await waitFor(() => assert.equal(button.disabled, false));
+  assert.deepEqual(counts().map((n, i) => n - initial[i]), [2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(snapshots.mock.callCount(), 0);
+  assert.equal(sources.length, 0);
+});
+
+test("a run finishing during the first timeline request gets final evidence before polling stops", async (t) => {
+  dashboardApi(t);
+  api.getRuns.mock.mockImplementation(async () => ({runs: [{...run, status: "RUNNING"}], next_cursor: null}));
+  let finished = false;
+  api.getRun.mock.mockImplementation(async () => { finished = true; return run; });
+  api.getTests.mock.mockImplementation(async () => testPage([{...testRecord, status: finished ? "PASSED" : "RUNNING"}]));
+  const beforeFinish = deferred();
+  api.getEntries.mock.mockImplementationOnce(() => beforeFinish.promise);
+  let tick;
+  t.mock.method(window, "setInterval", fn => { tick = fn; return 1; });
+  t.mock.method(window, "clearInterval", () => { tick = undefined; });
+  const view = render(h(App), wrapper());
+  await waitFor(() => assert.equal(api.getEntries.mock.callCount(), 1));
+  act(() => tick());
+  await waitFor(() => assert.equal(tick, undefined));
+  await act(async () => beforeFinish.resolve([]));
+  await view.findByRole("button", {name: /POST \/products/});
+  assert.equal(api.getEntries.mock.callCount(), 2);
+  assert.equal(api.getRun.mock.callCount(), 1);
+  assert.equal(api.getTests.mock.callCount(), 2);
+  assert.equal(api.getRuns.mock.callCount(), 1);
+});
+
+test("an open State tab reads full snapshots on open, manual refresh and run completion only", async (t) => {
+  dashboardApi(t);
+  let status = "RUNNING";
+  api.getRuns.mock.mockImplementation(async () => ({runs: [{...run, status}], next_cursor: null}));
+  api.getRun.mock.mockImplementation(async () => ({...run, status}));
+  api.getTests.mock.mockImplementation(async () => testPage([{...testRecord, status}]));
+  const snapshots = t.mock.method(api, "getSnapshots", async () => status === "RUNNING" ? [] : [{
+    id: 1, run_id: run.id, test_id: testRecord.id, system: "HTTP", summary: "Final state",
+    state_json: '{"closed":true}', captured_at: run.ended_at, trigger: "TEST_END",
+  }]);
+  let tick;
+  t.mock.method(window, "setInterval", fn => { tick = fn; return 1; });
+  t.mock.method(window, "clearInterval", () => { tick = undefined; });
+  const view = render(h(App), wrapper());
+  fireEvent.click(await view.findByRole("tab", {name: /State/}));
+  await view.findByText("No snapshots captured");
+  assert.equal(snapshots.mock.callCount(), 1);
+  const button = view.getByRole("button", {name: "Refresh now"});
+  act(() => tick());
+  await waitFor(() => assert.equal(button.disabled, false));
+  assert.equal(snapshots.mock.callCount(), 1);
+  fireEvent.click(button);
+  await waitFor(() => assert.equal(snapshots.mock.callCount(), 2));
+  await waitFor(() => assert.equal(button.disabled, false));
+  status = "PASSED";
+  act(() => tick());
+  await view.findByText("Final state");
+  assert.equal(tick, undefined);
+  assert.equal(snapshots.mock.callCount(), 3);
+});
 
 test("dashboard test, tab, error and evidence clicks stay in place without linked loading", async (t) => {
   dashboardApi(t);
@@ -135,7 +241,7 @@ test("changing dashboard runs retains the navigator while tests load", async (t)
   assert.equal(view.getByRole("complementary", {name: "Test navigator"}), sidebar);
   assert.equal(api.getRun.mock.calls[0].arguments[0], "run-2");
   assert.equal(api.getTest.mock.callCount(), 0);
-  assert.equal(sources.length, 1);
+  assert.equal(sources.length, 0);
 });
 
 test("Rust and browser share canonical links, including encoded identifiers and run evidence", () => {
@@ -217,8 +323,7 @@ test("direct links open an earlier retry, preserve it in full view, and never fe
   await waitFor(() => assert.ok(view.getByRole("complementary",{name:"Evidence details for POST /products"})));
   assert.match(view.container.textContent,/earlier retry failed/);
   for (const method of ["getApps","getRuns","getTests"]) assert.equal(api[method].mock.callCount(),0);
-  // A connected SSE stream must also refresh the full-view evidence queries.
-  act(() => sources[0].onopen());
+  fireEvent.click(view.getByRole("button", {name: "Refresh now"}));
   await waitFor(() => assert.ok(api.getEntries.mock.callCount() > 1));
 });
 
@@ -273,33 +378,6 @@ test("a null run response is explicitly unavailable and never an empty successfu
 });
 
 
-test("live evidence refresh is limited to the affected record kind and owner", async () => {
-  const { evidenceKeys, invalidateEvidenceQueries } = await jiti.import("../src/api/evidence-queries.ts");
-  const { client } = wrapper();
-  const keys = {
-    run: evidenceKeys.run("run-1"),
-    test: evidenceKeys.test("run-1", "test-1"),
-    tests: evidenceKeys.tests("run-1"),
-    entry: evidenceKeys.focus("run-1", "test-1", {kind:"entry",id:1}, 10),
-    otherTest: evidenceKeys.focus("run-1", "test-2", {kind:"entry",id:1}, 10),
-    otherKind: evidenceKeys.focus("run-1", "test-1", {kind:"snapshot",id:1}, 10),
-    otherRun: evidenceKeys.focus("run-2", "test-1", {kind:"entry",id:1}, 10),
-  };
-  for (const key of Object.values(keys)) client.setQueryData(key, {});
-  invalidateEvidenceQueries(client, "run-1", [{run_id:"run-1",event_type:"entry_recorded",payload:entry}]);
-  for (const [name,key] of Object.entries(keys)) {
-    assert.equal(client.getQueryState(key).isInvalidated, name === "entry", name);
-  }
-  invalidateEvidenceQueries(client, "run-1", [{run_id:"run-1",event_type:"test_ended",payload:{test_id:"test-1"}}]);
-  assert.equal(client.getQueryState(keys.test).isInvalidated, true);
-  assert.equal(client.getQueryState(keys.tests).isInvalidated, true);
-  assert.equal(client.getQueryState(keys.run).isInvalidated, false);
-  // Reconnect/gap recovery still refreshes all queries in this run.
-  invalidateEvidenceQueries(client, "run-1");
-  assert.equal(client.getQueryState(keys.run).isInvalidated, true);
-  assert.equal(client.getQueryState(keys.otherTest).isInvalidated, true);
-  assert.equal(client.getQueryState(keys.otherRun).isInvalidated, false);
-});
 
 test("explicit tab visits restore their URL target; closing and browser history remain authoritative", async () => {
   window.history.replaceState(null, "", "/runs/run-1/tests/test-1?tab=timeline&focus=entry:1&full=1");
@@ -394,7 +472,7 @@ test("phone history drills into an event, restores its row on Back, and preserve
   const testRow = view.getByRole("button", {name: /creates a product/});
   fireEvent.click(testRow);
   await waitFor(() => assert.ok(document.activeElement === view.getByRole("heading", {name: "creates a product"})));
-  const eventRow = view.getByRole("button", {name: /POST \/products/});
+  const eventRow = await view.findByRole("button", {name: /POST \/products/});
   fireEvent.click(eventRow);
   assert.equal(window.history.state.stovePhone.screen.level, "event");
   assert.ok(document.activeElement === view.getByRole("heading", {name: "POST /products"}));

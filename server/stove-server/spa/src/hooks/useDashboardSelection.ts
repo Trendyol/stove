@@ -71,6 +71,13 @@ export function useDashboardSelection() {
     selectedRunId: explicitValue(state.run),
     selectedTestId: explicitValue(state.test),
     metadataFilter: state.metadataFilter,
+    keepCurrentRun(app: string, run: string) {
+      setState((current) => ({
+        ...current,
+        app: { kind: "explicit", value: app },
+        run: { kind: "explicit", value: run },
+      }));
+    },
     selectApp,
     selectRun,
     selectTest,

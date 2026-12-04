@@ -1,4 +1,5 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { api } from "../../api/client";
 import { environmentKey } from "../../api/environment";
 import type {
@@ -10,14 +11,18 @@ import type {
 import { formatDuration } from "../../utils/format";
 
 export function RunEnvironment({ run }: { run: Run }) {
+  const [open, setOpen] = useState(run.status === "FAILED");
   const query = useQuery({
+    enabled: open,
+    meta: { refresh: "evidence" },
     queryKey: environmentKey(run.id),
     queryFn: ({ signal }) => api.getRunEnvironment(run.id, signal),
   });
   return (
     <details
       className="stove-run-details stove-run-environment"
-      open={run.status === "FAILED" || query.isError}
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>Run environment{query.data ? ` · ${query.data.components.length}` : ""}</summary>
       <p>Registered components. Captured activity is shown in the tests.</p>

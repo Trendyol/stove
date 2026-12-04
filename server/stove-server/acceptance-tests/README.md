@@ -33,8 +33,8 @@ The suite covers:
   retention, administration, schema discovery, SQL mutations, and bounded
   explorer queries against a disposable PostgreSQL 18 container;
 - two simultaneously started server pods sharing PostgreSQL, including alternating
-  and concurrent ingestion, ordered cross-pod SSE without duplicate frames,
-  `Last-Event-ID` replay, shared retention, concurrent pruning, and continuation
+  and concurrent ingestion, cross-pod REST reads of committed evidence, duplicate
+  retries, shared retention, concurrent pruning, and continuation
   after one pod stops.
 
 Run the PostgreSQL load test separately:

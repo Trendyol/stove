@@ -1,5 +1,4 @@
 import { isRetentionPolicy } from "../utils/retention";
-import { payloadSchemas } from "./live-schemas";
 import type {
   AdminStatus,
   AgentSetupProvider,
@@ -42,10 +41,13 @@ import type {
 import {
   arrayOf,
   isBoolean,
+  isNullableNumber,
   isNullableString,
   isNumber,
   isRecord,
   isRunStatus,
+  isSpanStatus,
+  isStatus,
   isString,
   isStringArray,
   isStringRecord,
@@ -159,17 +161,88 @@ export const isDatabaseQueryResult = object<DatabaseQueryResult>({
   truncated: isBoolean,
 });
 
-export const isEntry = object<Entry>({ ...payloadSchemas.entry_recorded, run_id: isString });
-const { test_id: _testId, ...spanFields } = payloadSchemas.span_recorded;
-export const isSpan = object<Span>({ ...spanFields, run_id: isString });
-export const isSnapshot = object<Snapshot>({ ...payloadSchemas.snapshot, run_id: isString });
-export const isMockInteraction = object<MockInteraction>({
-  ...payloadSchemas.mock_interaction,
+export const isEntry = object<Entry>({
   run_id: isString,
+  id: isNumber,
+  test_id: isString,
+  timestamp: isString,
+  system: isString,
+  action: isString,
+  result: isStatus,
+  input: isNullableString,
+  output: isNullableString,
+  metadata: isNullableString,
+  expected: isNullableString,
+  actual: isNullableString,
+  error: isNullableString,
+  trace_id: isNullableString,
+  assertion_id: isString,
+  attempt_count: isNumber,
+  failure_count: isNumber,
+});
+export const isSpan = object<Span>({
+  run_id: isString,
+  id: isNumber,
+  trace_id: isString,
+  span_id: isString,
+  parent_span_id: isNullableString,
+  operation_name: isString,
+  service_name: isString,
+  start_time_nanos: isNumber,
+  end_time_nanos: isNumber,
+  status: isSpanStatus,
+  attributes: isNullableString,
+  exception_type: isNullableString,
+  exception_message: isNullableString,
+  exception_stack_trace: isNullableString,
+});
+export const isSnapshot = object<Snapshot>({
+  run_id: isString,
+  id: isNumber,
+  test_id: isString,
+  system: isString,
+  state_json: isString,
+  summary: isString,
+  captured_at: isNullableString,
+  trigger: isString,
+});
+export const isMockInteraction = object<MockInteraction>({
+  run_id: isString,
+  id: isNumber,
+  test_id: isNullableString,
+  timestamp: isString,
+  system: isString,
+  protocol: isString,
+  method: isString,
+  target: isString,
+  matched: isBoolean,
+  stub_id: isNullableString,
+  attribution: isString,
+  request_body: isNullableString,
+  request_body_truncated: isBoolean,
+  response_body: isNullableString,
+  response_body_truncated: isBoolean,
+  status: isString,
+  latency_ms: isNullableNumber,
+  near_misses: isStringArray,
+  trace_id: isNullableString,
+  scenario_name: isNullableString,
+  scenario_state: isNullableString,
+  next_scenario_state: isNullableString,
+  configured_delay_ms: isNullableNumber,
+  fault: isNullableString,
+  client_deadline_ms: isNullableNumber,
 });
 export const isMockWarning = object<MockWarning>({
-  ...payloadSchemas.mock_warning,
   run_id: isString,
+  id: isNumber,
+  test_id: isNullableString,
+  timestamp: isString,
+  system: isString,
+  kind: isString,
+  message: isString,
+  stub_id: isNullableString,
+  target: isNullableString,
 });
 
 const isEvidenceTarget = (value: unknown): value is EvidenceTarget => {

@@ -24,7 +24,6 @@ pub(crate) mod navigation;
 pub mod profiling;
 pub mod run_expiry;
 pub mod skills;
-pub mod sse;
 pub mod storage;
 
 /// Generated protobuf types from shared `.proto` contract.

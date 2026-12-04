@@ -9,10 +9,7 @@ use utoipa::ToSchema;
 
 use crate::{
   error::{AppError, Result},
-  ingest::{
-    LiveDashboardEvent, LiveDashboardPayload, LiveHeapDiagnosticsPayload, PersistedDashboardEvent,
-    PreparedDashboardEvent,
-  },
+  ingest::PersistedDashboardEvent,
   proto::{self, HeapClassDelta, HeapDiagnosticsEvent, HeapRetainedObject},
   storage::{
     models::RunStatus,
@@ -126,7 +123,7 @@ pub enum HeapRetentionStatus {
 pub(crate) fn prepare(
   run_id: &str,
   event: &HeapDiagnosticsEvent,
-) -> Result<PreparedDashboardEvent> {
+) -> Result<PersistedDashboardEvent> {
   use proto::heap_diagnostics_event::Source;
   let source = match Source::try_from(event.source) {
     Ok(Source::TestJvm) => HeapSource::TestJvm,
@@ -152,15 +149,9 @@ pub(crate) fn prepare(
     retention: event.retention.as_ref().map(retention).transpose()?,
   };
   let report_json = serde_json::to_string(&report)?;
-  Ok(PreparedDashboardEvent {
-    live: LiveDashboardEvent::new(
-      run_id,
-      LiveDashboardPayload::HeapDiagnostics(LiveHeapDiagnosticsPayload {}),
-    ),
-    persisted: PersistedDashboardEvent::HeapDiagnostics {
-      run_id: run_id.to_string(),
-      report_json,
-    },
+  Ok(PersistedDashboardEvent::HeapDiagnostics {
+    run_id: run_id.to_string(),
+    report_json,
   })
 }
 

@@ -7,7 +7,6 @@ import createJiti from "jiti";
 const jiti = createJiti(import.meta.url);
 const { createDemoBackend } = await jiti.import("../src/demo/backend.ts");
 const schema = await jiti.import("../src/api/response-schemas.ts");
-const { parseLiveDashboardEvent } = await jiti.import("../src/api/live-event.ts");
 const SQL = await initSqlJs();
 function setup(t) {
   const backend = createDemoBackend(SQL, "1.0.0-demo");
@@ -108,19 +107,15 @@ test("SQL edits, retention, metadata purge, and reset operate on the same databa
   assert.equal(restored.evidence.tests, 54);
 });
 
-test("replay streams valid events, finishes, and gives each replay a distinct trace", async (t) => {
+test("replay persists evidence, finishes, and gives each replay a distinct trace", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { backend, get, list } = setup(t);
-  const events = [];
-  backend.subscribe((batch) => events.push(...batch));
   const replay = backend.replay();
   assert.equal(backend.replay(), null);
   assert.equal(backend.replaying, true);
   assert.equal((await get(`/runs/${replay.runId}`, schema.isRun)).status, "RUNNING");
   for (let i = 0; i < 40; i++) t.mock.timers.tick(450);
   assert.equal(backend.replaying, false);
-  assert.equal(events[events.length - 1].event_type, "run_ended");
-  assert.ok(events.every((event, index) => parseLiveDashboardEvent(JSON.stringify(event)) && (index === 0 || event.seq > events[index - 1].seq)));
   const run = await get(`/runs/${replay.runId}`, schema.isRun);
   assert.equal(run.status, "FAILED");
   const root = `/runs/${replay.runId}/tests/${encodeURIComponent(replay.testId)}`;

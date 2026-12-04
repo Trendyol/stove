@@ -2,19 +2,27 @@ import type { AppSummary } from "../../api/types";
 import { SelectField } from "../../components/SelectField";
 
 interface AppPickerProps {
+  onOpen?: () => void;
   apps: AppSummary[];
   mismatchedApps: string[];
   selectedApp: string | undefined;
   onSelectApp: (name: string) => void;
 }
 
-export function AppPicker({ apps, mismatchedApps, selectedApp, onSelectApp }: AppPickerProps) {
+export function AppPicker({
+  apps,
+  mismatchedApps,
+  selectedApp,
+  onSelectApp,
+  onOpen,
+}: AppPickerProps) {
   const mismatchedAppSet = new Set(mismatchedApps);
   const selectedAppSummary = apps.find((app) => app.app_name === selectedApp);
 
   return (
     <div className="stove-app-picker">
       <SelectField
+        onOpen={onOpen}
         label="Application"
         value={selectedApp ?? ""}
         options={apps.map((app) => ({

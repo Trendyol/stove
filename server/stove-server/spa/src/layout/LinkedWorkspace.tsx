@@ -17,12 +17,12 @@ import { TestDetail } from "./TestDetail";
 export function LinkedWorkspace({ location }: { location: EvidenceLocation }) {
   const { runId, testId } = location;
   const workspace = useLinkedWorkspace(location);
-  const { run, test, connected } = workspace;
+  const { run, test } = workspace;
   return (
     <div className="stove-app-shell flex h-screen flex-col font-sans text-[var(--stove-text)]">
       <Header
         activeRoute="dashboard"
-        liveConnected={connected}
+        refreshScope={run.data?.status === "RUNNING" ? "running" : "complete"}
         versionMismatchSummary={null}
         onNavigateAdmin={(event) => navigateLink(event, "/admin")}
       />
@@ -62,10 +62,9 @@ function LinkedWorkspaceContent({
   workspace: ReturnType<typeof useLinkedWorkspace>;
 }) {
   const { runId, testId } = location;
-  const { run, test, tests, connected } = workspace;
+  const { run, test, tests } = workspace;
   let error = run.error;
   if (!error && testId) error = test.error;
-  else if (!error && !location.focus && !location.metrics && !tests.data) error = tests.error;
 
   if (error)
     return (
@@ -81,7 +80,6 @@ function LinkedWorkspaceContent({
           onClick={() => {
             void run.refetch();
             if (testId) void test.refetch();
-            else if (!location.focus) void tests.refetch();
           }}
         >
           Retry
@@ -97,13 +95,8 @@ function LinkedWorkspaceContent({
   if (test.data && testId)
     return (
       <EvidenceNavigationProvider runId={runId} testId={testId}>
-        <FocusedEvidenceProvider running={isRunning(test.data.status)} liveConnected={connected}>
-          <TestDetail
-            key={JSON.stringify([runId, testId])}
-            runId={runId}
-            test={test.data}
-            liveConnected={connected}
-          />
+        <FocusedEvidenceProvider running={isRunning(test.data.status)}>
+          <TestDetail key={JSON.stringify([runId, testId])} runId={runId} test={test.data} />
         </FocusedEvidenceProvider>
       </EvidenceNavigationProvider>
     );
@@ -126,7 +119,7 @@ function LinkedWorkspaceContent({
   if (location.focus)
     return (
       <EvidenceNavigationProvider runId={runId}>
-        <FocusedEvidenceProvider running={isRunning(run.data.status)} liveConnected={connected}>
+        <FocusedEvidenceProvider running={isRunning(run.data.status)}>
           <RunEvidence runId={runId} />
         </FocusedEvidenceProvider>
       </EvidenceNavigationProvider>
@@ -147,7 +140,8 @@ function LinkedTestList({
   tests: ReturnType<typeof useLinkedWorkspace>["tests"];
 }) {
   if (tests.isPending) return <p role="status">Loading tests…</p>;
-  if (tests.tests.length === 0) return <p>No tests recorded.</p>;
+  if (!tests.error && !tests.hasPreviousPage && tests.tests.length === 0)
+    return <p>No tests recorded.</p>;
   return (
     <div>
       <p aria-live="polite">
@@ -167,7 +161,9 @@ function LinkedTestList({
         loading={tests.isFetching}
         error={tests.error}
         retry={tests.retry}
-        loadMore={tests.loadMore}
+        hasPrevious={tests.hasPreviousPage}
+        nextPage={tests.nextPage}
+        previousPage={tests.previousPage}
       />
     </div>
   );

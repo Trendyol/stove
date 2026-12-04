@@ -276,19 +276,6 @@
   flex-basis: 100%;
   font-size: 12px;
 }
-.profile-refresh {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.profile-refresh > span {
-  font: 10px var(--font-mono);
-  color: var(--stove-text-muted);
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .profiles-panel .profile-scope-note {
   margin: 10px 0 0;
 }

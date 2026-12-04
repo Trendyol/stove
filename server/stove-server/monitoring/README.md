@@ -23,11 +23,11 @@ Application metrics share the database registry and its `stove_instance` / `back
 | `process_*` | Built-in **Linux-only** process metrics, including CPU seconds, resident/virtual memory, file descriptors and threads. CPU rate measures cores used; container limits and throttling require infrastructure metrics. |
 | `ingestion_in_flight`, `ingestion_oldest_pending_age_seconds` | Unfinished decoded events and oldest attempt age, including database waits. Age is zero when idle. Ingestion commits inline; there is no separate app queue. Producer/network buffers are excluded. |
 | `ingestion_duration_seconds`, `ingestion_events_total` | Preparation-to-commit latency and attempts by `accepted`, `duplicate` or `error`. Errors include validation, persistence failures and panics. Malformed HTTP protobuf appears as HTTP 4xx before ingestion. |
-| `streams_active`, `stream_errors_total` | SSE/gRPC streams and receive/cursor/replay errors by transport. Ingestion failures are counted in ingestion outcomes. |
-| `worker_runs_total`, `worker_last_success_timestamp_seconds` | Success/error attempts and last success or listener heartbeat. Covers capacity/diagnostics, relay, startup cursor, PostgreSQL notifications and runtime heartbeat. Errors include panics/cancellation. Zero timestamp means no success yet; growing age reveals stalled work. Startup cursor is excluded from freshness panels. |
+| `streams_active`, `stream_errors_total` | Active gRPC ingestion streams and receive errors. Ingestion failures are counted in ingestion outcomes. |
+| `worker_runs_total`, `worker_last_success_timestamp_seconds` | Attempts and last success for capacity, diagnostics, idle-run expiry and the runtime heartbeat. Errors include panics and cancellation. Zero means the worker has not succeeded yet; a growing age reveals stalled work. |
 | `runtime_scheduling_delay_seconds` | Delay beyond a one-second Tokio heartbeat. Pair with worker freshness: a complete stall produces no new observations. |
 
-HTTP and gRPC share the existing synchronous ingestion path. Drop guards release active counts on cancellation or unwinding. PostgreSQL notification failures fall back to relay polling.
+HTTP and gRPC share the existing synchronous ingestion path. Drop guards release active counts on cancellation or unwinding.
 
 Compare request and ingestion latency with database acquisition time, CPU and runtime delay to locate pressure. High acquisition time suggests pool/lock contention; high CPU or runtime delay suggests app execution pressure. These signals help diagnosis, but cannot automatically identify every root cause. Unreachable processes require your infrastructure's scrape-target alerts.
 
@@ -54,9 +54,9 @@ All names below have the `stove_db_` prefix. Durations are in seconds; capacitie
 | `postgres_deadlocks_total`, `postgres_stats_reset_timestamp_seconds` | Database-wide PostgreSQL deadlocks and statistics reset time. These counters belong to PostgreSQL and can reset independently of Stove. |
 | `dead_tuples`, `last_autovacuum_timestamp_seconds` | Estimated dead tuples across user tables in the current schema, and the most recent autovacuum across those tables. The timestamp alone does not establish that every table is being vacuumed. |
 
-Operation labels are fixed repository method names, for example `get_run_page`, `commit_dashboard_event`, `purge_runs`, and `execute_database_query`. Wait operations are `checkout` (PostgreSQL), `mutex` (SQLite), `advisory_run`, and `advisory_live_event` (PostgreSQL). Labels never include SQL, URLs, credentials, run IDs, application names, or trace IDs.
+Operation labels are fixed repository method names, for example `get_run_page`, `commit_dashboard_event`, `purge_runs`, and `execute_database_query`. Wait operations are `checkout` (PostgreSQL), `mutex` (SQLite), and `advisory_run` (PostgreSQL). Labels never include SQL, URLs, credentials, run IDs, application names, or trace IDs.
 
-PostgreSQL diagnostics use one additional short-lived read-only connection per collection, separate from the application pools and the existing LISTEN connection. The connection timeout is 2 seconds, with server-side statement timeout of 1 second and lock timeout of 250 ms. Existing URL options, including `search_path`, are preserved. Role probes acquire each application pool with a 250 ms timeout and use transaction-local SQL timeouts. Network failures can outlast server-side timeouts; monitor collection freshness.
+PostgreSQL diagnostics use one additional short-lived read-only connection per collection, separate from the application pools. The connection timeout is 2 seconds, with server-side statement timeout of 1 second and lock timeout of 250 ms. Existing URL options, including `search_path`, are preserved. Role probes acquire each application pool with a 250 ms timeout and use transaction-local SQL timeouts. Network failures can outlast server-side timeouts; monitor collection freshness.
 
 Session statistics need `pg_read_all_stats` or equivalent permission. If desired, have your database administrator grant this to the Stove database role:
 

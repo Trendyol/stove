@@ -1,5 +1,7 @@
 # Stove server refactoring review
 
+This review records the earlier push-based dashboard. For current refresh behavior and upgrade instructions, see the [dashboard guide](../../docs/Components/18-dashboard.md).
+
 The refactoring keeps the existing Rust service and React/TanStack Query architecture,
 while tightening contracts and separating orchestration, data transformation, and
 presentation. All four follow-up priorities from the initial review are implemented.
