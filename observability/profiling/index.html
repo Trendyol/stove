@@ -4608,13 +4608,8 @@
 <td>Deployment verification</td>
 </tr>
 <tr>
-<td><code>GET /api/v1/events/stream</code></td>
-<td>Server-sent events; preserve streaming behavior</td>
-<td>Live dashboard updates</td>
-</tr>
-<tr>
 <td><code>/</code>, UI assets, and other <code>/api/v1/*</code> routes</td>
-<td>Existing dashboard routes</td>
+<td>Dashboard assets and REST reads for the selected run</td>
 <td>Browser</td>
 </tr>
 <tr>
@@ -4753,7 +4748,8 @@
 <p>Use <strong>Code scope</strong> to enter your application package or Go module (for example, <code>com.example.checkout</code> or <code>github.com/acme/checkout</code>), then <strong>Apply scope</strong>. <strong>Application packages</strong> shows stacks ending in your code; <strong>Outside application</strong> shows the other sampled leaves, including runtime and unresolved symbols. To investigate a specific direct or transitive dependency, choose <strong>Dependency packages</strong> and enter its package prefixes. Recordings contain symbols, not a build dependency graph. Stove remembers the prefixes per application in this browser.</p>
 <p>Package filtering happens before the stack and method display limits. The graph keeps the complete caller path for each matching leaf. The methods table lists matching methods with their self and inclusive costs across all stacks, so a method that only called a library can still show inclusive cost. Coverage and self share always use the whole selected profile as the denominator.</p>
 <p>The flame graph places callers at the top and deeper calls below. Width shows sampled cost, and color distinguishes methods; color is not a severity score. Hover or focus a frame to inspect its name, value, total share, and available source location. Narrow frames and very deep levels can be hidden at a given zoom; zoom further to inspect them.</p>
-<p><strong>Self</strong> excludes callees; <strong>Total</strong> includes them. <strong>Stack records</strong> counts aggregated records, not an exact number of method calls. CPU totals across threads can exceed the recording's wall-clock duration. Live runs refresh every five seconds; this is separate from the profiler's upload interval.</p>
+<p><strong>Self</strong> excludes callees; <strong>Total</strong> includes them. <strong>Stack records</strong> counts aggregated records, not an exact number of method calls. CPU totals across threads can exceed the recording's wall-clock duration.</p>
+<p>The dashboard header controls refresh for profiles, memory, and run history. While the selected run is active, the open view follows the selected interval (five seconds by default). Choose <strong>Off</strong> to pause or <strong>Refresh now</strong> for a single read. After a run ends, use <strong>Refresh now</strong> to see late uploads. These controls do not change how often the profiler collects or uploads samples.</p>
 <p><strong>Graph coverage</strong> describes the fraction of the total represented by returned stacks. The API returns at most 200 stacks per series; omitted stack values still contribute to method totals. The table contains at most 20 returned hotspots, so reordering it does not fetch a complete ranking of every method. Check coverage and truncation before treating an empty search as evidence that a method did no work.</p>
 <h2 id="memory-leaks-and-early-findings">Memory leaks and early findings<a class="headerlink" href="#memory-leaks-and-early-findings" title="Permanent link">&para;</a></h2>
 <p>To investigate a known fault, try the <a href="https://github.com/Trendyol/stove/tree/main/examples/cucumber-example#demonstrate-a-cpu-hotspot-and-a-memory-leak">inventory audit demo</a>. Run the same passing scenarios with and without an audit archive, then follow the CPU hotspot into the shutdown heap to see which field still holds the receipts.</p>
