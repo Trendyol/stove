@@ -21,7 +21,6 @@ use stove::storage::repository::Repository;
 pub struct TestServer {
   pub base_url: String,
   pub repo: Arc<Repository>,
-  pub sse: Arc<SseManager>,
   pub ingestor: EventIngestor,
   pub client: reqwest::Client,
 }
@@ -65,7 +64,6 @@ impl TestServer {
     Self {
       base_url,
       repo,
-      sse: sse_manager,
       ingestor,
       client: reqwest::Client::new(),
     }

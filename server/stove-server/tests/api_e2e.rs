@@ -1561,7 +1561,6 @@ async fn snapshot_state_json_preserves_complex_json() {
 async fn mock_interactions_have_the_same_shape_in_sse_and_rest() {
   let server = TestServer::start().await;
   let service = DashboardEventServiceImpl::new(server.ingestor.clone());
-  let mut live = server.sse.subscribe();
 
   service
     .send_event(Request::new(run_started_event(
@@ -1572,7 +1571,7 @@ async fn mock_interactions_have_the_same_shape_in_sse_and_rest() {
     )))
     .await
     .unwrap();
-  let _ = live.recv().await.unwrap();
+  let mut response = server.get("/events/stream").await;
   service
     .send_event(Request::new(mock_interaction_event(
       "run-mocks",
@@ -1582,7 +1581,10 @@ async fn mock_interactions_have_the_same_shape_in_sse_and_rest() {
     .await
     .unwrap();
 
-  let live_json: Value = serde_json::from_str(&live.recv().await.unwrap().json).unwrap();
+  let data = next_sse_data(&mut response, &mut String::new())
+    .await
+    .unwrap();
+  let live_json: Value = serde_json::from_str(&data).unwrap();
   assert_eq!(
     live_json["payload"]["near_misses"],
     serde_json::json!(["body matcher rejected"])
@@ -1769,23 +1771,27 @@ async fn sse_broadcast_data_is_readable_after_notification() {
   //
   // The broadcast must fire AFTER the DB write, not before.
   let server = TestServer::start().await;
-  let mut rx = server.sse.subscribe();
+  let service = DashboardEventServiceImpl::new(server.ingestor.clone());
+  send_event(
+    &service,
+    run_started_event("run-sse", "sse-app", 1_704_067_200, 0),
+  )
+  .await
+  .unwrap();
+  let mut response = server.get("/events/stream").await;
+  send_event(
+    &service,
+    test_started_event("run-sse", "t-1", "my test", "Spec", 1_704_067_201, 0),
+  )
+  .await
+  .unwrap();
 
-  // Seed a run via the repo so the FK is satisfied
-  server.seed_run("run-sse", "sse-app");
-
-  // Seed a test via the repo (bypasses gRPC, but simulates the write)
-  server.seed_test("run-sse", "t-1", "my test", "Spec");
-
-  // Broadcast an SSE event (simulates what process_event does after writing)
-  server.sse.broadcast(stove::ingest::StoredLiveEvent {
-    id: 1,
-    json: r#"{"run_id":"run-sse","event_type":"test_started"}"#.to_string(),
-  });
-
-  // Subscriber receives the notification
-  let msg = rx.try_recv().expect("should receive broadcast");
-  assert!(msg.json.contains("run-sse"));
+  let message = next_sse_data(&mut response, &mut String::new())
+    .await
+    .unwrap();
+  let event: Value = serde_json::from_str(&message).unwrap();
+  assert_eq!(event["event_type"], "test_started");
+  assert_eq!(event["run_id"], "run-sse");
 
   // Immediately refetch — data must be present (this is what the browser does)
   let body = server.get_json("/runs/run-sse/tests").await["tests"].clone();

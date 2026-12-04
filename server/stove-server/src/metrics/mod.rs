@@ -68,7 +68,6 @@ pub(crate) struct AppMetrics {
   ingestion: ingestion::IngestionMetrics,
   pub streams: IntGaugeVec,
   pub stream_errors: IntCounterVec,
-  pub sse_lagged: prometheus::IntCounter,
   worker_runs: IntCounterVec,
   worker_success: GaugeVec,
   pub runtime_delay: Histogram,
@@ -116,14 +115,6 @@ impl AppMetrics {
         "stove_app_stream_errors_total",
         "Stream receive or durable replay failures.",
         &["transport"],
-      ),
-      sse_lagged: register(
-        registry,
-        prometheus::IntCounter::new(
-          "stove_app_sse_lagged_events_total",
-          "Broadcast events missed by slow SSE receivers; recovered by durable replay.",
-        )
-        .expect("constant counter name"),
       ),
       worker_runs: counter_vec(
         registry,

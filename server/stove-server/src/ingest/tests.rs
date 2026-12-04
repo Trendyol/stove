@@ -102,7 +102,7 @@ async fn acknowledgement_does_not_wait_for_the_sse_read_lane() {
 #[tokio::test]
 async fn no_broadcast_on_invalid_event_order() {
   let svc = test_service();
-  let mut rx = svc.sse_manager.subscribe();
+  let rx = svc.sse_manager.subscribe();
 
   let result = svc.ingest(&proto::DashboardEvent {
     run_id: "nonexistent-run".to_string(),
@@ -121,7 +121,7 @@ async fn no_broadcast_on_invalid_event_order() {
 
   assert!(result.is_err(), "invalid event ordering should be rejected");
   assert!(
-    rx.try_recv().is_err(),
+    !rx.has_changed().unwrap(),
     "invalid events must not be broadcast"
   );
   assert_eq!(

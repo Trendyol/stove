@@ -1037,8 +1037,8 @@
     },
     {
       "type": "timeseries",
-      "title": "Stream failures and lag / second",
-      "description": "SSE cursor/replay failures and gRPC receive errors. Lag counts missed broadcast events that trigger durable replay, not necessarily lost events.",
+      "title": "Stream failures / second",
+      "description": "SSE cursor/replay failures and gRPC receive errors.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -1048,17 +1048,6 @@
           "expr": "rate(stove_app_stream_errors_total{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}[$__rate_interval])",
           "legendFormat": "{{instance}} {{transport}} errors",
           "refId": "A",
-          "range": true,
-          "editorMode": "code",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          }
-        },
-        {
-          "expr": "rate(stove_app_sse_lagged_events_total{job=~\"${job:regex}\",instance=~\"${instance:regex}\"}[$__rate_interval])",
-          "legendFormat": "{{instance}} SSE lagged events",
-          "refId": "B",
           "range": true,
           "editorMode": "code",
           "datasource": {

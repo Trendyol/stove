@@ -1,13 +1,14 @@
 use diesel::dsl::max;
 use diesel::prelude::*;
+use diesel::sql_types::BigInt;
 
 use super::SqliteBackend;
 use super::writes::apply_persisted_event;
 use crate::error::Result;
 use crate::ingest::{CommitOutcome, EventIdentity, EventReads, StoredLiveEvent};
 use crate::storage::repository::distributed::{
-  StoredEventIdentity, duplicate_outcome, live_event_id_to_u64, sequence_to_i64,
-  verify_next_sequence,
+  LIVE_EVENT_PAGE_BYTES, LiveEventRow, StoredEventIdentity, duplicate_outcome,
+  live_event_id_to_u64, live_event_page_sql, sequence_to_i64, verify_next_sequence,
 };
 use crate::storage::schema::sqlite::{dashboard_event_inbox, live_events};
 
@@ -72,19 +73,13 @@ impl SqliteBackend {
     let after_id = i64::try_from(after_id).unwrap_or(i64::MAX);
     let limit = i64::try_from(limit).unwrap_or(i64::MAX);
     let mut database = self.lock_read();
-    live_events::table
-      .filter(live_events::id.gt(after_id))
-      .order(live_events::id)
-      .limit(limit)
-      .select((live_events::id, live_events::payload))
-      .load::<(i64, String)>(database.conn())?
+    diesel::sql_query(live_event_page_sql("length(CAST(payload AS BLOB))"))
+      .bind::<BigInt, _>(after_id)
+      .bind::<BigInt, _>(limit)
+      .bind::<BigInt, _>(LIVE_EVENT_PAGE_BYTES)
+      .load::<LiveEventRow>(database.conn())?
       .into_iter()
-      .map(|(id, json)| {
-        Ok(StoredLiveEvent {
-          id: live_event_id_to_u64(id)?,
-          json,
-        })
-      })
+      .map(StoredLiveEvent::try_from)
       .collect()
   }
 }

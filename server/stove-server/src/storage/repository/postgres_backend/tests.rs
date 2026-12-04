@@ -49,6 +49,15 @@ impl Drop for TestSchema {
 }
 
 #[test]
+fn postgres_live_event_pages_respect_the_byte_budget() {
+  if let Some(database) = TestSchema::from_env() {
+    crate::storage::repository::distributed::assert_live_event_page_byte_budget(
+      &database.repository(),
+    );
+  }
+}
+
+#[test]
 fn postgres_round_trip_retention_admin_and_migrations() {
   let Some(database) = TestSchema::from_env() else {
     return;

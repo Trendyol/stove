@@ -24,7 +24,6 @@ Application metrics share the database registry and its `stove_instance` / `back
 | `ingestion_in_flight`, `ingestion_oldest_pending_age_seconds` | Unfinished decoded events and oldest attempt age, including database waits. Age is zero when idle. Ingestion commits inline; there is no separate app queue. Producer/network buffers are excluded. |
 | `ingestion_duration_seconds`, `ingestion_events_total` | Preparation-to-commit latency and attempts by `accepted`, `duplicate` or `error`. Errors include validation, persistence failures and panics. Malformed HTTP protobuf appears as HTTP 4xx before ingestion. |
 | `streams_active`, `stream_errors_total` | SSE/gRPC streams and receive/cursor/replay errors by transport. Ingestion failures are counted in ingestion outcomes. |
-| `sse_lagged_events_total` | Broadcast events missed by slow SSE receivers, triggering durable replay; does not imply permanent loss. |
 | `worker_runs_total`, `worker_last_success_timestamp_seconds` | Success/error attempts and last success or listener heartbeat. Covers capacity/diagnostics, relay, startup cursor, PostgreSQL notifications and runtime heartbeat. Errors include panics/cancellation. Zero timestamp means no success yet; growing age reveals stalled work. Startup cursor is excluded from freshness panels. |
 | `runtime_scheduling_delay_seconds` | Delay beyond a one-second Tokio heartbeat. Pair with worker freshness: a complete stall produces no new observations. |
 

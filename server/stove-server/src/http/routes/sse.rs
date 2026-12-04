@@ -5,10 +5,8 @@ use std::time::Duration;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::sse::{Event, KeepAlive, Sse};
-use tokio::sync::broadcast::Receiver;
-use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::mpsc;
 use tokio::sync::mpsc::Sender;
+use tokio::sync::{mpsc, watch};
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::ReceiverStream;
 
@@ -16,8 +14,7 @@ use crate::http::server::AppState;
 use crate::ingest::StoredLiveEvent;
 use crate::storage::repository::Repository;
 
-const REPLAY_PAGE_SIZE: usize = 1_000;
-const CLIENT_BUFFER_SIZE: usize = 256;
+const REPLAY_PAGE_SIZE: usize = 64;
 
 /// SSE endpoint that streams dashboard events to connected browser clients.
 ///
@@ -34,29 +31,27 @@ pub async fn sse_handler(
   State(state): State<AppState>,
   headers: HeaderMap,
 ) -> Sse<impl tokio_stream::Stream<Item = Result<Event, Infallible>>> {
-  // Read before subscribing, then replay after subscribing. An event committed
-  // across that boundary is therefore present in either the durable replay or
-  // this receiver, and the cursor filters it if it appears in both.
-  let cursor = last_event_id(&headers).unwrap_or_else(|| {
-    state
-      .repository
-      .latest_live_event_id()
-      .unwrap_or_else(|error| {
-        state
-          .repository
-          .metrics
-          .app
-          .stream_errors
-          .with_label_values(&["sse"])
-          .inc();
-        tracing::warn!(%error, "Failed to establish the SSE cursor");
-        state.sse_manager.last_broadcast_id()
-      })
-  });
+  // Subscribe before reading the durable tail so commits during setup are
+  // covered by the initial replay or a cursor update.
   let live = state.sse_manager.subscribe();
+  let latest = state
+    .repository
+    .latest_live_event_id()
+    .unwrap_or_else(|error| {
+      state
+        .repository
+        .metrics
+        .app
+        .stream_errors
+        .with_label_values(&["sse"])
+        .inc();
+      tracing::warn!(%error, "Failed to establish the SSE cursor");
+      state.sse_manager.latest_id()
+    });
+  let cursor = last_event_id(&headers).unwrap_or(latest);
   let repository = state.repository.clone();
-  let (sender, receiver) = mpsc::channel(CLIENT_BUFFER_SIZE);
-  tokio::spawn(forward_events(repository, live, cursor, sender));
+  let (sender, receiver) = mpsc::channel(1);
+  tokio::spawn(forward_events(repository, live, cursor, latest, sender));
 
   let active = state.repository.metrics.app.stream("sse");
   let stream = ReceiverStream::new(receiver).map(move |event| {
@@ -79,35 +74,25 @@ fn last_event_id(headers: &HeaderMap) -> Option<u64> {
 
 async fn forward_events(
   repository: Arc<Repository>,
-  mut live: Receiver<StoredLiveEvent>,
+  mut live: watch::Receiver<u64>,
   mut cursor: u64,
+  mut latest: u64,
   sender: Sender<Result<Event, Infallible>>,
 ) {
-  if !replay_available(repository.as_ref(), &sender, &mut cursor).await {
-    return;
-  }
-
   loop {
-    let event = tokio::select! {
-      () = sender.closed() => return,
-      event = live.recv() => event,
-    };
-    match event {
-      Ok(event) if event.id > cursor => {
-        cursor = event.id;
-        if sender.send(Ok(to_sse_event(event))).await.is_err() {
-          return;
-        }
-      }
-      Ok(_) => {}
-      Err(RecvError::Lagged(count)) => {
-        repository.metrics.app.sse_lagged.inc_by(count);
-        if !replay_available(repository.as_ref(), &sender, &mut cursor).await {
-          return;
-        }
-      }
-      Err(RecvError::Closed) => return,
+    if !replay_available(repository.as_ref(), &sender, &mut cursor, latest).await {
+      return;
     }
+
+    tokio::select! {
+      () = sender.closed() => return,
+      changed = live.changed() => {
+        if changed.is_err() {
+          return;
+        }
+      }
+    }
+    latest = *live.borrow_and_update();
   }
 }
 
@@ -115,8 +100,9 @@ async fn replay_available(
   repository: &Repository,
   sender: &Sender<Result<Event, Infallible>>,
   cursor: &mut u64,
+  latest: u64,
 ) -> bool {
-  loop {
+  while *cursor < latest {
     let events = match repository.live_events_after(*cursor, REPLAY_PAGE_SIZE) {
       Ok(events) => events,
       Err(error) => {
@@ -127,20 +113,20 @@ async fn replay_available(
           .with_label_values(&["sse"])
           .inc();
         tracing::warn!(%error, "Failed to replay durable dashboard live events");
-        return true;
+        return false;
       }
     };
-    let page_is_full = events.len() == REPLAY_PAGE_SIZE;
+    if events.is_empty() {
+      return true;
+    }
     for event in events {
       *cursor = event.id;
       if sender.send(Ok(to_sse_event(event))).await.is_err() {
         return false;
       }
     }
-    if !page_is_full {
-      return true;
-    }
   }
+  true
 }
 
 fn to_sse_event(event: StoredLiveEvent) -> Event {

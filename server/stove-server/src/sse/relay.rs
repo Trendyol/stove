@@ -5,29 +5,24 @@ use tokio::task::JoinHandle;
 use tracing::warn;
 
 use super::manager::SseManager;
-use crate::error::Result;
 use crate::storage::repository::Repository;
 
-const PAGE_SIZE: usize = 1_000;
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
 
-/// Tails the durable live-event log and fans every committed event out to this pod's clients.
+/// Publishes the durable log cursor to this pod's SSE clients.
 /// Polling is the correctness mechanism; `PostgreSQL` notifications only shorten wake-up latency.
 pub fn spawn(repository: Arc<Repository>, manager: Arc<SseManager>) -> JoinHandle<()> {
-  // Capture the durable cursor before the task can be delayed by scheduling.
-  // Starting at the current tail avoids replaying the retained log after a
-  // process restart; reconnecting clients replay from their own cursor.
+  // Establish the fallback cursor before the HTTP server can accept clients.
   let startup = repository.metrics.app.worker("live_event_cursor");
   let cursor_result = repository.latest_live_event_id();
   startup.finish(cursor_result.is_ok());
   let cursor = cursor_result.unwrap_or_else(|error| {
-    warn!(%error, "Failed to establish durable live-event relay cursor; replaying from zero");
+    warn!(%error, "Failed to establish initial durable live-event cursor");
     0
   });
-  manager.initialize_high_water(cursor);
+  manager.publish(cursor);
 
   tokio::spawn(async move {
-    let mut cursor = cursor;
     let mut notifications = repository.subscribe_live_event_notifications();
     let mut interval = tokio::time::interval(POLL_INTERVAL);
 
@@ -44,31 +39,14 @@ pub fn spawn(repository: Arc<Repository>, manager: Arc<SseManager>) -> JoinHandl
       }
 
       let attempt = repository.metrics.app.worker("live_event_relay");
-      let result = broadcast_available(&repository, &manager, &mut cursor);
+      let result = repository.latest_live_event_id();
       attempt.finish(result.is_ok());
-      if let Err(error) = result {
-        warn!(%error, "Failed to read durable dashboard live events");
+      match result {
+        Ok(id) => manager.publish(id),
+        Err(error) => warn!(%error, "Failed to read durable dashboard live-event cursor"),
       }
     }
   })
-}
-
-pub(crate) fn broadcast_available(
-  repository: &Repository,
-  manager: &SseManager,
-  cursor: &mut u64,
-) -> Result<()> {
-  loop {
-    let events = repository.live_events_after(*cursor, PAGE_SIZE)?;
-    let page_is_full = events.len() == PAGE_SIZE;
-    for event in events {
-      *cursor = event.id;
-      manager.broadcast(event);
-    }
-    if !page_is_full {
-      return Ok(());
-    }
-  }
 }
 
 #[cfg(test)]
@@ -102,7 +80,7 @@ mod tests {
   }
 
   #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-  async fn restart_broadcasts_only_events_after_the_initialized_cursor() {
+  async fn restart_initializes_the_cursor_and_publishes_later_commits() {
     let directory = tempfile::tempdir().unwrap();
     let database = directory.path().join("relay.db");
     let repository = Arc::new(
@@ -117,18 +95,17 @@ mod tests {
     let manager = Arc::new(SseManager::new());
     let relay = spawn(repository.clone(), manager.clone());
     let mut receiver = manager.subscribe();
-    assert_eq!(manager.last_broadcast_id(), 1);
+    assert_eq!(*receiver.borrow_and_update(), 1);
 
     EventIngestor::new(repository, manager)
       .ingest(&run_started("new-run", "new-event"))
       .unwrap();
 
-    let event = tokio::time::timeout(Duration::from_secs(1), receiver.recv())
+    tokio::time::timeout(Duration::from_secs(1), receiver.changed())
       .await
       .expect("new event should be published")
       .unwrap();
-    assert_eq!(event.id, 2);
-    assert!(receiver.try_recv().is_err());
+    assert_eq!(*receiver.borrow_and_update(), 2);
     relay.abort();
   }
 }
