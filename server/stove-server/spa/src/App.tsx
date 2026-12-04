@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { dashboardQueries } from "./api/dashboard-queries";
+import { scopeForRun } from "./api/dashboard-refresh";
 import { AgentConnectionProvider } from "./components/agent-connection/AgentConnectionProvider";
 import { ErrorNotice } from "./components/ErrorNotice";
 import { useAppData } from "./hooks/useAppData";
@@ -69,13 +70,12 @@ function DashboardApp() {
     filterRunsByMetadata,
     selectTest,
   } = useAppData();
-  const runScope = latestRun?.status === "RUNNING" ? "running" : "complete";
 
   return (
     <div className="stove-app-shell flex h-screen flex-col font-sans text-[var(--stove-text)]">
       <Header
         activeRoute="dashboard"
-        refreshScope={latestRun ? runScope : "discover"}
+        refreshScope={scopeForRun(latestRun, "discover")}
         versionMismatchSummary={versionMismatchSummary}
         onNavigateAdmin={(event) => navigateLink(event, "/admin")}
       />

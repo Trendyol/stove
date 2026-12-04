@@ -1,4 +1,5 @@
 import { ApiError } from "../api/client";
+import { scopeForRun } from "../api/dashboard-refresh";
 import {
   ApplicationMetricsPanel,
   useApplicationMetrics,
@@ -22,7 +23,7 @@ export function LinkedWorkspace({ location }: { location: EvidenceLocation }) {
     <div className="stove-app-shell flex h-screen flex-col font-sans text-[var(--stove-text)]">
       <Header
         activeRoute="dashboard"
-        refreshScope={run.data?.status === "RUNNING" ? "running" : "complete"}
+        refreshScope={scopeForRun(run.data, "complete")}
         versionMismatchSummary={null}
         onNavigateAdmin={(event) => navigateLink(event, "/admin")}
       />

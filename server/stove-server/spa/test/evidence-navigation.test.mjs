@@ -134,7 +134,7 @@ test("a run finishing during the first timeline request gets final evidence befo
   const view = render(h(App), wrapper());
   await waitFor(() => assert.equal(api.getEntries.mock.callCount(), 1));
   act(() => tick());
-  await waitFor(() => assert.equal(tick, undefined));
+  await waitFor(() => assert.equal(api.getTests.mock.callCount(), 2));
   await act(async () => beforeFinish.resolve([]));
   await view.findByRole("button", {name: /POST \/products/});
   assert.equal(api.getEntries.mock.callCount(), 2);
@@ -170,7 +170,9 @@ test("an open State tab reads full snapshots on open, manual refresh and run com
   status = "PASSED";
   act(() => tick());
   await view.findByText("Final state");
-  assert.equal(tick, undefined);
+  await waitFor(() => assert.equal(button.disabled, false));
+  act(() => tick());
+  await waitFor(() => assert.equal(button.disabled, false));
   assert.equal(snapshots.mock.callCount(), 3);
 });
 

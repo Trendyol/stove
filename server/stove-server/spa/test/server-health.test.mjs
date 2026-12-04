@@ -11,7 +11,7 @@ Object.assign(globalThis, {
 const jiti = createJiti(import.meta.url, { jsx: { runtime: "automatic" }, fsCache: false });
 const { createElement: h } = await jiti.import("react");
 const { act, render, fireEvent, waitFor, cleanup } = await jiti.import("@testing-library/react");
-const { QueryClient, QueryClientProvider } = await jiti.import("@tanstack/react-query");
+const { QueryClient, QueryClientProvider, useQuery } = await jiti.import("@tanstack/react-query");
 const { ServerHealth } = await jiti.import("../src/components/ServerHealth.tsx");
 const { RefreshControls } = await jiti.import("../src/layout/RefreshControls.tsx");
 // JSDOM does not implement native popover opening; interaction is also checked in Chrome.
@@ -26,9 +26,9 @@ const report = (healthy = true) => ({
     { name: "Storage", healthy, message: healthy ? "Database is responding." : "Database check failed." },
   ],
 });
-function mount(scope = "complete") {
+function mount(scope = "complete", extra = null) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  return render(h(QueryClientProvider, { client }, h(RefreshControls, { scope }), h(ServerHealth)));
+  return render(h(QueryClientProvider, { client }, h(RefreshControls, { scope }), h(ServerHealth), extra));
 }
 
 test("unhealthy storage is reported and can recover after refresh", async () => {
@@ -75,7 +75,7 @@ test("invalid health responses never become a green status", async () => {
   assert.equal(view.queryByText("All checks passed."), null);
 });
 
-test("only an open health popover participates in scheduled dashboard refreshes", async (t) => {
+test("during an active run only an open health popover joins scheduled refreshes", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   t.mock.method(window, "setInterval", setInterval);
   t.mock.method(window, "clearInterval", clearInterval);
@@ -101,4 +101,32 @@ test("only an open health popover participates in scheduled dashboard refreshes"
   assert.equal(fetch.mock.callCount(), 3);
   fireEvent.click(refresh);
   await waitFor(() => assert.equal(fetch.mock.callCount(), 4));
+});
+
+test("a completed run refreshes only the closed health badge until refresh is turned off", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  t.mock.method(window, "setInterval", setInterval);
+  t.mock.method(window, "clearInterval", clearInterval);
+  const scopes = ["run", "tests", "live", "catalog"];
+  const reads = [];
+  function ActiveQueries() {
+    for (const scope of scopes) useQuery({
+      queryKey: [scope], meta: {refresh: scope},
+      queryFn: async () => { reads.push(scope); return {}; },
+    });
+    return null;
+  }
+  let healthy = true;
+  const health = t.mock.fn(async () => new Response(JSON.stringify(report(healthy))));
+  globalThis.fetch = health;
+  const view = mount("complete", h(ActiveQueries));
+  await view.findByRole("button", { name: "Healthy" });
+  assert.deepEqual(reads, scopes);
+  healthy = false;
+  await act(async () => t.mock.timers.tick(5000));
+  await view.findByRole("button", { name: "Needs attention" });
+  fireEvent.change(view.getByRole("combobox", { name: "Auto-refresh interval" }), { target: { value: "0" } });
+  await act(async () => t.mock.timers.tick(30_000));
+  assert.equal(health.mock.callCount(), 2);
+  assert.deepEqual(reads, scopes);
 });

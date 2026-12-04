@@ -1,9 +1,9 @@
 import type { MouseEventHandler } from "react";
+import type { RefreshScope } from "../api/dashboard-refresh";
 import stoveMarkUrl from "../assets/stove-mark.svg";
 import { ConnectAgentButton } from "../components/agent-connection/AgentConnectionProvider";
 import { ServerHealth } from "../components/ServerHealth";
 import { VersionMismatchWarning } from "../components/VersionMismatchWarning";
-import type { RefreshScope } from "../hooks/useDashboardRefresh";
 import { useTheme } from "../hooks/useTheme";
 import { isDemo } from "../utils/demo-mode";
 import { appPath } from "../utils/location";

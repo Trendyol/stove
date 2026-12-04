@@ -10,7 +10,7 @@ export function ServerHealth() {
     queryKey: ["server-health"],
     queryFn: ({ signal }) => api.getHealth(signal),
     enabled: !isDemo,
-    meta: { refresh: open ? "live" : "manual" },
+    meta: { serverHealth: true, refresh: open ? "live" : "manual" },
     retry: false,
   });
   // A failed refresh must not leave a previously healthy report on screen.

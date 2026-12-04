@@ -1,9 +1,6 @@
+import type { RefreshScope } from "../api/dashboard-refresh";
 import { Icon } from "../components/Icon";
-import {
-  type RefreshScope,
-  refreshSeconds,
-  useDashboardRefresh,
-} from "../hooks/useDashboardRefresh";
+import { refreshSeconds, useDashboardRefresh } from "../hooks/useDashboardRefresh";
 
 export function RefreshControls({ scope }: { scope: RefreshScope }) {
   const { seconds, refreshing, refreshNow, setSeconds } = useDashboardRefresh(scope);
