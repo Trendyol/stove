@@ -122,7 +122,7 @@
 
   .stove-stream-status {
     padding: 5px 8px;
-    font-size: 9px;
+    font-size: var(--text-xs);
   }
 
   .stove-workspace {
@@ -171,7 +171,7 @@
   }
 
   .test-title-row h1 {
-    font-size: 17px;
+    font-size: var(--text-xl);
   }
 
   .test-signal-grid {
@@ -189,7 +189,7 @@
   .test-signal > strong {
     grid-column: auto;
     justify-self: end;
-    font-size: 14px;
+    font-size: var(--text-base);
   }
 
   .stove-tab-bar > button {
@@ -341,7 +341,7 @@
   align-self: flex-end;
   margin: 0 16px 8px;
   color: var(--stove-blue);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .stove-sidebar-resizer {
   touch-action: none;
@@ -352,7 +352,7 @@
 }
 .evidence-side-inspector h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -422,7 +422,7 @@
   align-self: flex-start;
   margin: 0 16px 8px;
   color: var(--stove-red);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 @media (max-width: 720px) {
   .stove-workspace > .stove-sidebar .stove-run-controls {
@@ -443,8 +443,8 @@
     padding: 4px 8px;
   }
   .stove-topbar-actions {
+    flex: 1;
     flex-wrap: wrap;
-    margin-inline-start: auto;
   }
   .stove-topbar
     :is(
@@ -466,5 +466,9 @@
   }
   .stove-test-filters {
     grid-template-columns: 1fr;
+  }
+  .stove-test-search input,
+  .ledger-search input {
+    font-size: var(--text-base);
   }
 }

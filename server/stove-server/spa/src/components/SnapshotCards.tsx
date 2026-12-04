@@ -97,10 +97,10 @@ function DetailedSnapshotCard({ snapshot, onOpen }: { snapshot: Snapshot; onOpen
       </pre>
       <div className="rounded-lg border border-stove-border bg-stove-base p-3">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-[var(--stove-text-muted)]">
+          <span className="text-xs font-medium uppercase tracking-[0.16em] text-[var(--stove-text-muted)]">
             State
           </span>
-          <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--stove-text-secondary)]">
+          <span className="text-xs uppercase tracking-[0.16em] text-[var(--stove-text-secondary)]">
             {formatBytes(payloadSize)}
           </span>
         </div>

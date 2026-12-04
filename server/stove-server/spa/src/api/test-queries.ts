@@ -17,9 +17,7 @@ export interface TestBrowserState {
   hasMore: boolean;
   loading: boolean;
   error: Error | null;
-  hasPrevious: boolean;
-  nextPage: () => void;
-  previousPage: () => void;
+  loadMore: () => void;
   retry: () => void;
   total: number;
   summary: TestSummary | undefined;

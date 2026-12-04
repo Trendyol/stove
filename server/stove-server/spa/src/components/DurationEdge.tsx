@@ -25,7 +25,7 @@ export function DurationEdge(props: EdgeProps) {
       {label && (
         <EdgeLabelRenderer>
           <div
-            className="absolute text-[10px] font-mono px-1 py-0.5 rounded bg-stove-surface text-[var(--stove-text-secondary)] border border-stove-border pointer-events-none"
+            className="absolute text-xs font-mono px-1 py-0.5 rounded bg-stove-surface text-[var(--stove-text-secondary)] border border-stove-border pointer-events-none"
             style={{
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
             }}

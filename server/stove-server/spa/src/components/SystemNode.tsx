@@ -31,12 +31,12 @@ export function SystemNode({ data }: NodeProps) {
       <div className="flex items-center gap-1.5 mb-1">
         <SysBadge system={d.system} />
         {isArrange && (
-          <span className="text-[10px] px-1 py-0.5 rounded bg-stove-base text-[var(--stove-blue)] font-mono">
+          <span className="text-xs px-1 py-0.5 rounded bg-stove-base text-[var(--stove-blue)] font-mono">
             arrange
           </span>
         )}
         {d.count > 1 && (
-          <span className="text-[10px] px-1 py-0.5 rounded bg-[var(--stove-amber-bg)] text-[var(--stove-amber)] font-mono">
+          <span className="text-xs px-1 py-0.5 rounded bg-[var(--stove-amber-bg)] text-[var(--stove-amber)] font-mono">
             {d.count}x
           </span>
         )}
@@ -53,14 +53,14 @@ export function SystemNode({ data }: NodeProps) {
       </div>
 
       {(d.startedAt || d.durationMs) && (
-        <div className="mt-1 flex flex-wrap gap-2 text-[10px] text-[var(--stove-text-secondary)]">
+        <div className="mt-1 flex flex-wrap gap-2 text-xs text-[var(--stove-text-secondary)]">
           {d.startedAt && <span>{formatTimestamp(d.startedAt)}</span>}
           {d.durationMs != null && d.durationMs > 0 && <span>{formatDuration(d.durationMs)}</span>}
         </div>
       )}
 
       {failed && d.error && (
-        <div className="text-[10px] text-[var(--stove-red)] truncate mt-1" title={d.error}>
+        <div className="text-xs text-[var(--stove-red)] truncate mt-1" title={d.error}>
           {d.error}
         </div>
       )}

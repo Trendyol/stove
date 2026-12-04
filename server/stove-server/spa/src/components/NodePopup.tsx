@@ -64,7 +64,7 @@ export function NodePopup({ entries, traceId, onClose, onOpenTrace }: NodePopupP
             <div className="border-t border-stove-border pt-3">
               <div className="mb-2 text-xs text-[var(--stove-text-secondary)]">Trace Context</div>
               <div className="rounded-lg border border-stove-border bg-stove-base px-3 py-2">
-                <div className="text-[10px] uppercase tracking-[0.16em] text-[var(--stove-text-muted)]">
+                <div className="text-xs uppercase tracking-[0.16em] text-[var(--stove-text-muted)]">
                   Trace Id
                 </div>
                 <div className="mt-1 break-all font-mono text-xs text-[var(--stove-text)]">

@@ -620,7 +620,7 @@ test("refreshed first page restores pagination after previously reaching the end
   await waitFor(() => assert.equal(result.current.hasOlderRuns, true));
 });
 
-test("a failed next test page retries the same cursor and can go back", async (t) => {
+test("loading more tests keeps previous rows and selection even when the next page needs a retry", async (t) => {
   dashboardApi(t);
   const cursors = [];
   api.getTests.mock.mockImplementation(async (_, { cursor }) => {
@@ -631,15 +631,36 @@ test("a failed next test page retries the same cursor and can go back", async (t
   });
   const { result } = mount(useAppData);
   await waitFor(() => assert.equal(result.current.testBrowser.hasMore, true));
-  act(() => result.current.testBrowser.nextPage());
+  act(() => result.current.testBrowser.loadMore());
   await waitFor(() => assert.equal(result.current.testBrowser.error?.message, "page unavailable"));
-  assert.equal(result.current.testBrowser.hasPrevious, true);
+  assert.deepEqual(result.current.tests.map(t => t.id), [testRecord.id]);
+  assert.equal(result.current.selectedTest?.id, testRecord.id);
+  assert.equal(result.current.testBrowser.total, 2);
   act(() => result.current.testBrowser.retry());
-  await waitFor(() => assert.equal(result.current.tests[0]?.id, "next"));
+  await waitFor(() => assert.deepEqual(result.current.tests.map(t => t.id), [testRecord.id, "next"]));
   assert.deepEqual(cursors, [undefined, "more", "more"]);
   assert.equal(result.current.testBrowser.hasMore, false);
-  act(() => result.current.testBrowser.previousPage());
-  await waitFor(() => assert.equal(result.current.tests[0]?.id, testRecord.id));
+  assert.equal(result.current.selectedTest?.id, testRecord.id);
+});
+
+test("a selected running test on an earlier page reaches completion without fetching that page again", async (t) => {
+  dashboardApi(t);
+  const running = { ...testRecord, status: "RUNNING", ended_at: null, duration_ms: null };
+  api.getTests.mock.mockImplementation(async (_, { cursor }) => cursor
+    ? testPage([{ ...testRecord, id: "next" }], null, 2)
+    : testPage([running], "more", 2));
+  api.getTest.mock.mockImplementation(async () => running);
+  const { result, client } = mount(useAppData);
+  await waitFor(() => assert.equal(result.current.selectedTest?.status, "RUNNING"));
+  assert.equal(api.getTest.mock.callCount(), 0);
+  act(() => result.current.testBrowser.loadMore());
+  await waitFor(() => assert.equal(result.current.tests.length, 2));
+  assert.equal(api.getTest.mock.callCount(), 1);
+  api.getTest.mock.mockImplementation(async () => testRecord);
+  await act(async () => { await client.refetchQueries({ type: "active" }); });
+  await waitFor(() => assert.equal(result.current.selectedTest?.status, "PASSED"));
+  assert.equal(result.current.selectedTest.id, testRecord.id);
+  assert.deepEqual(api.getTests.mock.calls.map(c => c.arguments[1].cursor), [undefined, "more", "more"]);
 });
 
 test("older-page errors recover locally and do not poison another filter", async (t) => {
@@ -707,26 +728,47 @@ test("refetch updates older pages after missed completion and deletion events", 
 });
 
 
-test("test refresh reads only the current cursor and changing the search resets it", async (t) => {
+test("five appended test pages cost one list request per refresh and reset when the run or filters change", async (t) => {
   const { useTestPages } = await jiti.import("../src/hooks/useTestPages.ts");
+  const { useDashboardRefresh } = await jiti.import("../src/hooks/useDashboardRefresh.ts");
+  let tick;
+  localStorage.setItem("stove-refresh-seconds", "1");
+  t.mock.method(window, "setInterval", fn => { tick = fn; return 1; });
+  t.mock.method(window, "clearInterval", () => {});
   const requests = [];
-  t.mock.method(api, "getTests", async (_, {cursor, search}) => {
-    requests.push([cursor, search]);
-    return testPage([{...testRecord, id: search || cursor || "first"}], cursor ? null : "second");
+  let status = "RUNNING";
+  t.mock.method(api, "getTests", async (runId, {cursor, outcome, search}) => {
+    const page = Number(cursor ?? 1);
+    requests.push([runId, outcome, search, cursor]);
+    return testPage([{...testRecord, id: String(page), status}], page < 5 ? String(page + 1) : null, 5);
   });
-  const {result, client} = mount(() => {
-    const [search, setSearch] = useState("");
-    return {...useTestPages("run-1", {search}), setSearch};
+  const {result} = mount(() => {
+    const [scope, setScope] = useState(["run-1", "all", ""]);
+    const [runId, outcome, search] = scope;
+    return {...useTestPages(runId, {outcome, search}), refresh: useDashboardRefresh("running"), setScope};
   });
-  await waitFor(() => assert.equal(result.current.tests[0]?.id, "first"));
-  act(() => result.current.nextPage());
-  await waitFor(() => assert.equal(result.current.tests[0]?.id, "second"));
-  requests.length = 0;
-  await act(async () => client.refetchQueries({type:"active",queryKey:["tests","run-1"]}));
-  assert.deepEqual(requests, [["second",""]]);
-  act(() => result.current.setSearch("other"));
-  await waitFor(() => assert.equal(result.current.tests[0]?.id, "other"));
-  assert.deepEqual(requests.at(-1), [undefined,"other"]);
+  const ids = () => result.current.tests.map(t => t.id);
+  await waitFor(() => assert.deepEqual(ids(), ["1"]));
+  for (let page = 2; page <= 5; page++) {
+    act(() => result.current.loadMore());
+    await waitFor(() => assert.equal(result.current.tests.length, page));
+  }
+  assert.deepEqual(ids(), ["1", "2", "3", "4", "5"]);
+  assert.deepEqual(requests.map(r => r[3]), [undefined, "2", "3", "4", "5"]);
+  status = "PASSED";
+  act(() => tick());
+  await waitFor(() => assert.equal(result.current.tests.at(-1).status, "PASSED"));
+  act(() => result.current.refresh.refreshNow());
+  await waitFor(() => assert.equal(result.current.refresh.refreshing, false));
+  assert.deepEqual(requests.slice(5).map(r => r[3]), ["5", "5"]);
+  assert.deepEqual(ids(), ["1", "2", "3", "4", "5"]);
+  for (const scope of [["run-1", "all", "other"], ["run-1", "fail", "other"], ["run-2", "fail", "other"]]) {
+    act(() => result.current.setScope(scope));
+    await waitFor(() => assert.deepEqual(ids(), ["1"]));
+    assert.deepEqual(requests.at(-1), [...scope, undefined]);
+    act(() => result.current.loadMore());
+    await waitFor(() => assert.deepEqual(ids(), ["1", "2"]));
+  }
 });
 
 test("selected tests remain available outside the loaded page", async (t) => {

@@ -32,7 +32,7 @@ function SnapshotMetricTile({ metric, compact }: { metric: SnapshotMetric; compa
       style={{ borderColor: style.border }}
     >
       <div
-        className="text-[10px] font-medium uppercase tracking-[0.16em]"
+        className="text-xs font-medium uppercase tracking-[0.16em]"
         style={{ color: style.label }}
       >
         {metric.label}

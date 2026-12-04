@@ -140,8 +140,7 @@ function LinkedTestList({
   tests: ReturnType<typeof useLinkedWorkspace>["tests"];
 }) {
   if (tests.isPending) return <p role="status">Loading tests…</p>;
-  if (!tests.error && !tests.hasPreviousPage && tests.tests.length === 0)
-    return <p>No tests recorded.</p>;
+  if (!tests.error && !tests.tests.length) return <p>No tests recorded.</p>;
   return (
     <div>
       <p aria-live="polite">
@@ -156,15 +155,7 @@ function LinkedTestList({
           </li>
         ))}
       </ul>
-      <TestListPagination
-        hasMore={tests.hasNextPage}
-        loading={tests.isFetching}
-        error={tests.error}
-        retry={tests.retry}
-        hasPrevious={tests.hasPreviousPage}
-        nextPage={tests.nextPage}
-        previousPage={tests.previousPage}
-      />
+      <TestListPagination {...tests} />
     </div>
   );
 }

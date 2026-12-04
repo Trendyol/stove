@@ -38,14 +38,14 @@
 .stove-brand strong {
   color: var(--stove-text-heading);
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: var(--text-base);
   font-weight: 600;
   letter-spacing: -0.02em;
 }
 
 .stove-brand small {
   color: var(--stove-text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
 
@@ -54,7 +54,7 @@
   align-items: center;
   gap: 9px;
   color: var(--stove-text-muted);
-  font-size: 11px;
+  font-size: var(--text-caption);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -80,7 +80,7 @@
   justify-content: flex-end;
   gap: 7px;
   color: var(--stove-text-secondary);
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 
 .stove-version-warning {
@@ -113,7 +113,7 @@
   background: var(--stove-amber-bg);
   padding: 5px 8px;
   color: var(--stove-amber);
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 650;
   white-space: nowrap;
   transition:
@@ -145,7 +145,7 @@
   padding: 0 5px;
   color: var(--stove-surface);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-xs);
   line-height: 1;
 }
 
@@ -207,13 +207,13 @@
 
 .stove-version-warning-heading strong {
   color: var(--stove-text-heading);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .stove-version-warning-heading p {
   margin: 3px 0 0;
   color: var(--stove-text-secondary);
-  font-size: 10px;
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 
@@ -251,7 +251,7 @@
   overflow: hidden;
   color: var(--stove-text-heading);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -262,7 +262,7 @@
   background: var(--stove-amber-bg);
   padding: 3px 6px;
   color: var(--stove-amber);
-  font-size: 8px;
+  font-size: var(--text-xs);
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -271,7 +271,7 @@
 .stove-version-warning-problem {
   margin: 6px 0 0;
   color: var(--stove-text-secondary);
-  font-size: 11px;
+  font-size: var(--text-sm);
   line-height: 1.45;
 }
 
@@ -294,7 +294,7 @@
 
 .stove-version-warning-versions dt {
   color: var(--stove-text-muted);
-  font-size: 9px;
+  font-size: var(--text-xs);
   text-transform: uppercase;
 }
 
@@ -303,7 +303,7 @@
   margin: 0;
   color: var(--stove-text-heading);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -318,7 +318,7 @@
   display: block;
   margin-bottom: 4px;
   color: var(--stove-text-muted);
-  font-size: 8px;
+  font-size: var(--text-xs);
   font-weight: 650;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -327,7 +327,7 @@
 .stove-version-warning-fix p {
   margin: 0;
   color: var(--stove-text-secondary);
-  font-size: 10px;
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 
@@ -340,7 +340,7 @@
   padding: 4px 8px;
   color: var(--stove-text-secondary);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-xs);
   line-height: 1.45;
   user-select: text;
 }
@@ -390,7 +390,7 @@ button.stove-stream-status {
   background: var(--stove-panel-strong);
   box-shadow: var(--stove-shadow);
   color: var(--stove-text);
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 
@@ -404,7 +404,7 @@ button.stove-stream-status {
 }
 
 .stove-health-heading strong {
-  font-size: 14px;
+  font-size: var(--text-base);
 }
 
 .stove-health-summary {
@@ -438,7 +438,7 @@ button.stove-stream-status {
 .stove-health-meta {
   margin: 14px 0 6px;
   color: var(--stove-text-muted);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .stove-health-popover button {
@@ -448,7 +448,7 @@ button.stove-stream-status {
 .stove-endpoint {
   color: var(--stove-text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 
 .stove-topbar-link,
@@ -508,18 +508,18 @@ button.stove-stream-status {
   border-radius: 10px;
   background: var(--stove-surface);
   box-shadow: var(--stove-shadow);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .stove-help-popover a {
   color: var(--stove-blue);
 }
 .stove-help-popover code {
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 .stove-help-popover > span {
   color: var(--stove-text-muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .stove-refresh-controls {

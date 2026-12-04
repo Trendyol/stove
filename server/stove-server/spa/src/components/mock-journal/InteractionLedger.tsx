@@ -25,7 +25,7 @@ export function InteractionLedger({
       items={interactions}
       getKey={(interaction) => interaction.id}
       scrollToKey={selectedId}
-      getItemSize={68}
+      getItemSize={88}
       renderItem={(interaction) => (
         <InteractionRow
           interaction={interaction}

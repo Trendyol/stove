@@ -21,7 +21,7 @@
   padding: 12px 14px;
   margin: 0;
   border-bottom: 1px solid var(--stove-border);
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--stove-text-muted);
 }
 .stove-top-filter > span {
@@ -35,7 +35,7 @@
   justify-content: space-between;
   color: var(--stove-text-muted);
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
@@ -52,7 +52,7 @@
   overflow-wrap: anywhere;
   color: var(--stove-text-muted);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .stove-run-picker {
@@ -146,14 +146,14 @@
 
 .stove-metadata-filter-copy strong {
   color: var(--stove-text-heading);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 650;
 }
 
 .stove-metadata-filter-copy small {
   margin-top: 2px;
   color: var(--stove-text-muted);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .stove-metadata-filter-count {
@@ -165,7 +165,7 @@
   background: var(--stove-blue);
   color: var(--stove-surface);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 700;
 }
 
@@ -186,7 +186,7 @@
   background: transparent;
   padding: 7px 8px;
   color: var(--stove-ember);
-  font-size: 11px;
+  font-size: var(--text-sm);
   font-weight: 650;
 }
 
@@ -221,7 +221,7 @@
   background: var(--stove-blue-soft);
   padding: 3px 6px 3px 7px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .stove-metadata-active-chip span:first-child {
@@ -239,7 +239,7 @@
 
 .stove-metadata-active-chip span:last-child {
   color: var(--stove-blue);
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1;
 }
 
@@ -264,7 +264,7 @@
 .stove-metadata-facet-panel > p {
   margin: 0;
   color: var(--stove-text-muted);
-  font-size: 11px;
+  font-size: var(--text-sm);
   line-height: 1.45;
 }
 
@@ -292,7 +292,7 @@
   margin-bottom: 5px;
   color: var(--stove-text-secondary);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .stove-metadata-values {
@@ -311,7 +311,7 @@
   border-radius: 7px;
   background: var(--stove-surface);
   padding: 4px 5px 4px 7px;
-  font-size: 11px;
+  font-size: var(--text-sm);
   transition:
     border-color 120ms ease,
     background 120ms ease,
@@ -344,7 +344,7 @@
   background: var(--stove-card);
   color: var(--stove-text-muted);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .stove-metadata-value.is-selected .stove-metadata-value-count {
@@ -361,7 +361,7 @@
   border-top: 1px dashed var(--stove-border);
   padding-top: 8px;
   color: var(--stove-text-muted);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .stove-metadata-empty span {
@@ -390,7 +390,7 @@
 .stove-run-heading span {
   display: block;
   color: var(--stove-text-muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -401,7 +401,7 @@
   margin-top: 3px;
   color: var(--stove-text-secondary);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -421,7 +421,7 @@
   display: flex;
   margin: 7px 0 0;
   color: var(--stove-text-muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .stove-run-stats {
@@ -442,7 +442,7 @@
 .stove-run-stats > div > div {
   color: var(--stove-text-heading);
   font-family: var(--font-mono);
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 600;
   line-height: 1;
 }
@@ -472,7 +472,7 @@
   min-height: 32px;
   padding: 4px;
   color: var(--stove-text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
   text-transform: capitalize;
 }
 
@@ -506,7 +506,7 @@
   outline: 0;
   background: transparent;
   color: var(--stove-text);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .stove-test-search:focus-within {
@@ -585,7 +585,7 @@
   overflow: hidden;
   flex: 1;
   color: var(--stove-text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 550;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -616,7 +616,7 @@
 .stove-test-item {
   display: grid;
   width: calc(100% - 12px);
-  height: 72px;
+  min-height: 76px;
   grid-template-columns: 16px minmax(0, 1fr);
   align-items: start;
   gap: 7px;
@@ -625,7 +625,7 @@
   border: 0;
   border-radius: 7px;
   background: transparent;
-  padding: 9px 8px;
+  padding: 6px 8px;
   text-align: left;
 }
 
@@ -676,7 +676,7 @@
 .stove-test-item-copy > span {
   margin-bottom: 2px;
   color: var(--stove-text-muted);
-  font-size: 11px;
+  font-size: var(--text-caption);
   text-transform: uppercase;
 }
 
@@ -688,21 +688,21 @@
   white-space: normal;
   overflow-wrap: anywhere;
   color: var(--stove-text);
-  font-size: 13px;
+  font-size: var(--text-base);
   font-weight: 500;
-  line-height: 18px;
+  line-height: 1.3;
 }
 
 .stove-test-item-copy > code {
   margin-top: 3px;
   color: var(--stove-text-muted);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .stove-test-item [role="status"] {
   padding: 4px 6px;
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .stove-sidebar-footer {
@@ -723,7 +723,7 @@
   background: transparent;
   padding: 6px;
   color: var(--stove-text-muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
   transition:
     background-color 140ms ease,
     color 140ms ease;
@@ -770,7 +770,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 5px 10px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--stove-text-secondary);
 }
 .stove-run-overview .is-failed {
@@ -784,7 +784,7 @@
 .stove-run-details {
   margin-top: 7px;
   color: var(--stove-text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .stove-run-details summary {
   cursor: pointer;
@@ -803,7 +803,7 @@
   display: block;
   margin-top: 3px;
   color: var(--stove-text-muted);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 .stove-filter-tabs button.is-active {
   color: var(--stove-blue);
@@ -846,7 +846,7 @@
   display: block;
   margin-top: 5px;
   color: var(--stove-text-muted);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 /* Facet legend details follow the base text rules. */
@@ -859,7 +859,7 @@
 .stove-metadata-facet legend strong {
   flex: none;
   color: var(--stove-blue);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -901,5 +901,5 @@
   width: 100%;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 11px;
+  font-size: var(--text-caption);
 }

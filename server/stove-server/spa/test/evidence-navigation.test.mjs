@@ -340,11 +340,15 @@ test("missing exact evidence shows an unavailable state with no fallback selecti
   assert.match(window.location.search,/entry:400/);
 });
 
-test("virtual ledgers render and scroll to a target outside the initial window", () => {
+test("virtual ledgers reach a distant target with a larger browser font", (t) => {
+  const bounds = HTMLElement.prototype.getBoundingClientRect;
+  t.mock.method(HTMLElement.prototype, "getBoundingClientRect", function () {
+    return this.classList.contains("virtual-list-space") ? {width: 20} : bounds.call(this);
+  });
   const items=Array.from({length:1000},(_,id)=>({id}));
   const view=render(h(VirtualList,{items,getKey:item=>item.id,getItemSize:44,scrollToKey:950,
     className:"ledger",ariaLabel:"records",renderItem:item=>h("span",null,`record ${item.id}`)}));
-  assert.ok(view.getByText("record 950")); assert.ok(view.getByRole("list").scrollTop>40000);
+  assert.ok(view.getByText("record 950")); assert.equal(view.getByRole("list").scrollTop, 950 * 55);
   assert.ok(view.queryAllByRole("listitem").length<40);
 });
 

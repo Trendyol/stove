@@ -41,26 +41,33 @@ export function VirtualList<T>({
   const viewportRef = useRef<HTMLUListElement>(null);
   useRememberedScroll(viewportRef, ariaLabel);
   const [viewport, setViewport] = useState({ height: 0, scrollTop: 0 });
+  const [fontScale, setFontScale] = useState<number>();
   const windowed = items.length > windowThreshold;
   const { layout, totalSize } = useMemo(() => {
     let start = 0;
     const nextLayout = items.map((item) => {
-      const size = typeof getItemSize === "number" ? getItemSize : getItemSize(item);
+      const size =
+        (typeof getItemSize === "number" ? getItemSize : getItemSize(item)) * (fontScale ?? 1);
       const position = { start, size };
       start += size;
       return position;
     });
     return { layout: nextLayout, totalSize: start };
-  }, [getItemSize, items]);
+  }, [getItemSize, items, fontScale]);
 
   useLayoutEffect(() => {
     const element = viewportRef.current;
-    if (!element || !windowed) return;
-    const measure = () =>
+    const spacer = element?.firstElementChild;
+    if (!windowed || !element || !spacer) return;
+    const measure = () => {
+      // The spacer is 1rem wide; row offsets must grow with the user's font size.
+      setFontScale(Math.max(1, spacer.getBoundingClientRect().width / 16));
       setViewport({ height: element.clientHeight, scrollTop: element.scrollTop });
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    observer.observe(spacer);
     return () => observer.disconnect();
   }, [windowed]);
 
@@ -68,7 +75,7 @@ export function VirtualList<T>({
   liveLayout.current = { items, layout, getKey };
   useLayoutEffect(() => {
     const element = viewportRef.current;
-    if (!element || !memory) return;
+    if (!element || !memory || (windowed && !fontScale)) return;
     const saved = memory.get(`anchor.${ariaLabel}`) as { key: Key; offset: number } | undefined;
     if (saved) {
       const index = items.findIndex((item) => getKey(item) === saved.key);
@@ -88,7 +95,7 @@ export function VirtualList<T>({
     };
     element.addEventListener("scroll", save);
     return () => element.removeEventListener("scroll", save);
-  }, [ariaLabel, memory]);
+  }, [ariaLabel, memory, windowed, fontScale]);
 
   const targetIndex =
     scrollToKey === undefined ? -1 : items.findIndex((item) => getKey(item) === scrollToKey);
@@ -96,14 +103,20 @@ export function VirtualList<T>({
   useLayoutEffect(() => {
     const element = viewportRef.current;
     if (scrollToKey === undefined) revealedKey.current = undefined;
-    if (!element || targetIndex < 0 || revealedKey.current === scrollToKey) return;
+    if (
+      !element ||
+      (windowed && !fontScale) ||
+      targetIndex < 0 ||
+      revealedKey.current === scrollToKey
+    )
+      return;
     // New live records can change the index without changing the user's selection.
     revealedKey.current = scrollToKey;
     if (windowed && targetStart !== undefined) {
       element.scrollTop = Math.max(0, targetStart - element.clientHeight / 3);
       setViewport({ height: element.clientHeight, scrollTop: element.scrollTop });
     } else element.children[targetIndex]?.scrollIntoView?.({ block: "nearest" });
-  }, [scrollToKey, targetIndex, targetStart, windowed]);
+  }, [scrollToKey, targetIndex, targetStart, windowed, fontScale]);
 
   if (!windowed) {
     return (

@@ -61,7 +61,7 @@
 .workspace-empty h1 {
   margin: 9px 0;
   color: var(--stove-text-heading);
-  font-size: clamp(24px, 3vw, 34px);
+  font-size: clamp(var(--text-2xl), 3vw, 2.125rem);
   font-weight: 500;
   letter-spacing: -0.035em;
 }
@@ -70,7 +70,7 @@
   max-width: 440px;
   margin: 0;
   color: var(--stove-text-secondary);
-  font-size: 13px;
+  font-size: var(--text-base);
   line-height: 1.7;
 }
 
@@ -137,10 +137,7 @@
   gap: 7px;
   overflow: hidden;
   color: var(--stove-text-muted);
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: var(--text-caption);
 }
 
 .test-breadcrumbs span {
@@ -179,9 +176,9 @@
   min-width: 0;
   align-items: center;
   gap: 12px;
-  margin-top: 7px;
+  margin-top: 10px;
   color: var(--stove-text-muted);
-  font-size: 10px;
+  font-size: var(--text-caption);
 }
 
 .test-dossier-meta > span {
@@ -250,7 +247,7 @@
 
 .test-signal > span {
   overflow: hidden;
-  font-size: 9px;
+  font-size: var(--text-xs);
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
@@ -260,7 +257,7 @@
   grid-column: 1 / -1;
   color: var(--stove-text-heading);
   font-family: var(--font-mono);
-  font-size: 17px;
+  font-size: var(--text-lg);
   font-weight: 550;
   line-height: 1;
 }
@@ -296,17 +293,17 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--stove-text-secondary);
 }
 .test-error-strip strong {
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 500;
 }
 .test-error-strip small {
   grid-column: 2;
   grid-row: 1;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--stove-blue);
 }
 
@@ -328,7 +325,7 @@
   background: transparent;
   padding: 9px 11px 11px;
   color: var(--stove-text-muted);
-  font-size: 11px;
+  font-size: var(--text-sm);
   font-weight: 500;
 }
 
@@ -359,7 +356,7 @@
   padding: 2px 5px;
   color: var(--stove-text-secondary);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
   text-align: center;
 }
 
@@ -430,7 +427,7 @@
   border: 0;
   background: transparent;
   color: var(--stove-text-muted);
-  font-size: 9px;
+  font-size: var(--text-xs);
   transition: transform 120ms ease;
 }
 
@@ -455,7 +452,7 @@
 .span-tree-primary strong {
   overflow: hidden;
   color: var(--stove-text);
-  font-size: 12px;
+  font-size: var(--text-base);
   font-weight: 550;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -464,7 +461,7 @@
 .span-tree-primary > span:not(.span-tree-status) {
   overflow: hidden;
   color: var(--stove-text-muted);
-  font-size: 10px;
+  font-size: var(--text-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -475,7 +472,7 @@
   padding: 2px 6px;
   color: var(--stove-red);
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: var(--text-xs);
   font-style: normal;
 }
 
@@ -484,7 +481,7 @@
   padding-right: 9px;
   color: var(--stove-text-secondary);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
   white-space: nowrap;
 }
 
@@ -506,7 +503,7 @@
   border-top: 1px solid var(--stove-border);
   padding: 9px 18px;
   color: var(--stove-text-secondary);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 
 .trace-dialog-id {
@@ -536,14 +533,14 @@
 
 .trace-exception p {
   margin-top: 5px;
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 
 .trace-exception pre {
   margin-top: 10px;
   overflow: auto;
   color: var(--stove-text-secondary);
-  font-size: 10px;
+  font-size: var(--text-caption);
   white-space: pre-wrap;
 }
 
@@ -569,7 +566,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-caption);
 }
 
 .trace-attributes dt {
@@ -596,7 +593,7 @@
 .section-heading h2 {
   margin: 4px 0 0;
   color: var(--stove-text-heading);
-  font-size: 18px;
+  font-size: var(--text-lg);
   font-weight: 550;
   letter-spacing: -0.02em;
 }
@@ -604,7 +601,7 @@
 .section-heading > span {
   color: var(--stove-text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 
 .stove-empty-state {
@@ -613,36 +610,20 @@
   background: color-mix(in srgb, var(--stove-surface) 55%, transparent);
   padding: 28px;
   color: var(--stove-text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
   text-align: center;
 }
 
-.test-breadcrumbs {
-  font-family: var(--font-sans);
-  font-size: 12px;
-  text-transform: none;
-  letter-spacing: 0;
-}
 .test-title-row {
   align-items: start;
 }
 .test-title-row h1 {
   white-space: normal;
-  font-size: 23px;
+  font-size: var(--text-2xl);
   font-weight: 600;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
-.test-dossier-meta {
-  font-size: 12px;
-  margin-top: 10px;
-}
 .test-dossier-meta code {
   display: none;
-}
-.stove-tab-bar {
-  margin-top: 8px;
-}
-.stove-tab-bar > button {
-  font-size: 13px;
 }

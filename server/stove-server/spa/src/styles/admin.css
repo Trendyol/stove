@@ -15,7 +15,7 @@
   gap: 8px;
   margin-bottom: 1px;
   color: var(--stove-text-muted);
-  font-size: 8px;
+  font-size: var(--text-xs);
 }
 
 .stove-run-metadata-heading span {
@@ -37,7 +37,7 @@
   color: var(--stove-text-secondary);
   background: var(--stove-surface);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-xs);
   transition:
     border-color 120ms ease,
     background 120ms ease,
@@ -99,7 +99,7 @@
 .stove-admin-header h1 {
   margin: 4px 0 0;
   color: var(--stove-text-heading);
-  font-size: clamp(20px, 3vw, 28px);
+  font-size: clamp(var(--text-xl), 3vw, 1.75rem);
   font-weight: 600;
   line-height: 1.2;
 }
@@ -154,14 +154,14 @@
 .stove-admin-card h3 {
   margin: 0 0 6px;
   color: var(--stove-text-heading);
-  font-size: 14px;
+  font-size: var(--text-base);
 }
 
 .stove-admin-card p,
 .stove-admin-danger span {
   margin: 0 0 14px;
   color: var(--stove-text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .stove-admin-stats {
@@ -179,14 +179,14 @@
 .stove-admin-stats dt,
 .stove-admin-field > span:first-child {
   color: var(--stove-text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .stove-admin-stats dd {
   margin: 0;
   color: var(--stove-text-heading);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .stove-admin-field {
@@ -216,7 +216,7 @@
   align-items: center;
   gap: 7px;
   min-height: 36px;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .stove-admin-actions {
@@ -238,12 +238,12 @@
 }
 
 .stove-purge-metadata h4 {
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
 .stove-purge-metadata button {
-  font-size: 12px;
+  font-size: var(--text-sm);
   overflow-wrap: anywhere;
   text-align: left;
 }
@@ -263,7 +263,7 @@
 .stove-purge-metadata-fields legend {
   margin-bottom: 8px;
   color: var(--stove-text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
 
@@ -294,7 +294,7 @@
   border: 1px solid var(--stove-border);
   border-radius: 8px;
   background: var(--stove-surface);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .stove-purge-metadata-dropdown summary {
@@ -365,7 +365,7 @@
   border-top: 1px solid var(--stove-border);
   padding-top: 18px;
   color: var(--stove-text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .stove-admin-preview-overview {
@@ -383,7 +383,7 @@
 
 .stove-admin-preview-summary strong {
   color: var(--stove-text-heading);
-  font-size: 16px;
+  font-size: var(--text-base);
   font-weight: 600;
 }
 
@@ -431,7 +431,7 @@
   padding: 10px;
   color: var(--stove-red);
   background: var(--stove-red-bg);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .stove-database-explorer {
@@ -458,7 +458,7 @@
   padding: 3px 8px;
   color: var(--stove-text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 
 .stove-database-layout {
@@ -505,13 +505,13 @@
 .stove-database-schema li code {
   overflow: hidden;
   color: var(--stove-text-secondary);
-  font-size: 10px;
+  font-size: var(--text-caption);
   text-overflow: ellipsis;
 }
 
 .stove-database-schema li span {
   color: var(--stove-text-muted);
-  font-size: 9px;
+  font-size: var(--text-xs);
 }
 
 .stove-database-workbench {
@@ -535,7 +535,7 @@
   color: var(--stove-text);
   background: var(--stove-surface);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 1.55;
 }
 
@@ -557,7 +557,7 @@
 .stove-database-summary {
   margin: 10px 0 6px;
   color: var(--stove-text-muted);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 
 .stove-database-table-scroll {
@@ -571,7 +571,7 @@
   width: 100%;
   border-collapse: collapse;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-caption);
   white-space: nowrap;
 }
 

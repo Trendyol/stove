@@ -26,14 +26,14 @@
 }
 
 .ledger-command-title .stove-kicker {
-  font-size: 8px;
+  font-size: var(--text-xs);
 }
 
 .ledger-command-title h2 {
   display: inline;
   margin: 0;
   color: var(--stove-text-heading);
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 600;
   letter-spacing: -0.018em;
 }
@@ -42,7 +42,7 @@
   margin-left: 9px;
   color: var(--stove-text-muted);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-caption);
   white-space: nowrap;
 }
 
@@ -53,13 +53,13 @@
   gap: 7px;
   color: var(--stove-text-muted);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-caption);
   white-space: nowrap;
 }
 
 .ledger-command-summary > strong {
   color: var(--stove-text-heading);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 650;
 }
 
@@ -72,7 +72,7 @@
 .ledger-command-summary > span.is-issue {
   color: var(--stove-red);
   font-family: var(--font-sans);
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 550;
 }
 
@@ -85,7 +85,7 @@
   background: var(--stove-red);
   color: white;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-xs);
   font-style: normal;
   font-weight: 800;
 }
@@ -109,7 +109,7 @@
   background: var(--stove-red-bg);
   padding: 7px 9px;
   color: var(--stove-red);
-  font-size: 10px;
+  font-size: var(--text-sm);
   font-weight: 550;
 }
 
@@ -156,7 +156,7 @@
   background: transparent;
   padding: 5px 7px;
   color: var(--stove-text-muted);
-  font-size: 10px;
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
 
@@ -190,7 +190,7 @@
   outline: 0;
   background: transparent;
   color: var(--stove-text);
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 
 .ledger-search input::placeholder {
@@ -205,7 +205,7 @@
   padding: 1px 5px;
   color: var(--stove-text-muted);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-xs);
 }
 
 .evidence-ledger-layout,
@@ -252,7 +252,7 @@
 }
 
 .virtual-list-space {
-  width: 1px;
+  width: 1rem;
   pointer-events: none;
 }
 
@@ -392,7 +392,7 @@
     0 0 13px color-mix(in srgb, var(--stove-red) 36%, transparent);
   color: white;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 850;
 }
 
@@ -406,7 +406,7 @@
 .mock-ledger-row > time {
   color: var(--stove-text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -419,7 +419,7 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--system-color) 8%, var(--stove-surface));
   color: var(--system-color);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .ledger-primary {
@@ -436,14 +436,14 @@
 
 .ledger-primary strong {
   color: var(--stove-text-heading);
-  font-size: 12px;
+  font-size: var(--text-base);
   font-weight: 550;
 }
 
 .ledger-primary span {
   margin-top: 3px;
   color: var(--stove-text-muted);
-  font-size: 10px;
+  font-size: var(--text-caption);
 }
 
 .ledger-trace-stamp {
@@ -453,7 +453,7 @@
   padding: 3px 6px;
   color: var(--stove-blue);
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: var(--text-xs);
   text-transform: uppercase;
 }
 
@@ -464,7 +464,7 @@
   padding: 3px 6px;
   color: var(--stove-amber);
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: var(--text-xs);
   white-space: nowrap;
 }
 
@@ -485,7 +485,7 @@
   border-radius: 999px;
   padding: 4px 7px;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-xs);
   font-weight: 600;
 }
 
@@ -582,7 +582,7 @@
   overflow: hidden;
   margin-top: 4px;
   color: var(--stove-text-heading);
-  font-size: 13px;
+  font-size: var(--text-base);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -592,7 +592,7 @@
   overflow: hidden;
   margin: 4px 0 0;
   color: var(--stove-text-muted);
-  font-size: 10px;
+  font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -620,14 +620,14 @@
   background: color-mix(in srgb, var(--stove-card) 45%, transparent);
   padding: 8px 13px;
   color: var(--stove-text-muted);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 
 .inspector-status-line > span {
   border-radius: 999px;
   padding: 4px 7px;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-xs);
   font-weight: 650;
 }
 
@@ -644,7 +644,7 @@
 .inspector-status-line > strong {
   color: var(--stove-text-secondary);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 500;
 }
 
@@ -657,7 +657,7 @@
   border: 0;
   background: transparent;
   color: var(--stove-blue);
-  font-size: 10px;
+  font-size: var(--text-sm);
   font-weight: 550;
 }
 
@@ -689,7 +689,7 @@
   border-radius: 9px;
   padding: 20px;
   color: var(--stove-text-muted);
-  font-size: 11px;
+  font-size: var(--text-sm);
   line-height: 1.5;
   text-align: center;
 }
@@ -710,7 +710,7 @@
   background: transparent;
   padding: 4px;
   color: var(--stove-text-secondary);
-  font-size: 10px;
+  font-size: var(--text-sm);
 }
 
 .ledger-inspector-nav button:last-child {
@@ -725,7 +725,7 @@
 .ledger-inspector-nav span {
   color: var(--stove-text-muted);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-caption);
 }
 
 .ledger-empty {
@@ -741,13 +741,13 @@
 .ledger-empty strong {
   display: block;
   color: var(--stove-text-heading);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 550;
 }
 
 .ledger-empty p {
   margin: 4px 0 0;
-  font-size: 10px;
+  font-size: var(--text-sm);
 }
 
 .mock-empty-orbit {
@@ -770,7 +770,7 @@
   align-items: center;
   gap: 10px;
   padding: 10px 16px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   border-bottom: 1px solid var(--stove-border);
   background: var(--stove-surface);
   color: var(--stove-text-secondary);
@@ -829,7 +829,7 @@
 }
 .evidence-workbench .ledger-command-summary {
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .evidence-workbench .ledger-command-actions {
   flex-wrap: wrap;
@@ -859,7 +859,7 @@
 }
 .evidence-ledger-row {
   --ledger-rail-x: 17px;
-  grid-template-columns: 14px 78px 24px minmax(0, 1fr) auto;
+  grid-template-columns: 14px max-content 24px minmax(0, 1fr) auto;
   min-height: 64px;
   gap: 7px;
   padding: 9px 10px;
@@ -889,23 +889,14 @@
   background: var(--stove-card);
   padding: 2px 5px;
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: var(--text-xs);
   text-align: center;
 }
 
-.evidence-ledger-row .ledger-primary strong {
-  font-size: 13px;
-}
-.evidence-ledger-row .ledger-primary span {
-  font-size: 12px;
-}
 .evidence-ledger-row .ledger-system-glyph {
   border: 0;
   background: none;
   width: 24px;
-}
-.evidence-ledger-row time {
-  font-size: 11px;
 }
 .evidence-ledger-row.is-selected,
 .evidence-ledger-row.is-issue.is-selected {
@@ -937,11 +928,7 @@
   padding: 16px;
 }
 .evidence-side-inspector .ledger-inspector-header strong {
-  font-size: 14px;
   overflow-wrap: anywhere;
-}
-.evidence-side-inspector .ledger-inspector-header p {
-  font-size: 12px;
 }
 .evidence-side-inspector .ledger-inspector-body {
   padding: 0 16px 16px;
@@ -960,7 +947,7 @@
 .evidence-format button {
   cursor: pointer;
   padding: 5px 10px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   border-radius: 6px;
 }
 .evidence-format button[aria-pressed="true"] {
@@ -978,18 +965,14 @@
 
 .ledger-inspector.is-empty strong {
   color: var(--stove-text-heading);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .ledger-inspector.is-empty p {
   max-width: 280px;
   margin: 5px 0 0;
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 1.55;
-}
-
-.evidence-workbench .ledger-filter-group button {
-  font-size: 12px;
 }
 
 .evidence-dialog .ledger-inspector-header strong,
@@ -997,13 +980,8 @@
   margin-top: 0;
 }
 
-.evidence-side-inspector .ledger-inspector-nav button,
 .evidence-side-inspector .ledger-inspector-nav span {
-  font-size: 12px;
-}
-
-.evidence-dialog .ledger-inspector-header strong {
-  font-size: 15px;
+  font-size: var(--text-sm);
 }
 
 @container (min-width: 760px) {

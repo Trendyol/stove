@@ -8,7 +8,7 @@ export function SysBadge({ system }: SysBadgeProps) {
   const info = getSystemInfo(system);
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium"
+      className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-xs font-medium"
       style={{
         color: info.color,
         backgroundColor: `${info.color}15`,

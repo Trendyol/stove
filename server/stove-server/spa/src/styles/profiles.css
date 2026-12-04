@@ -10,7 +10,7 @@
   background: transparent;
   color: var(--stove-text-secondary);
   text-align: left;
-  font-size: 13px;
+  font-size: var(--text-sm);
   cursor: pointer;
 }
 .profiles-nav > svg {
@@ -40,7 +40,7 @@
   flex-wrap: wrap;
   gap: 12px;
   margin: 0;
-  font-size: 28px;
+  font-size: 1.75rem;
   font-weight: 600;
   letter-spacing: -0.8px;
 }
@@ -59,12 +59,12 @@
   font-variant-numeric: tabular-nums;
 }
 .profiles-panel h2 {
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 600;
   letter-spacing: -0.2px;
 }
 .profiles-panel p {
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.7;
   color: var(--stove-text-muted);
 }
@@ -84,7 +84,7 @@
   align-items: center;
   gap: 6px;
   color: var(--stove-text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   letter-spacing: 0;
 }
@@ -110,7 +110,7 @@
   border-radius: 6px;
   background: var(--stove-base);
   color: var(--stove-text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -179,7 +179,7 @@
   display: grid;
   gap: 6px;
   max-width: 100%;
-  font-size: 11px;
+  font-size: var(--text-caption);
   color: var(--stove-text-muted);
 }
 .profiles-panel .profile-trend-rule {
@@ -198,7 +198,7 @@
   padding: 10px 12px;
   border-radius: inherit;
   background: var(--stove-surface);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -209,7 +209,7 @@
   display: block;
   margin-top: 3px;
   color: var(--stove-text-muted);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 .profile-trend-method > * {
   display: block;
@@ -260,7 +260,7 @@
   min-width: 0;
   max-width: 100%;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   color: var(--stove-text-secondary);
 }
@@ -274,7 +274,7 @@
 .package-focus small,
 .package-focus [role="alert"] {
   flex-basis: 100%;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .profiles-panel .profile-scope-note {
   margin: 10px 0 0;
@@ -300,24 +300,24 @@
 .profile-summary small {
   display: block;
   color: var(--stove-text-muted);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 .profile-summary strong {
   display: block;
   margin: 6px 0;
-  font-size: 23px;
+  font-size: var(--text-2xl);
   font-weight: 550;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.6px;
 }
 .profile-summary em {
-  font-size: 15px;
+  font-size: var(--text-base);
   font-style: normal;
   margin-left: 2px;
   color: var(--stove-text-muted);
 }
 .profile-summary small {
-  font-size: 10px;
+  font-size: var(--text-caption);
   line-height: 1.6;
 }
 .profile-explorer,
@@ -338,17 +338,14 @@
   margin-top: 4px;
 }
 .profile-count {
-  font: 10px var(--font-mono);
+  margin-left: 4px;
+  font: var(--text-xs) var(--font-mono);
   color: var(--stove-text-muted);
   background: var(--stove-surface);
   border: 1px solid var(--stove-border);
   border-radius: 4px;
   padding: 4px 6px;
   white-space: nowrap;
-}
-.profile-count {
-  margin-left: 4px;
-  font-size: 10px;
 }
 .profile-search-row {
   display: flex;
@@ -375,7 +372,7 @@
   outline: 0;
   background: transparent;
   color: var(--stove-text);
-  font: 12px var(--font-sans);
+  font: var(--text-sm) var(--font-sans);
 }
 .profile-search input::placeholder {
   color: var(--stove-text-muted);
@@ -396,16 +393,16 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font: 11px var(--font-mono);
+  font: var(--text-caption) var(--font-mono);
 }
 .retained-object > span {
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 .history-selection span {
   color: var(--stove-text-muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 400;
 }
 .profile-zoom-trail > span {
@@ -452,7 +449,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 10px var(--font-mono);
+  font: var(--text-caption) var(--font-mono);
   text-align: left;
   box-sizing: border-box;
   min-width: 0;
@@ -478,7 +475,7 @@
   padding: 12px 16px;
   margin-top: 10px;
   background: var(--stove-surface);
-  font: 11px var(--font-mono);
+  font: var(--text-caption) var(--font-mono);
 }
 .profile-frame-inspector strong {
   font-weight: 500;
@@ -494,7 +491,7 @@
   grid-column: 1 / -1;
   overflow-wrap: anywhere;
   color: var(--stove-text-muted);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 .profile-graph-legend {
   display: flex;
@@ -503,7 +500,7 @@
   gap: 6px 16px;
   padding: 10px 16px;
   color: var(--stove-text-muted);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 .profile-graph-legend i {
   display: inline-block;
@@ -515,7 +512,7 @@
 }
 .profiles-panel .profile-graph-note,
 .profiles-panel .profile-match-status {
-  font-size: 11px;
+  font-size: var(--text-sm);
   padding: 8px 16px;
   border-top: 1px solid var(--stove-border);
 }
@@ -528,12 +525,12 @@
   align-items: center;
   gap: 8px;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--stove-text-muted);
 }
 .profile-sort .stove-choice {
   width: 136px;
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 .profile-table {
   overflow-x: auto;
@@ -543,13 +540,13 @@
   width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .profile-table th {
   position: sticky;
   top: 0;
   z-index: 1;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   background: var(--stove-surface);
   color: var(--stove-text-muted);
@@ -608,7 +605,7 @@
 .profile-memory-retention h3 {
   margin: 0;
   scroll-margin-block-start: 12px;
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 600;
 }
 .profile-memory-root-path {
@@ -633,7 +630,7 @@
 }
 .profile-method strong {
   display: block;
-  font: 11px var(--font-mono);
+  font: var(--text-caption) var(--font-mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -643,13 +640,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 11px / 1.5 var(--font-mono);
+  font: var(--text-caption) / 1.5 var(--font-mono);
   color: var(--stove-text-muted);
   margin-top: 5px;
 }
 .profile-source {
   display: block;
-  font: 11px / 1.5 var(--font-mono);
+  font: var(--text-caption) / 1.5 var(--font-mono);
   color: var(--stove-text-muted);
   margin-top: 4px;
   overflow-wrap: anywhere;
@@ -688,7 +685,7 @@
   margin-top: 2px;
 }
 .profile-insights strong {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 .profile-insights p {
@@ -697,7 +694,7 @@
 .profile-interpretation {
   color: var(--stove-text-muted);
   margin-top: 20px;
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 .profile-interpretation p {
   margin-top: 10px;
@@ -711,7 +708,7 @@
   border: 1px solid var(--stove-border);
   border-radius: 6px;
   background: var(--stove-amber-bg);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .profile-notice.is-error {
   background: var(--stove-red-bg);
@@ -735,7 +732,7 @@
   margin-bottom: 18px;
 }
 .profile-empty h2 {
-  font-size: 18px;
+  font-size: var(--text-lg);
   margin-bottom: 10px;
 }
 .profile-empty p {
@@ -748,14 +745,14 @@
   text-align: left;
   margin-top: 20px;
   width: min(100%, 430px);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .profile-empty pre {
   padding: 16px;
   border-radius: 6px;
   background: var(--stove-base);
   margin: 12px 0;
-  font: 11px / 1.6 var(--font-mono);
+  font: var(--text-caption) / 1.6 var(--font-mono);
 }
 @container (max-width: 760px) {
   .profile-table th,
@@ -778,10 +775,10 @@
     align-items: start;
   }
   .profiles-header > .profile-button {
-    font-size: 10px;
+    font-size: var(--text-xs);
   }
   .profiles-panel h1 {
-    font-size: 25px;
+    font-size: var(--text-2xl);
   }
   .profile-controls {
     display: grid;
@@ -802,13 +799,13 @@
     padding-inline: 8px;
   }
   .profiles-panel .profile-context {
-    font-size: 12px;
+    font-size: var(--text-sm);
   }
   .profile-summary > div {
     padding: 0 10px;
   }
   .profile-summary strong {
-    font-size: 20px;
+    font-size: var(--text-xl);
   }
   .profile-frame-inspector {
     grid-template-columns: 1fr;
@@ -910,7 +907,7 @@
 .profile-capture-notes summary,
 .history-run-label summary {
   color: var(--stove-text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .retained-object {
   display: inline-flex;
@@ -925,7 +922,7 @@
   display: block;
   padding-inline-start: 16px;
   color: var(--stove-text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .profile-memory-details summary:hover,
 .history-run-label summary:hover {
@@ -950,7 +947,7 @@
 .profiles-panel .history-selection {
   width: 100%;
   color: var(--stove-text-heading);
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }

@@ -107,41 +107,43 @@ export function useAppData() {
   const [testOutcome, setTestOutcome] = useState<"all" | "pass" | "fail">("all");
   const [testSearch, setTestSearch] = useState("");
   const deferredSearch = useDeferredValue(testSearch);
-  const testsQuery = useTestPages(latestRun?.id, { outcome: testOutcome, search: deferredSearch });
+  const {
+    tests,
+    currentTests,
+    isPending: testsPending,
+    ...paging
+  } = useTestPages(latestRun?.id, {
+    outcome: testOutcome,
+    search: deferredSearch,
+  });
+  const selectedRow = selectedTestId ? tests.find((t) => t.id === selectedTestId) : tests[0];
+  const testId = selectedTestId ?? selectedRow?.id;
+  const needsTestDetail =
+    !selectedRow ||
+    (selectedRow.status === "RUNNING" && !currentTests?.some((t) => t.id === testId));
   const selectedTestQuery = useQuery<Test | null>({
-    queryKey: ["test", latestRun?.id, selectedTestId],
-    enabled:
-      Boolean(latestRun && selectedTestId) &&
-      !testsQuery.tests.some((test) => test.id === selectedTestId),
+    queryKey: ["test", latestRun?.id, testId],
+    enabled: Boolean(latestRun && testId && needsTestDetail),
     queryFn:
-      latestRun && selectedTestId
+      latestRun && testId
         ? async ({ signal }) => {
             try {
-              return await api.getTest(latestRun.id, selectedTestId, signal);
+              return await api.getTest(latestRun.id, testId, signal);
             } catch (error) {
               if (error instanceof ApiError && error.status === 404) return null;
               throw error;
             }
           }
         : skipToken,
-    initialData: () => testsQuery.tests.find((test) => test.id === selectedTestId),
+    initialData: () => selectedRow,
     meta: { refresh: "test" },
   });
-  const tests = testsQuery.tests;
   const testBrowser: TestBrowserState = {
+    ...paging,
     outcome: testOutcome,
     search: testSearch,
     onOutcomeChange: setTestOutcome,
     onSearchChange: setTestSearch,
-    hasMore: testsQuery.hasNextPage,
-    loading: testsQuery.isFetching,
-    error: testsQuery.error,
-    nextPage: testsQuery.nextPage,
-    previousPage: testsQuery.previousPage,
-    hasPrevious: testsQuery.hasPreviousPage,
-    retry: testsQuery.retry,
-    total: testsQuery.total,
-    summary: testsQuery.summary,
   };
 
   useEffect(() => {
@@ -180,8 +182,7 @@ export function useAppData() {
   ]);
 
   const selectedTest =
-    tests.find((test) => test.id === selectedTestId) ??
-    selectedTestQuery.data ??
+    (needsTestDetail ? selectedTestQuery.data : selectedRow) ??
     (!selectedTestId || selectedTestQuery.isSuccess ? tests[0] : undefined);
   const versionMismatchSummary = summarizeVersionMismatches(apps, serverVersion, activeApp);
   const mismatchedApps = versionMismatchSummary?.affectedAppNames ?? [];
@@ -198,7 +199,7 @@ export function useAppData() {
       topFilter.query.isPending ||
       appsQuery.isPending ||
       (Boolean(activeApp) && combined !== null && runsQuery.isPending) ||
-      (Boolean(latestRun) && testsQuery.isPending),
+      (Boolean(latestRun) && testsPending),
     retry: () =>
       queryClient.refetchQueries({
         predicate: (query) =>

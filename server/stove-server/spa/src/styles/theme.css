@@ -6,6 +6,7 @@
 
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --text-caption: 0.8125rem;
 
   --animate-fade-in: fade-in 0.2s ease;
   --animate-pulse-dot: pulse-dot 1.5s ease-in-out infinite;
@@ -21,7 +22,7 @@
   --stove-border-strong: #b8bbc4;
   --stove-text: #27282d;
   --stove-text-secondary: #60636d;
-  --stove-text-muted: #6c707b;
+  --stove-text-muted: #636774;
   --stove-text-heading: #1c1d22;
   --stove-hover: rgba(0, 102, 204, 0.06);
   --stove-blue: #0066cc;

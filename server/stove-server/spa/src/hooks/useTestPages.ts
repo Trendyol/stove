@@ -1,15 +1,16 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../api/client";
 import type { TestListFilter } from "../api/test-queries";
+import type { TestPage } from "../api/types";
 
 export function useTestPages(runId: string | undefined, filter: TestListFilter) {
   const { outcome = "all", search = "" } = filter;
   const scope = JSON.stringify([runId, outcome, search]);
-  const [page, setPage] = useState({ scope, cursors: [] as string[] });
-  if (page.scope !== scope) setPage({ scope, cursors: [] });
-  const cursors = page.scope === scope ? page.cursors : [];
-  const cursor = cursors[cursors.length - 1];
+  const [loaded, setLoaded] = useState<{ scope: string; earlier?: TestPage }>({ scope });
+  if (loaded.scope !== scope) setLoaded({ scope });
+  const earlier = loaded.scope === scope ? loaded.earlier : undefined;
+  const cursor = earlier?.next_cursor ?? undefined;
   const query = useQuery({
     queryKey: ["tests", runId, outcome, search, cursor],
     queryFn: runId
@@ -17,18 +18,26 @@ export function useTestPages(runId: string | undefined, filter: TestListFilter) 
       : skipToken,
     meta: { refresh: "tests" },
   });
+  const currentTests = query.data?.tests;
+  const tests = useMemo(() => {
+    if (!earlier || !currentTests) return currentTests ?? earlier?.tests ?? [];
+    // A test can move across the cursor if ingestion corrects its start time.
+    const currentIds = new Set(currentTests.map((test) => test.id));
+    return [...earlier.tests.filter((test) => !currentIds.has(test.id)), ...currentTests];
+  }, [earlier, currentTests]);
+  const latest = query.data ?? earlier;
   return {
-    ...query,
-    tests: query.data?.tests ?? [],
-    total: query.data?.total ?? 0,
-    summary: query.data?.summary,
-    hasNextPage: Boolean(query.data?.next_cursor),
-    hasPreviousPage: cursors.length > 0,
-    nextPage: () => {
-      const next = query.data?.next_cursor;
-      if (next) setPage({ scope, cursors: [...cursors, next] });
+    tests,
+    currentTests,
+    total: latest?.total ?? 0,
+    summary: latest?.summary,
+    hasMore: Boolean(latest?.next_cursor),
+    isPending: !earlier && query.isPending,
+    loading: query.isFetching && (!query.data || Boolean(query.error)),
+    error: query.error,
+    loadMore: () => {
+      if (query.data?.next_cursor) setLoaded({ scope, earlier: { ...query.data, tests } });
     },
-    previousPage: () => setPage({ scope, cursors: cursors.slice(0, -1) }),
     retry: () => void query.refetch(),
   };
 }

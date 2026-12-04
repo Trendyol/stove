@@ -45,7 +45,7 @@ button {
 
 .stove-kicker {
   color: var(--stove-text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
 }
 
@@ -114,7 +114,7 @@ button {
   padding: 6px 28px 6px 10px;
   background: var(--stove-base);
   color: var(--stove-text);
-  font: 400 13px / 1.35 var(--font-sans);
+  font: 400 var(--text-sm) / 1.35 var(--font-sans);
   text-overflow: ellipsis;
 }
 .stove-choice input:hover:not(:disabled) {
@@ -152,7 +152,7 @@ button {
   background: var(--stove-base);
   color: var(--stove-text);
   box-shadow: var(--stove-shadow-soft);
-  font: 400 13px / 1.4 var(--font-sans);
+  font: 400 var(--text-sm) / 1.4 var(--font-sans);
 }
 .stove-choice-menu [role="option"],
 .stove-choice-empty:not(:empty) {
@@ -194,7 +194,7 @@ button {
   padding: 8px 16px;
   color: var(--stove-base);
   background: var(--stove-blue);
-  font: 600 13px / 1.35 var(--font-sans);
+  font: 600 var(--text-sm) / 1.35 var(--font-sans);
   cursor: pointer;
 }
 .stove-load-more:hover:not(:disabled) {
@@ -223,12 +223,12 @@ button {
   padding: 16px 24px;
 }
 .linked-run-tests h1 {
-  font-size: 20px;
+  font-size: var(--text-xl);
   font-weight: 600;
 }
 .linked-run-tests p {
   color: var(--stove-text-secondary);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .linked-test-list + .stove-load-more {
   margin-top: 16px;
@@ -236,7 +236,7 @@ button {
 
 @media (max-width: 720px) {
   .stove-choice input {
-    font-size: 16px;
+    font-size: var(--text-base);
   }
   .stove-choice input,
   .stove-choice-menu [role="option"] {

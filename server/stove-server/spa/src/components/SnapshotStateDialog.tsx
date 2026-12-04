@@ -62,11 +62,11 @@ export function SnapshotStateDialog({ snapshot, onClose }: SnapshotStateDialogPr
               {snapshot.summary}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--stove-text-muted)]">
+              <span className="text-xs uppercase tracking-[0.16em] text-[var(--stove-text-muted)]">
                 {detailDescription}
               </span>
               <span
-                className="rounded-full border px-2 py-1 text-[10px] font-medium uppercase tracking-[0.14em]"
+                className="rounded-full border px-2 py-1 text-xs font-medium uppercase tracking-[0.14em]"
                 style={
                   detailed
                     ? { borderColor: info.color, color: info.color }
@@ -201,7 +201,7 @@ function StructuredState({
             </button>
           )}
         </div>
-        <div className="mt-2 text-[11px] text-[var(--stove-text-secondary)]">{searchHint}</div>
+        <div className="mt-2 text-xs text-[var(--stove-text-secondary)]">{searchHint}</div>
       </div>
 
       {explorer.filteredValue !== null ? (

@@ -147,7 +147,7 @@ export function FlowTab({ entries, spans, snapshots, onOpenTraceTab }: FlowTabPr
             Trace Flow
           </button>
         )}
-        <div className="ml-auto text-[11px] text-[var(--stove-text-secondary)]">{summary}</div>
+        <div className="ml-auto text-xs text-[var(--stove-text-secondary)]">{summary}</div>
       </div>
 
       <div className="min-h-0 flex-1">

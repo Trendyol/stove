@@ -10,7 +10,7 @@
   color: var(--stove-text);
   box-shadow: var(--stove-shadow);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .agent-dialog::backdrop {
   background: rgb(0 0 0 / 55%);
@@ -26,7 +26,7 @@
 }
 .agent-dialog h2 {
   margin-top: 5px;
-  font-size: 25px;
+  font-size: var(--text-2xl);
   font-weight: 650;
   letter-spacing: -0.035em;
   color: var(--stove-text-heading);
@@ -55,7 +55,7 @@
 }
 .agent-picker legend {
   margin-bottom: 8px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--stove-text-secondary);
 }
@@ -88,7 +88,7 @@
 }
 .agent-scope .agent-option-label {
   padding: 6px 16px;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .agent-options input:checked + .agent-option-label {
   background: var(--stove-base);
@@ -112,7 +112,7 @@
   padding: 18px;
 }
 .agent-section-heading h3 {
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 600;
   color: var(--stove-text-heading);
 }
@@ -121,7 +121,7 @@
   border: 1px solid var(--stove-border);
   border-radius: 5px;
   color: var(--stove-text-secondary);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 .agent-install p,
 .agent-manual p {
@@ -142,7 +142,7 @@
 .agent-copy-heading {
   padding: 8px 12px;
   background: var(--stove-card);
-  font-size: 11px;
+  font-size: var(--text-caption);
   color: var(--stove-text-secondary);
 }
 .agent-copy-heading button {
@@ -158,7 +158,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.75;
   user-select: text;
 }
@@ -166,7 +166,7 @@
   display: block;
   padding: 0 12px 12px;
   color: var(--stove-amber);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .agent-manual {
   margin: 22px 0;
@@ -185,7 +185,7 @@
   flex-wrap: wrap;
   gap: 5px 12px;
   margin: 12px 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--stove-text-secondary);
 }
 .agent-shortcut {
@@ -196,7 +196,7 @@
 }
 .agent-shortcut-note {
   flex: 1;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.6;
   color: var(--stove-text-secondary);
 }
@@ -216,7 +216,7 @@
 }
 .workspace-empty .agent-primary {
   margin-top: 20px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .agent-endpoint {
   border-top: 1px solid var(--stove-border);
@@ -225,7 +225,7 @@
 .agent-endpoint p {
   margin-top: 10px;
   color: var(--stove-text-muted);
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 1.6;
 }
 .agent-message {

@@ -50,7 +50,7 @@ export function TestTree({ tests, selectedTestId, onSelectTest }: TestTreeProps)
       ariaLabel="Run navigator"
       items={rows}
       getKey={(row) => row.key}
-      getItemSize={(row) => (row.kind === "group" ? 32 : 78)}
+      getItemSize={(row) => (row.kind === "group" ? 32 : 84)}
       windowThreshold={120}
       renderItem={(row) =>
         row.kind === "group" ? (
