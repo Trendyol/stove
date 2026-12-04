@@ -18,7 +18,7 @@ export function RunHeapPanel({
   filter?: PackageFilter;
 }) {
   const query = useQuery({
-    meta: { refresh: live ? "evidence" : "manual" },
+    meta: { refresh: live ? "live" : "manual" },
     queryKey: heapKeys.detail(runId),
     queryFn: ({ signal }) => api.heapDiagnostics(runId, signal),
   });

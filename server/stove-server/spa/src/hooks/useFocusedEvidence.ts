@@ -17,7 +17,6 @@ export function useFocusedEvidence(
       : skipToken,
     retry: false,
     staleTime: focus?.kind === "snapshot" ? Infinity : 5000,
-    refetchOnReconnect: focus?.kind !== "snapshot",
-    meta: { refresh: running && focus?.kind !== "snapshot" ? "evidence" : "onFinish" },
+    meta: { refresh: running && focus?.kind !== "snapshot" ? "live" : "onFinish" },
   });
 }

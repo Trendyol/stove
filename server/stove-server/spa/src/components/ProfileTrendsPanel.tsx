@@ -1,4 +1,4 @@
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api/client";
 import type { ProfileTrendSeries } from "../api/types";
@@ -33,11 +33,10 @@ export function ProfileTrendsPanel({
   enabled: boolean;
   onInspect: InspectProfile;
 }) {
-  const client = useQueryClient();
   const [seriesId, setSeriesId] = useState("");
   const queryKey = ["profile-trends", appName, metadata];
   const query = useQuery({
-    meta: { refresh: "manual" },
+    meta: { refresh: "live" },
     queryKey,
     queryFn:
       metadata === null ? skipToken : ({ signal }) => api.profileTrends(appName, metadata, signal),
@@ -53,16 +52,6 @@ export function ProfileTrendsPanel({
           <h2>Recurring hotspots</h2>
           <p>Compare runs of {appName} that match the dashboard filters.</p>
         </div>
-        {metadata !== null && (
-          <button
-            type="button"
-            className="profile-button"
-            disabled={query.isFetching}
-            onClick={() => void client.invalidateQueries({ queryKey })}
-          >
-            <Icon name="activity" /> Refresh history
-          </button>
-        )}
       </div>
       <div className="profile-trend-body">
         {metadata === null ? (

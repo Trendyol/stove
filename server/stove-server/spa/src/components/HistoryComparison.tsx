@@ -55,7 +55,7 @@ export function HistoryComparison<S extends { runs: HistoryRun[] }>({
     .map((r) => r.run_id);
   const narrowed = ids.length !== runs.length;
   const query = useQuery({
-    meta: { refresh: "manual" },
+    meta: { refresh: "live" },
     queryKey: [...queryKey, key, ids],
     queryFn: async ({ signal }) =>
       (await load(ids, signal)).series.find((candidate) => seriesKey(candidate) === key) ?? null,
@@ -95,7 +95,7 @@ export function HistoryComparison<S extends { runs: HistoryRun[] }>({
   else
     content = (
       <p>
-        The selected runs are no longer available together. Refresh history to compare available
+        The selected runs are no longer available together. Use Refresh now to see the available
         runs.
       </p>
     );

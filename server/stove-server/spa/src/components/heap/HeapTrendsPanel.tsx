@@ -30,7 +30,7 @@ export function HeapTrendsPanel({
     queryFn:
       metadata === null ? skipToken : ({ signal }) => api.heapTrends(appName, metadata, signal),
     enabled: enabled && metadata !== null,
-    meta: { refresh: "manual" },
+    meta: { refresh: "live" },
   });
   const report = query.data;
   const selected =

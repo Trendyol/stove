@@ -62,7 +62,7 @@ export function RunProfile({
     queryKey: ["profiles", runId, parameters.toString()],
     queryFn: ({ signal }) => api.profiles(runId, parameters, signal),
     enabled,
-    meta: { refresh: live ? "evidence" : "manual" },
+    meta: { refresh: live ? "live" : "manual" },
   });
   const series = query.data?.series ?? [];
   const services = [...new Set(series.map((s) => s.service))].sort();
@@ -129,14 +129,6 @@ export function RunProfile({
             onChange={setTestId}
           />
         )}
-        <button
-          type="button"
-          className="profile-button"
-          disabled={query.isFetching}
-          onClick={() => void query.refetch()}
-        >
-          <Icon name="refresh" /> Refresh
-        </button>
       </div>
       {packageControl}
       {correlation && (
@@ -187,12 +179,14 @@ export function RunProfile({
               </button>
             </>
           )}
-          {fixedSeries && <p>Go back and refresh run history to see the remaining evidence.</p>}
+          {fixedSeries && (
+            <p>Return to run history and use Refresh now to see the available runs.</p>
+          )}
           {!fixedSeries && !correlation && !testWindow && (
             <>
               <p>
                 {live
-                  ? "Profiles appear after the first upload or when the run finishes. This page updates automatically."
+                  ? "The first upload may arrive during the run or at shutdown. Use Refresh now to check for samples."
                   : "Profiling must be enabled before the test run starts. Enable it in your test project, then run the tests again."}
               </p>
               <details>

@@ -55,8 +55,8 @@ export function useDashboardRefresh(scope: RefreshScope) {
             (q.meta?.refresh === "test" &&
               (manual || !isRecord(q.state.data) || q.state.data.status === "RUNNING")),
         );
-        const evidence = active.filter(
-          (q) => q.meta?.refresh === "evidence" || (manual && q.meta?.refresh === "manual"),
+        const details = active.filter(
+          (q) => q.meta?.refresh === "live" || (manual && q.meta?.refresh === "manual"),
         );
         const onFinish = active.filter((q) => q.meta?.refresh === "onFinish");
         if (scope === "discover") await refreshCatalog(client);
@@ -65,7 +65,7 @@ export function useDashboardRefresh(scope: RefreshScope) {
         const finished = run.some(
           (q) => isRecord(q.state.data) && q.state.data.status !== "RUNNING",
         );
-        await readActive(client, manual || finished ? [...evidence, ...onFinish] : evidence);
+        await readActive(client, manual || finished ? [...details, ...onFinish] : details);
       } finally {
         busy.current = false;
         setRefreshing(false);

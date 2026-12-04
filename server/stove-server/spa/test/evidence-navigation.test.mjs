@@ -55,6 +55,8 @@ function dashboardApi(t) {
     test_path: ["updates a product"], status: "FAILED", error: "update failed"}];
   t.mock.method(api, "getApps", async () => [app]);
   t.mock.method(api, "getMeta", async () => meta);
+  t.mock.method(api, "getHealth", async () => ({healthy: true, checks: [], backend: "sqlite",
+    checked_at: run.started_at, stove_server_version: meta.stove_server_version}));
   t.mock.method(api, "getRuns", async () => ({ runs: [{...run, total_tests: 2}, {...run, id: "run-2", started_at: "2023-01-01T00:00:00Z"}], next_cursor: null }));
   t.mock.method(api, "getRunMetadata", async () => []);
   t.mock.method(api, "getTests", async () => testPage(tests));
@@ -89,7 +91,7 @@ test("refresh pulls one run, its visible test page and timeline; Off and hidden 
   assert.equal(timer(5000), undefined);
 
   const methods = ["getRun", "getTests", "getEntries", "getTest", "getSpans", "getSnapshots",
-    "getRuns", "getApps", "getRunMetadata", "getTopFilter", "getMeta"];
+    "getRuns", "getApps", "getRunMetadata", "getTopFilter", "getMeta", "getHealth"];
   const counts = () => methods.map(m => api[m].mock.callCount());
   const initial = counts();
   const visibility = t.mock.getter(document, "visibilityState", () => "hidden");
@@ -106,14 +108,14 @@ test("refresh pulls one run, its visible test page and timeline; Off and hidden 
   assert.equal(api.getRun.mock.callCount(), initial[0] + 1);
   await act(async () => slow.resolve({...run, status: "RUNNING"}));
   await waitFor(() => assert.equal(button.disabled, false));
-  assert.deepEqual(counts().map((n, i) => n - initial[i]), [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(counts().map((n, i) => n - initial[i]), [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   assert.deepEqual(api.getEntries.mock.calls.at(-1).arguments.slice(0, 2), [run.id, testRecord.id]);
 
   fireEvent.change(interval, {target: {value: "0"}});
   assert.equal(timer(1000), undefined);
   fireEvent.click(button);
   await waitFor(() => assert.equal(button.disabled, false));
-  assert.deepEqual(counts().map((n, i) => n - initial[i]), [2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(counts().map((n, i) => n - initial[i]), [2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
   assert.equal(snapshots.mock.callCount(), 0);
   assert.equal(sources.length, 0);
 });

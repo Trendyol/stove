@@ -14,7 +14,7 @@ export function RunEnvironment({ run }: { run: Run }) {
   const [open, setOpen] = useState(run.status === "FAILED");
   const query = useQuery({
     enabled: open,
-    meta: { refresh: "evidence" },
+    meta: { refresh: "live" },
     queryKey: environmentKey(run.id),
     queryFn: ({ signal }) => api.getRunEnvironment(run.id, signal),
   });

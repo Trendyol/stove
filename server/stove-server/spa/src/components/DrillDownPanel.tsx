@@ -168,6 +168,7 @@ export function DrillDownPanel({
           packageControl={packageControl}
           filter={focus.filter}
           runId={inspection.run.run_id}
+          live={inspection.run.status === "RUNNING"}
           fixedSeries={inspection.series}
         />
       )}

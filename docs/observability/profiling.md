@@ -395,7 +395,9 @@ Package filtering happens before the stack and method display limits. The graph 
 
 The flame graph places callers at the top and deeper calls below. Width shows sampled cost, and color distinguishes methods; color is not a severity score. Hover or focus a frame to inspect its name, value, total share, and available source location. Narrow frames and very deep levels can be hidden at a given zoom; zoom further to inspect them.
 
-**Self** excludes callees; **Total** includes them. **Stack records** counts aggregated records, not an exact number of method calls. CPU totals across threads can exceed the recording's wall-clock duration. Live runs use the refresh interval selected in the dashboard header (five seconds by default). This does not change the profiler's upload interval.
+**Self** excludes callees; **Total** includes them. **Stack records** counts aggregated records, not an exact number of method calls. CPU totals across threads can exceed the recording's wall-clock duration.
+
+The dashboard header controls refresh for profiles, memory, and run history. While the selected run is active, the open view follows the selected interval (five seconds by default). Choose **Off** to pause or **Refresh now** for a single read. After a run ends, use **Refresh now** to see late uploads. These controls do not change how often the profiler collects or uploads samples.
 
 **Graph coverage** describes the fraction of the total represented by returned stacks. The API returns at most 200 stacks per series; omitted stack values still contribute to method totals. The table contains at most 20 returned hotspots, so reordering it does not fetch a complete ranking of every method. Check coverage and truncation before treating an empty search as evidence that a method did no work.
 

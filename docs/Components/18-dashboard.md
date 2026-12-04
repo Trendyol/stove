@@ -478,7 +478,9 @@ Admins can choose **Browse by** on `/admin` and select a recorded metadata field
 
 Choosing a value narrows the application list and its runs, tests, and evidence. An application appears if any retained run matches, and its summary reflects its latest matching run. The choice is remembered in that browser while switching applications and reloading. **All values** clears it. Existing run metadata filters further narrow the selected scope. Changing the admin field clears the previous scope, when the dashboard next reads the catalog. The admin setting persists across restarts on both SQLite and PostgreSQL.
 
-While a run is active, each refresh reads its status, the current page of tests and the evidence you are viewing for a running test. Unopened tabs and other runs are not polled. Snapshot lists contain full state bodies: open State or Flow, use **Refresh now**, or leave the view open for the final read when the run ends. Polling pauses in a hidden tab and stops for a completed run. The application and run pickers fetch the catalog when opened, so a newer run does not interrupt your selection.
+While a run is active, each tick of the header interval reads its status, the current page of tests and the live evidence in view. In **Drill Down**, this includes the open profile or memory panel. Switch to **Run history** and the same interval refreshes a comparison across up to ten matching runs. Leaving history stops those requests. Snapshot lists contain full state bodies: open State or Flow, use **Refresh now**, or leave the view open for the final read when the run ends.
+
+**Off** stops scheduled reads. Opening a view still loads it, and **Refresh now** works even after the run ends. Polling pauses in a hidden browser tab and stops for a completed run. The health badge checks storage on page load, when opened, and on **Refresh now**; it joins scheduled refreshes only while its details are open. The application and run pickers fetch the catalog when opened, so a newer run does not interrupt your selection.
 
 The sidebar can switch between retained runs and filter them by any number of metadata key/value pairs. Keys and values are selectable from those present in the application's retained runs, so users do not have to type CI identifiers manually. Every pair uses exact string matching and all supplied pairs must match.
 
@@ -609,7 +611,7 @@ For a new database, `--run-idle-timeout-seconds`, `STOVE_RUN_IDLE_TIMEOUT_SECOND
 
 Activity uses the database receipt clock, independent of producer timestamps. Duplicate retries and rejected events do not extend the deadline. A healthy test with no new ingestion for an hour can also expire; increase the timeout for long, silent work. Existing runs are migrated using their latest ingestion receipt, or migration time when receipt history is absent.
 
-New valid ingestion before the sweep refreshes the deadline. Once deleted, late test or completion events cannot revive the run. Open dashboards receive a durable deletion event and discard the removed run and evidence.
+New valid ingestion before the sweep refreshes the deadline. Once deleted, late test or completion events cannot revive the run. A dashboard displaying that run detects its removal the next time it requests the run.
 
 PostgreSQL uses the built-in `pg_try_advisory_lock` on a dedicated session so only one pod sweeps a shared database at a time. Losing or closing that session releases the lock. Per-run transaction locks serialize expiry with ingestion, and the worker rechecks activity after taking the lock. No extension or separate coordination service is required.
 

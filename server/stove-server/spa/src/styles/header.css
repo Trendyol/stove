@@ -445,11 +445,6 @@ button.stove-stream-status {
   cursor: pointer;
 }
 
-.stove-health-popover button:disabled {
-  cursor: wait;
-  opacity: 0.6;
-}
-
 .stove-endpoint {
   color: var(--stove-text-muted);
   font-family: var(--font-mono);

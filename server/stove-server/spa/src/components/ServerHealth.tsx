@@ -1,15 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { api } from "../api/client";
 import { isDemo } from "../utils/demo-mode";
 
 export function ServerHealth() {
   const id = useId();
+  const [open, setOpen] = useState(false);
   const health = useQuery({
     queryKey: ["server-health"],
     queryFn: ({ signal }) => api.getHealth(signal),
     enabled: !isDemo,
-    refetchInterval: 15_000,
+    meta: { refresh: open ? "live" : "manual" },
     retry: false,
   });
   // A failed refresh must not leave a previously healthy report on screen.
@@ -35,7 +36,9 @@ export function ServerHealth() {
         className="stove-health-popover"
         aria-label="Server health"
         onToggle={(event) => {
-          if (event.newState === "open" && !isDemo) void health.refetch();
+          const opened = event.newState === "open";
+          setOpen(opened);
+          if (opened && !isDemo) void health.refetch({ cancelRefetch: false });
         }}
       >
         <div className="stove-health-heading">
@@ -77,14 +80,6 @@ export function ServerHealth() {
                 Checked at {new Date(report.checked_at).toLocaleTimeString()}
               </p>
             ) : null}
-            <button
-              type="button"
-              className="stove-topbar-link stove-focus-ring"
-              disabled={health.isFetching}
-              onClick={() => void health.refetch()}
-            >
-              {health.isFetching ? "Checking…" : "Check again"}
-            </button>
           </>
         )}
       </section>

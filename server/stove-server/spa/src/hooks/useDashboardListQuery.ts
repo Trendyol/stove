@@ -18,7 +18,7 @@ export function useDashboardListQuery<T>({
   running,
 }: DashboardListQueryOptions<T>): DashboardListQuery<T> {
   // Snapshot lists contain full state bodies. Read them on open, manual refresh and run completion.
-  const refresh = running && descriptor.queryKey[0] !== "snapshots" ? "evidence" : "onFinish";
+  const refresh = running && descriptor.queryKey[0] !== "snapshots" ? "live" : "onFinish";
   const query = useQuery<T[], Error>({ ...descriptor, meta: { refresh } });
 
   const data = query.data ?? EMPTY_LIST;

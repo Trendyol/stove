@@ -7,7 +7,7 @@ import { run, testRecord, span } from "./helpers/fixtures.mjs";
 
 const dom = new JSDOM("<html><body></body></html>", { url: "http://localhost", pretendToBeVisual: true });
 Object.assign(globalThis, { window: dom.window, document: dom.window.document,
-  HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  HTMLElement: dom.window.HTMLElement, localStorage: dom.window.localStorage, IS_REACT_ACT_ENVIRONMENT: true });
 setupCombobox(dom.window);
 const jiti = createJiti(import.meta.url, { jsx: { runtime: "automatic" }, fsCache: false });
 const { createElement: h, useState } = await jiti.import("react");
@@ -15,6 +15,7 @@ const { act, render, fireEvent, waitFor, cleanup, within } = await jiti.import("
 const { QueryClient, QueryClientProvider } = await jiti.import("@tanstack/react-query");
 const { api } = await jiti.import("../src/api/client.ts");
 const { DrillDownPanel } = await jiti.import("../src/components/DrillDownPanel.tsx");
+const { RefreshControls } = await jiti.import("../src/layout/RefreshControls.tsx");
 const { RunHeapPanel } = await jiti.import("../src/components/heap/RunHeapPanel.tsx");
 const { isHeapDiagnostics } = await jiti.import("../src/api/response-schemas.ts");
 const clients = [];
@@ -35,7 +36,8 @@ function mount(props = {}) {
     return h(DrillDownPanel, { appName: run.app_name, run, tests: [testRecord],
       view, onViewChange, onClose: () => {}, ...props });
   }
-  return render(h(QueryClientProvider, { client }, h(Panel)));
+  const scope = props.run?.status === "RUNNING" ? "running" : "complete";
+  return render(h(QueryClientProvider, { client }, h(RefreshControls, { scope }), h(Panel)));
 }
 test("profile zoom refreshes with new evidence and test selection requests an overlapping window",async()=>{
   let value=10;
@@ -46,7 +48,7 @@ test("profile zoom refreshes with new evidence and test selection requests an ov
   fireEvent.click(screen.getByRole("button",{name:"Leaf",exact:true}));
   assert.equal(screen.getByRole("button",{name:"Reset zoom"}).disabled,false);
   value=30;
-  fireEvent.click(screen.getByRole("button",{name:"Refresh"}));
+  fireEvent.click(screen.getByRole("button",{name:/refresh/i}));
   await waitFor(()=>assert.equal(screen.getByRole("button",{name:"Leaf",exact:true}).title,"Leaf: 30 nanoseconds"));
   assert.equal(screen.getByRole("button",{name:"Reset zoom"}).disabled,false);
   fireEvent.click(screen.getByRole("button",{name:"Zoom out"}));
@@ -61,7 +63,7 @@ test("failed profiling query is visible and refresh can recover",async()=>{
   const screen=mount();
   await waitFor(()=>assert.equal(screen.getByRole("alert").textContent,"Profiles unavailable"));
   api.profiles=async()=>report(10);
-  fireEvent.click(screen.getByRole("button",{name:"Refresh"}));
+  fireEvent.click(screen.getByRole("button",{name:"Refresh now"}));
   await waitFor(()=>assert.ok(screen.getByRole("button",{name:"Leaf",exact:true})));
   assert.equal(screen.queryByRole("alert"),null);
 });
@@ -118,7 +120,7 @@ test("memory stays inside Drill Down, refreshes on capture, and inspects a faile
   await screen.findByText(/No memory capture for this run/);
   assert.deepEqual(historyCalls, []);
   available = true;
-  await act(async () => clients.at(-1).refetchQueries({queryKey: ["heap"], type: "active"}));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh now" }));
   await screen.findByText("+2 MiB");
   assert.ok(screen.getByText("-32 KiB"));
   const retention = within(screen.getByRole("region", { name: "Retained objects at shutdown" }));
@@ -157,7 +159,10 @@ test("memory stays inside Drill Down, refreshes on capture, and inspects a faile
   assert.equal(go.queryByRole("region", { name: "Retained objects at shutdown" }), null);
 });
 
-test("run history opens the exact profile and restores the series, hotspot, and row focus", async () => {
+test("run history follows the header interval, opens the exact profile, and restores focus", async (t) => {
+  let tick;
+  t.mock.method(window, "setInterval", fn => { tick = fn; return 1; });
+  t.mock.method(window, "clearInterval", () => { tick = undefined; });
   const metadata = { branch: ["main"], environment: ["ci"] };
   const calls = [];
   const profileCalls = [];
@@ -172,8 +177,8 @@ test("run history opens the exact profile and restores the series, hotspot, and 
   const worker = { service: "worker", metric: cpu.metric, unit: cpu.unit };
   api.profileTrends = async (appName, filter) => {
     calls.push([appName, filter]);
-    const runs = ["older-pass", "newer-pass"].map((run_id, i) => ({
-      run_id, started_at: `2024-06-0${i + 1}T10:00:00Z`, status: "PASSED", total: 100, sample_records: 50,
+    const runs = ["older-run", "newer-pass"].map((run_id, i) => ({
+      run_id, started_at: `2024-06-0${i + 1}T10:00:00Z`, status: i === 0 ? "RUNNING" : "PASSED", total: 100, sample_records: 50,
     }));
     return {
       app_name: appName, runs_considered: 3, min_sample_records: 20,
@@ -188,7 +193,12 @@ test("run history opens the exact profile and restores the series, hotspot, and 
       ],
     };
   };
-  const screen = mount({ metadata });
+  const screen = mount({ metadata, run: { ...run, status: "RUNNING" } });
+  await screen.findByRole("button", { name: "Leaf", exact: true });
+  const refresh = screen.getByRole("button", { name: "Refresh now" });
+  act(() => tick());
+  await waitFor(() => assert.equal(refresh.disabled, false));
+  assert.deepEqual(profileCalls, [[run.id, {}], [run.id, {}]]);
   assert.deepEqual(calls, []);
   fireEvent.click(screen.getByRole("button", { name: "Run history" }));
   const selector = await screen.findByLabelText("Service and profile metric");
@@ -197,14 +207,19 @@ test("run history opens the exact profile and restores the series, hotspot, and 
   const summary = screen.getByText("app.Worker.process");
   const hotspot = summary.closest("details");
   assert.deepEqual(calls, [[run.app_name, metadata]]);
+  assert.equal(screen.getByRole("button", { name: /refresh/i }), refresh);
+  act(() => tick());
+  await waitFor(() => assert.equal(refresh.disabled, false));
+  assert.deepEqual(calls, [[run.app_name, metadata], [run.app_name, metadata]]);
+  assert.equal(profileCalls.length, 2);
   assert.match(screen.getByText(/of 3 recent runs/).textContent, /2 of 3/);
   assert.ok(screen.getByText("25.0% → 45.0% of sampled CPU"));
   assert.ok(screen.getByText(/Hot in 2 of 2 runs/));
   fireEvent.click(summary.closest("summary"));
   assert.equal(hotspot.open, true);
-  assert.match(screen.getByRole("row", { name: /older-pass/ }).textContent, /25\.0%/);
+  assert.match(screen.getByRole("row", { name: /older-run/ }).textContent, /25\.0%/);
   assert.match(screen.getByRole("row", { name: /newer-pass/ }).textContent, /45\.0%/);
-  const inspect = within(screen.getByRole("row", { name: /older-pass/ }))
+  const inspect = within(screen.getByRole("row", { name: /older-run/ }))
     .getByRole("button", { name: /Inspect profile/ });
   inspect.focus();
   fireEvent.click(inspect);
@@ -214,7 +229,12 @@ test("run history opens the exact profile and restores the series, hotspot, and 
   fireEvent.keyDown(metric, { key: "ArrowDown" });
   assert.equal(screen.queryByRole("option", { name: "CPU time · 100" }), null);
   fireEvent.keyDown(metric, { key: "Escape" });
-  assert.deepEqual(profileCalls.at(-1), ["older-pass", { service: "worker", metric: cpu.metric }]);
+  const inspected = ["older-run", { service: "worker", metric: cpu.metric }];
+  assert.deepEqual(profileCalls.at(-1), inspected);
+  act(() => tick());
+  await waitFor(() => assert.equal(refresh.disabled, false));
+  assert.deepEqual(profileCalls.slice(-2), [inspected, inspected]);
+  assert.equal(calls.length, 2);
 
   fireEvent.click(screen.getByRole("button", { name: "Back to run history" }));
   assert.ok(document.activeElement === inspect);
@@ -225,7 +245,7 @@ test("run history opens the exact profile and restores the series, hotspot, and 
   fireEvent.click(screen.getByRole("button", { name: "Run history" }));
   assert.equal(selector.value, workerLabel);
   assert.equal(hotspot.open, true);
-  assert.ok(screen.getByRole("button", { name: "Inspect profile for run older-pass" }));
+  assert.ok(screen.getByRole("button", { name: "Inspect profile for run older-run" }));
 });
 
 test("CPU is selected first and metric selection falls back when the service changes", async () => {
@@ -290,7 +310,7 @@ test("zoom returns to all stacks when a refreshed recording no longer contains t
   const updated = report(20);
   updated.series[0].stacks = [{ frames: [frame("Other")], value: 20 }];
   api.profiles = async () => updated;
-  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh now" }));
   await waitFor(() => assert.ok(screen.getByRole("button", { name: "Other", exact: true })));
   assert.equal(screen.getByRole("button", { name: "Reset zoom" }).disabled, true);
 });
@@ -427,6 +447,9 @@ test("history compares runs 3 through 5 or only 3 and 5 and keeps missing domina
   await screen.findByRole("button",{name:"Inspect memory for run run-3"});
   assert.equal(screen.queryByRole("button",{name:"Inspect memory for run run-4"}),null);
   assert.deepEqual(queries.at(-1), ["run-3","run-5"]);
+  const beforeRefresh = queries.length;
+  fireEvent.click(screen.getByRole("button", {name:"Refresh now"}));
+  await waitFor(() => assert.deepEqual(queries.slice(beforeRefresh), [undefined, ["run-3","run-5"]]));
   assert.ok(screen.getByText("Run 3 vs 5"));
   assert.ok(doms.getByText("Run 5"));
   assert.ok(screen.getByRole("button",{name:"Inspect memory for run run-5"}));
