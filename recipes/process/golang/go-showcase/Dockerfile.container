@@ -9,7 +9,7 @@ COPY recipes/process/golang/go-showcase/*.go ./
 ARG GO_BUILD_FLAGS=""
 RUN CGO_ENABLED=0 GOOS=linux go build ${GO_BUILD_FLAGS} -o /out/go-showcase .
 
-FROM alpine:3.24
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates
 WORKDIR /app
 COPY --from=build /out/go-showcase /app/go-showcase
