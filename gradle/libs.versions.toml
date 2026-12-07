@@ -55,7 +55,6 @@ mockito = "6.4.0"
 kotlinx-serialization = "1.13.0"
 kotlinBinaryCompatibilityValidator = "0.18.2"
 snakeyaml = "2.7"
-micronaut = "5.3.0"
 micronaut-platform = "5.2.9"
 micronaut-micrometer = "1.3.1"
 ktlint = "1.8.0"
@@ -98,19 +97,19 @@ kotlinx-io-reactor = { module = "io.projectreactor:reactor-core", version.ref = 
 kotlinx-io-reactor-extensions = { module = "io.projectreactor.kotlin:reactor-kotlin-extensions", version.ref = "io-reactor-extensions" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm", version.ref = "kotlinx-serialization" }
 
-# Micronaut
+# Micronaut Core modules use the platform BOM to keep processors and runtime aligned.
 snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
 micronaut-platform = { module = "io.micronaut.platform:micronaut-platform", version.ref = "micronaut-platform" }
 micronaut-kotlin-runtime = { module = "io.micronaut.kotlin:micronaut-kotlin-runtime", version = "5.1.0" }
 micronaut-serde-jackson = { module = "io.micronaut.serde:micronaut-serde-jackson", version = "3.2.6" }
-micronaut-http-client = { module = "io.micronaut:micronaut-http-client", version.ref = "micronaut" }
-micronaut-http-server-netty = { module = "io.micronaut:micronaut-http-server-netty", version.ref = "micronaut" }
-micronaut-inject = { module = "io.micronaut:micronaut-inject", version.ref = "micronaut" }
-micronaut-inject-kotlin = { module = "io.micronaut:micronaut-inject-kotlin", version.ref = "micronaut" }
-micronaut-inject-java = { module = "io.micronaut:micronaut-inject-java", version.ref = "micronaut" }
-micronaut-http-validation = { module = "io.micronaut:micronaut-http-validation", version.ref = "micronaut" }
+micronaut-http-client = { module = "io.micronaut:micronaut-http-client" }
+micronaut-http-server-netty = { module = "io.micronaut:micronaut-http-server-netty" }
+micronaut-inject = { module = "io.micronaut:micronaut-inject" }
+micronaut-inject-kotlin = { module = "io.micronaut:micronaut-inject-kotlin" }
+micronaut-inject-java = { module = "io.micronaut:micronaut-inject-java" }
+micronaut-http-validation = { module = "io.micronaut:micronaut-http-validation" }
 micronaut-serde-processor = { module = "io.micronaut.serde:micronaut-serde-processor", version = "3.2.6" }
-micronaut-core = { module = "io.micronaut:micronaut-core", version.ref = "micronaut" }
+micronaut-core = { module = "io.micronaut:micronaut-core" }
 micronaut-micrometer-core = { module = "io.micronaut.configuration:micronaut-micrometer-core", version.ref = "micronaut-micrometer" }
 micronaut-data-r2dbc = { module = "io.micronaut.data:micronaut-data-r2dbc", version = "5.2.5" }
 
