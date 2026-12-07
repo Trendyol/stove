@@ -364,7 +364,7 @@ protobuf = { id = "com.google.protobuf", version = "0.10.1" }
 quarkus = { id = "io.quarkus", version.ref = "quarkus" }
 kotlinx-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 binaryCompatibilityValidator = { id = "org.jetbrains.kotlinx.binary-compatibility-validator", version.ref = "kotlinBinaryCompatibilityValidator" }
-google-ksp = { id = "com.google.devtools.ksp", version = "2.3.14" }
+google-ksp = { id = "com.google.devtools.ksp", version = "2.3.15" }
 micronaut-application = { id = "io.micronaut.application", version = "5.1.0" }
 micronaut-aot = { id = "io.micronaut.aot", version = "5.1.0" }
 micronaut-library = { id = "io.micronaut.library", version = "5.1.0" }
