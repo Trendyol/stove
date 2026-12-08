@@ -35,7 +35,7 @@ ktor = "3.6.2"
 koin = "4.2.2"
 quarkus = "4.0.1"
 r2dbc-postgresql = "0.8.13.RELEASE"
-elastic = "9.5.7"
+elastic = "9.6.0"
 mongodb = "5.16.0"
 wiremock = "3.13.2"
 testcontainers = "2.0.5"
@@ -187,7 +187,7 @@ mysql-connector = { module = "com.mysql:mysql-connector-j", version.ref = "mysql
 
 # elastic
 elastic = { module = "co.elastic.clients:elasticsearch-java", version.ref = "elastic" }
-elastic-rest-client = { module = "org.elasticsearch.client:elasticsearch-rest-client", version = "9.5.7" }
+elastic-rest-client = { module = "org.elasticsearch.client:elasticsearch-rest-client", version = "9.6.0" }
 
 # mongo
 mongodb-kotlin-coroutine = { module = "org.mongodb:mongodb-driver-kotlin-coroutine", version.ref = "mongodb" }
