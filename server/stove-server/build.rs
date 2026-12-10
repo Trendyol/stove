@@ -38,6 +38,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
       "stove.dashboard.v1.HeapRetainingReference",
       "#[derive(serde::Serialize, serde::Deserialize, utoipa::ToSchema)]",
     )
+    .type_attribute(
+      "stove.dashboard.v1.HeapRetainedClass",
+      "#[derive(serde::Serialize, serde::Deserialize, utoipa::ToSchema)]",
+    )
+    // Reports stored before retained classes existed must still decode; responses always send the list.
+    .field_attribute(
+      ".stove.dashboard.v1.HeapRetainedObject.retained_classes",
+      "#[serde(default)] #[schema(required = true)]",
+    )
     // The generated client is used by the black-box acceptance suite to send
     // events to the real server process over its public gRPC boundary.
     .build_client(true)

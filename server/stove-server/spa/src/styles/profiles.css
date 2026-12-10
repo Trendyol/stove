@@ -615,6 +615,10 @@
   list-style: decimal;
   padding-inline-start: 24px;
 }
+.profile-memory-root-path ul {
+  list-style: none;
+  padding-inline-start: 0;
+}
 .profile-table tr[data-selected="true"] {
   background: var(--stove-amber-bg);
 }
@@ -918,11 +922,16 @@
   flex-wrap: wrap;
   width: calc(100% - 20px);
 }
-.retaining-field {
+.retaining-field,
+.profile-memory-signal {
   display: block;
   padding-inline-start: 16px;
   color: var(--stove-text-secondary);
   font-size: var(--text-sm);
+}
+.profile-memory-signal strong {
+  color: var(--stove-text);
+  font-variant-numeric: tabular-nums;
 }
 .profile-memory-details summary:hover,
 .history-run-label summary:hover {
@@ -956,6 +965,11 @@
 }
 .history-run-label .profile-source {
   user-select: all;
+}
+.history-run-context {
+  margin-inline-start: 6px;
+  color: var(--stove-text-muted);
+  font-family: var(--font-mono);
 }
 @container (max-width: 520px) {
   .history-controls {

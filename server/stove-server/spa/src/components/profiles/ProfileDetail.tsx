@@ -1,10 +1,12 @@
 import { useState } from "react";
 import type { ProfileSeries } from "../../api/types";
 import { formatProfileValue, frameKey, type ProfileFrame, shortMethod } from "../../utils/profiles";
+import { Findings } from "../Findings";
 import { Icon } from "../Icon";
 import { ProfileFlameGraph } from "../ProfileFlameGraph";
 import { SelectField } from "../SelectField";
 import { ProfileStat } from "./ProfileStat";
+import { SurvivingAllocations } from "./SurvivingAllocations";
 
 export function ProfileDetail({ series, scoped }: { series: ProfileSeries; scoped: boolean }) {
   const [search, setSearch] = useState("");
@@ -171,21 +173,8 @@ export function ProfileDetail({ series, scoped }: { series: ProfileSeries; scope
           </p>
         )}
       </div>
-      {series.findings.length > 0 && (
-        <div className="profile-insights">
-          <h2>Reading this profile</h2>
-          {series.findings.map((f, i) => (
-            <article key={`${f.kind}:${i}`}>
-              <Icon name={f.kind === "hotspot" ? "activity" : "warning"} />
-              <div>
-                <strong>{f.kind === "hotspot" ? "Concentrated work" : "Limited coverage"}</strong>
-                <p>{f.evidence}</p>
-                <p className="profile-muted">{f.suggestion}</p>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
+      {series.survival && <SurvivingAllocations survival={series.survival} />}
+      <Findings title="Reading this profile" findings={series.findings} />
     </div>
   );
 }

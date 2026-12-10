@@ -791,8 +791,14 @@ export interface components {
             value: components["schemas"]["MockWarning"];
         };
         Finding: {
+            /** @description What the recorded evidence shows. */
             evidence: string;
+            /**
+             * @description Stable identifier that names the rule, such as `recurring_growth`.
+             * @example recurring_growth
+             */
             kind: string;
+            /** @description A next step the reader can take. It does not assert a cause. */
             suggestion: string;
         };
         FocusedEvidence: {
@@ -830,17 +836,59 @@ export interface components {
             delta_instances: number;
             name: string;
         };
+        HeapComparability: {
+            /** @description Smallest and largest number of tests among these runs. */
+            test_counts: components["schemas"]["HeapTestCounts"];
+            /** @description Metadata keys that hold more than one value among these runs, each with its values in sorted order. */
+            varying_metadata: {
+                [key: string]: string[];
+            };
+        };
         HeapDiagnostics: {
+            /** @description Reading aids derived from this capture. They are leads, never verdicts. */
+            findings: components["schemas"]["Finding"][];
+            /** @description Growing classes and the reported objects that keep them alive. */
+            holders: components["schemas"]["HeapHolder"][];
             interpretation: string;
             report: components["schemas"]["HeapReport"] | null;
             run_id: string;
         };
+        /** @enum {string} */
+        HeapGrowthPattern: "sustained" | "stopped" | "intermittent";
         HeapGrowthSignal: {
             /** @description JVM class or Go allocation site. */
             class_name: string;
             /** @description Heap byte changes in run order: zero if unchanged, null if a partial capture omitted the row. */
             delta_bytes_by_run: (number | null)[];
+            /** @description Instance changes in run order, with the same zero and null rules as the byte changes. */
+            delta_instances_by_run: (number | null)[];
+            /**
+             * Format: int64
+             * @description Median growth among growing runs that failed, or null when no failing run grew.
+             */
+            failed_median_delta_bytes: number | null;
+            /** @description Position of the first growing run in `runs`, counting from zero. */
+            first_growing_run: number;
             growing_runs: number;
+            /** Format: int64 */
+            max_delta_bytes: number;
+            /**
+             * Format: int64
+             * @description Typical growth among the growing runs, which limits the effect of a single unusual run.
+             */
+            median_delta_bytes: number;
+            /**
+             * Format: double
+             * @description Median growth among growing runs as a share of each run's shutdown heap.
+             */
+            median_growth_percent: number;
+            /**
+             * Format: int64
+             * @description Median growth among growing runs that passed, or null when no passing run grew.
+             */
+            passed_median_delta_bytes: number | null;
+            /** @description Where the growing runs sit in the history. */
+            pattern: components["schemas"]["HeapGrowthPattern"];
         };
         HeapHistogramReport: {
             baseline: components["schemas"]["HeapSample"];
@@ -851,8 +899,38 @@ export interface components {
             runtime: string;
             source: components["schemas"]["HeapSource"];
         };
+        /** @description A class that grew in this run and the reported object that keeps its instances alive. */
+        HeapHolder: {
+            /** @description JVM class name, spelled as in the class changes. */
+            class_name: string;
+            held_by: components["schemas"]["HeapRetainingReference"] | null;
+            /** @description Class of the object that keeps the class alive. */
+            holder_class: string;
+            /** @description Only part of the class's instances were examined, so the counts are a lower bound. */
+            partial: boolean;
+            /**
+             * Format: int64
+             * @description Shallow bytes of the examined instances that reach a GC root through the holding object.
+             */
+            retained_bytes: number;
+            /** Format: int64 */
+            retained_instances: number;
+        };
         HeapReport: components["schemas"]["HeapHistogramReport"] & {
             retention: components["schemas"]["HeapRetention"] | null;
+        };
+        /** @description A growing class that a retained object keeps alive. */
+        HeapRetainedClass: {
+            /**
+             * Format: int64
+             * @description Shallow bytes of the examined instances whose path to a GC root passes through the retained object.
+             */
+            bytes: number;
+            class_name: string;
+            /** Format: int64 */
+            instances: number;
+            /** @description The class has more instances than were examined, so the counts are a lower bound. */
+            partial: boolean;
         };
         HeapRetainedObject: {
             class_name: string;
@@ -860,6 +938,8 @@ export interface components {
             path_to_root: components["schemas"]["HeapRetainingReference"][];
             /** Format: int64 */
             retained_bytes: number;
+            /** @description Growing classes whose instances reach a GC root through this object, largest first (at most five). */
+            retained_classes: components["schemas"]["HeapRetainedClass"][];
             /** @description Absent if the displayed path does not reach a root. */
             root_kind?: string | null;
             /** Format: int64 */
@@ -890,6 +970,12 @@ export interface components {
         };
         /** @enum {string} */
         HeapSource: "test_jvm" | "application_hprof" | "go_pprof";
+        HeapTestCounts: {
+            /** Format: int32 */
+            max: number;
+            /** Format: int32 */
+            min: number;
+        };
         HeapTrendReport: {
             app_name: string;
             interpretation: string;
@@ -909,11 +995,24 @@ export interface components {
             largest_retainers: {
                 [key: string]: number;
             } | null;
+            /** @description Exact run metadata such as branch or commit, to tell comparable runs apart. */
+            metadata: {
+                [key: string]: string;
+            };
             run_id: string;
             started_at: string;
             status: components["schemas"]["RunStatus"];
+            /**
+             * Format: int32
+             * @description Number of tests in the run; a larger workload can retain more memory without a leak.
+             */
+            total_tests: number;
         };
         HeapTrendSeries: {
+            /** @description How these runs differ; differences can change heap growth without a leak. */
+            comparability: components["schemas"]["HeapComparability"];
+            /** @description Reading aids derived from these captures. They are leads, never verdicts. */
+            findings: components["schemas"]["Finding"][];
             /** @description Completed comparable captures, oldest first. */
             runs: components["schemas"]["HeapTrendRun"][];
             runtime: string;
@@ -1158,6 +1257,7 @@ export interface components {
             sample_records: number;
             service: string;
             stacks: components["schemas"]["Stack"][];
+            survival: components["schemas"]["Survival"] | null;
             /** Format: int64 */
             total: number;
             unit: string;
@@ -1220,6 +1320,38 @@ export interface components {
             running_runs: number;
             /** Format: int64 */
             runs: number;
+        };
+        /** @description Which allocation recordings can be compared with which surviving recording, per service and unit. */
+        Survival: {
+            /** @description Allocation sites ranked by surviving value, at most ten. */
+            sites: components["schemas"]["SurvivingSite"][];
+            /** @description Recording that measured what was still alive, such as `memory:live` or `go:inuse_space`. */
+            surviving_metric: string;
+            /**
+             * Format: int64
+             * @description Value still alive across every stack of that recording, including stacks that are not listed as sites.
+             */
+            surviving_total: number;
+            unit: string;
+        };
+        SurvivingSite: {
+            /**
+             * Format: int64
+             * @description Value allocated at this site during the recorded window by the recordings that share this unit.
+             */
+            allocated_value: number;
+            /** @description Method that allocated the values. */
+            frame: components["schemas"]["Frame"];
+            /**
+             * Format: double
+             * @description Surviving share of the allocated value, from 0 to 100. Null when no allocation was recorded there.
+             */
+            surviving_percent: number | null;
+            /**
+             * Format: int64
+             * @description Value allocated at this site that the surviving recording still shows.
+             */
+            surviving_value: number;
         };
         /** @description A single test within a run. */
         Test: {

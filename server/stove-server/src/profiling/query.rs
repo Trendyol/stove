@@ -62,6 +62,32 @@ pub struct Series {
   pub stacks: Vec<Stack>,
   pub omitted_stack_value: i64,
   pub findings: Vec<Finding>,
+  /// What was still alive from these allocations. Present when a surviving recording shares their unit.
+  #[schema(required = true)]
+  pub survival: Option<Survival>,
+}
+/// Which allocation recordings can be compared with which surviving recording, per service and unit.
+#[derive(Clone, Serialize, ToSchema)]
+pub struct Survival {
+  /// Recording that measured what was still alive, such as `memory:live` or `go:inuse_space`.
+  pub surviving_metric: String,
+  pub unit: String,
+  /// Value still alive across every stack of that recording, including stacks that are not listed as sites.
+  pub surviving_total: i64,
+  /// Allocation sites ranked by surviving value, at most ten.
+  pub sites: Vec<SurvivingSite>,
+}
+#[derive(Clone, Serialize, ToSchema)]
+pub struct SurvivingSite {
+  /// Method that allocated the values.
+  pub frame: Frame,
+  /// Value allocated at this site that the surviving recording still shows.
+  pub surviving_value: i64,
+  /// Value allocated at this site during the recorded window by the recordings that share this unit.
+  pub allocated_value: i64,
+  /// Surviving share of the allocated value, from 0 to 100. Null when no allocation was recorded there.
+  #[schema(required = true)]
+  pub surviving_percent: Option<f64>,
 }
 #[derive(Serialize, ToSchema)]
 pub struct Hotspot {
@@ -75,14 +101,24 @@ pub struct Stack {
   pub frames: Vec<Frame>,
   pub value: i64,
 }
-#[derive(Serialize, ToSchema)]
-pub struct Finding {
-  pub kind: String,
-  pub evidence: String,
-  pub suggestion: String,
-}
+pub(crate) use crate::finding::Finding;
 pub(super) const HOTSPOT_PERCENT: f64 = 20.0;
 pub(super) const MIN_SAMPLE_RECORDS: usize = 20;
+const MAX_SURVIVING_SITES: usize = 10;
+/// A surviving recording and the allocation recordings that count the same thing, so their ratio is meaningful.
+/// JVM surviving objects are a count, so allocation byte recordings have no surviving counterpart.
+const SURVIVING_PAIRS: [(&str, &[&str]); 3] = [
+  (
+    "memory:live",
+    &[
+      "memory:alloc_in_new_tlab_objects",
+      "memory:alloc_outside_tlab_objects",
+      "memory:alloc_sample_objects",
+    ],
+  ),
+  ("go:inuse_space", &["go:alloc_space"]),
+  ("go:inuse_objects", &["go:alloc_objects"]),
+];
 
 pub(super) type SeriesKey = (String, String, String);
 pub(super) type MethodValues = BTreeMap<(String, String), i64>;
@@ -250,9 +286,13 @@ pub fn report(repo: &Repository, run_id: &str, query: &ProfileQuery) -> Result<P
     .get_run(run_id)?
     .ok_or_else(|| AppError::NotFound(format!("Run {run_id} not found")))?;
   let (groups, truncated) = aggregate(repo, run_id, query, &mut QueryBudget::default())?;
+  let surviving = surviving_sites(&groups);
   let series = groups
     .into_iter()
-    .map(|(key, group)| finish(key, group, &prefixes, exclude))
+    .map(|(key, group)| {
+      let survival = surviving.get(&key).cloned();
+      finish(key, group, &prefixes, exclude, survival)
+    })
     .collect::<Result<Vec<_>>>()?;
   Ok(ProfileReport {
     run_id: run_id.into(),
@@ -264,8 +304,98 @@ pub fn report(repo: &Repository, run_id: &str, query: &ProfileQuery) -> Result<P
       "Sampled evidence, not proof of a defect or leak. Time filters select overlapping recording windows, not individual tests. ",
       "Sample counts preserve contributing normalized records per metric, not independent observations. ",
       "Live-object, Go in-use heap, and goroutine values use the latest recording per instance and metric in the selected window; heap evidence is GC-dependent and does not measure retained size or reference paths. ",
+      "Survival compares a surviving recording with the allocations that count the same unit. Its share is sampled, can exceed 100 when values were allocated before the recorded window, and does not measure retention paths. ",
       "Profiles retain up to 256 chunks per service/instance within a shared 64 MiB per run. Queries interleave streams newest first within each stream, inspect at most 4096 chunks, decode at most 64 MiB, and return at most 32 series."
     ).into(),
+  })
+}
+
+/// Compares each surviving recording with the allocations that count the same unit for one service.
+fn surviving_sites(groups: &BTreeMap<SeriesKey, Aggregate>) -> BTreeMap<SeriesKey, Survival> {
+  let mut result = BTreeMap::new();
+  for (surviving_metric, allocation_metrics) in SURVIVING_PAIRS {
+    let survivors: Vec<_> = groups
+      .keys()
+      .filter(|key| key.1 == surviving_metric)
+      .cloned()
+      .collect();
+    for key in survivors {
+      let shared: Vec<SeriesKey> = groups
+        .keys()
+        .filter(|candidate| {
+          candidate.0 == key.0
+            && candidate.2 == key.2
+            && allocation_metrics.contains(&candidate.1.as_str())
+        })
+        .cloned()
+        .collect();
+      let allocations: Vec<_> = shared
+        .iter()
+        .filter_map(|candidate| groups.get(candidate))
+        .collect();
+      let Some(survival) = groups
+        .get(&key)
+        .and_then(|survivors| survival(survivors, &allocations, &key))
+      else {
+        continue;
+      };
+      for series in shared.into_iter().chain(std::iter::once(key)) {
+        result.insert(series, survival.clone());
+      }
+    }
+  }
+  result
+}
+
+/// Per-leaf totals of what the surviving recording still shows and what was allocated at the same site.
+fn survival(
+  survivors: &Aggregate,
+  allocations: &[&Aggregate],
+  key: &SeriesKey,
+) -> Option<Survival> {
+  if allocations.is_empty() {
+    return None;
+  }
+  // The last frame is the method that allocated the value, which is how allocation sites are read.
+  let mut sites: BTreeMap<&Frame, (i64, i64)> = BTreeMap::new();
+  for (frames, value) in &survivors.stacks {
+    if let Some(leaf) = frames.last() {
+      sites.entry(leaf).or_default().0 += value;
+    }
+  }
+  for allocation in allocations {
+    for (frames, value) in &allocation.stacks {
+      if let Some(leaf) = frames.last() {
+        sites.entry(leaf).or_default().1 += value;
+      }
+    }
+  }
+  // Sites where nothing survived are churn, not survival; they stay visible in the allocation stacks.
+  let mut sites: Vec<_> = sites
+    .into_iter()
+    .filter(|(_, (surviving_value, _))| *surviving_value > 0)
+    .map(
+      |(frame, (surviving_value, allocated_value))| SurvivingSite {
+        frame: frame.clone(),
+        surviving_value,
+        allocated_value,
+        surviving_percent: (allocated_value > 0)
+          .then(|| sampled_share(surviving_value, allocated_value)),
+      },
+    )
+    .collect();
+  sites.sort_by(|a, b| {
+    b.surviving_value
+      .cmp(&a.surviving_value)
+      .then_with(|| b.allocated_value.cmp(&a.allocated_value))
+      .then_with(|| a.frame.cmp(&b.frame))
+  });
+  sites.truncate(MAX_SURVIVING_SITES);
+  Some(Survival {
+    surviving_metric: key.1.clone(),
+    unit: key.2.clone(),
+    surviving_total: survivors.total,
+    sites,
   })
 }
 
@@ -360,6 +490,7 @@ fn finish(
   g: Aggregate,
   prefixes: &[&str],
   exclude: bool,
+  mut survival: Option<Survival>,
 ) -> Result<Series> {
   // JFR often stores JVM packages with slash separators; Go module paths keep their slashes.
   let jvm = !metric.starts_with("go:");
@@ -421,6 +552,15 @@ fn finish(
       suggestion: "Repeat a representative workload before drawing performance conclusions.".into(),
     });
   }
+  if let Some(survival) = &mut survival {
+    survival.sites.retain(|site| matches(&site.frame.name));
+    if let Some(site) = survival.sites.first().filter(|site| {
+      sampled_share(site.surviving_value, survival.surviving_total) >= HOTSPOT_PERCENT
+    }) {
+      // Survival says more about an allocation recording than a generic hotspot does.
+      findings.insert(0, surviving_allocation(site, survival));
+    }
+  }
   let mut stacks: Vec<_> = g
     .stacks
     .into_iter()
@@ -450,5 +590,161 @@ fn finish(
     stacks,
     omitted_stack_value,
     findings,
+    survival,
   })
+}
+
+/// A site that holds a large share of what survived; whether that is retention depends on the share allocated there.
+fn surviving_allocation(site: &SurvivingSite, survival: &Survival) -> Finding {
+  let what = match survival.unit.as_str() {
+    "bytes" => "bytes",
+    _ => "objects",
+  };
+  let evidence = match site.surviving_percent {
+    Some(share) => format!(
+      "{} is where {}% of the surviving {what} were allocated, and {}% of the {what} allocated there in the recorded window were still alive.",
+      site.frame.name,
+      share_text(sampled_share(
+        site.surviving_value,
+        survival.surviving_total
+      )),
+      share_text(share)
+    ),
+    None => format!(
+      "{} is where {}% of the surviving {what} were allocated. No allocation was recorded there in the recorded window.",
+      site.frame.name,
+      share_text(sampled_share(
+        site.surviving_value,
+        survival.surviving_total
+      ))
+    ),
+  };
+  Finding::new(
+    "surviving_allocation",
+    evidence,
+    "A large surviving share points to retention at this site; a small share with large totals points to \
+     short-lived allocations. Compare it with the growing classes in this run's heap capture.",
+  )
+}
+
+fn share_text(share: f64) -> String {
+  format!("{share:.1}")
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn frame(name: &str) -> Arc<Frame> {
+    Arc::new(Frame {
+      name: name.into(),
+      file: String::new(),
+      line: 0,
+    })
+  }
+
+  fn aggregate(
+    service: &str,
+    metric: &str,
+    unit: &str,
+    leaves: &[(&str, i64)],
+  ) -> (SeriesKey, Aggregate) {
+    let mut group = Aggregate {
+      total: 0,
+      records: leaves.len(),
+      from: 0,
+      until: 1,
+      rates: BTreeSet::new(),
+      ids: BTreeSet::new(),
+      stacks: BTreeMap::new(),
+    };
+    for (leaf, value) in leaves {
+      *group
+        .stacks
+        .entry(vec![frame("app.Root"), frame(leaf)])
+        .or_default() += value;
+      group.total += value;
+    }
+    ((service.into(), metric.into(), unit.into()), group)
+  }
+
+  #[test]
+  fn survival_compares_only_recordings_that_count_the_same_thing() {
+    let groups = BTreeMap::from([
+      aggregate(
+        "checkout",
+        "memory:alloc_in_new_tlab_objects",
+        "count",
+        &[("app.A", 800), ("app.B", 200)],
+      ),
+      aggregate(
+        "checkout",
+        "memory:alloc_outside_tlab_objects",
+        "count",
+        &[("app.A", 200)],
+      ),
+      aggregate(
+        "checkout",
+        "memory:alloc_in_new_tlab_bytes",
+        "bytes",
+        &[("app.A", 9_000)],
+      ),
+      aggregate(
+        "checkout",
+        "memory:live",
+        "count",
+        &[("app.A", 250), ("app.C", 50)],
+      ),
+      aggregate("worker", "memory:live", "count", &[("app.A", 70)]),
+      aggregate("checkout", "go:inuse_space", "bytes", &[("main.leak", 5)]),
+    ]);
+    let surviving = surviving_sites(&groups);
+    let key = |metric: &str| {
+      (
+        "checkout".to_string(),
+        metric.to_string(),
+        "count".to_string(),
+      )
+    };
+    let live = &surviving[&key("memory:live")];
+    assert_eq!(live.surviving_total, 300);
+    // Allocation sites are ranked by what survived; the denominator adds every object recording.
+    let sites: Vec<_> = live
+      .sites
+      .iter()
+      .map(|site| {
+        (
+          site.frame.name.as_str(),
+          site.surviving_value,
+          site.allocated_value,
+        )
+      })
+      .collect();
+    assert_eq!(sites, [("app.A", 250, 1_000), ("app.C", 50, 0)]);
+    assert_eq!(live.sites[0].surviving_percent, Some(25.0));
+    assert_eq!(live.sites[1].surviving_percent, None);
+    for metric in [
+      "memory:alloc_in_new_tlab_objects",
+      "memory:alloc_outside_tlab_objects",
+    ] {
+      assert!(surviving.contains_key(&key(metric)));
+    }
+    // JVM bytes have no surviving counterpart, another service has no allocations, and Go needs Go allocations.
+    assert!(!surviving.contains_key(&(
+      "checkout".to_string(),
+      "memory:alloc_in_new_tlab_bytes".to_string(),
+      "bytes".to_string()
+    )));
+    assert!(!surviving.contains_key(&(
+      "worker".to_string(),
+      "memory:live".to_string(),
+      "count".to_string()
+    )));
+    assert!(!surviving.contains_key(&(
+      "checkout".to_string(),
+      "go:inuse_space".to_string(),
+      "bytes".to_string()
+    )));
+    assert_eq!(surviving.len(), 3);
+  }
 }

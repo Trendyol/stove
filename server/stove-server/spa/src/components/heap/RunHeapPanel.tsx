@@ -2,8 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 import { api } from "../../api/client";
 import { heapKeys } from "../../api/query-keys";
-import type { HeapReport } from "../../api/types";
+import type { Finding, HeapHolder, HeapReport, ProfileReport } from "../../api/types";
 import { matchesPackage, type PackageFilter } from "../../utils/package-focus";
+import { Findings } from "../Findings";
 import { ProfileStat } from "../profiles/ProfileStat";
 import { bytes, change, heapSourceLabels } from "./format";
 import { HeapRetentionEvidence } from "./HeapRetentionEvidence";
@@ -25,6 +26,13 @@ export function RunHeapPanel({
   const data = query.data;
   const report = data?.report;
   const missingCapture = query.isSuccess && !report;
+  // Retained objects are joined to the methods their holding classes show in this run's profiles.
+  // The query shares its cache with the run's profile view and runs only once a capture exists.
+  const profiles = useQuery({
+    queryKey: ["profiles", runId, ""],
+    queryFn: ({ signal }) => api.profiles(runId, new URLSearchParams(), signal),
+    enabled: (report?.retention?.objects.length ?? 0) > 0,
+  });
   return (
     <section className="profile-hotspots" aria-label="Run memory">
       <div className="profile-explorer-heading">
@@ -48,7 +56,14 @@ export function RunHeapPanel({
           </p>
         )}
         {data && report && (
-          <HeapComparison filter={filter} report={report} interpretation={data.interpretation} />
+          <HeapComparison
+            filter={filter}
+            findings={data.findings}
+            holders={data.holders}
+            profiles={profiles.data}
+            report={report}
+            interpretation={data.interpretation}
+          />
         )}
       </div>
     </section>
@@ -57,11 +72,17 @@ export function RunHeapPanel({
 
 function HeapComparison({
   filter,
+  findings,
+  holders,
+  profiles,
   report,
   interpretation,
 }: {
   report: HeapReport;
   filter: PackageFilter;
+  findings: Finding[];
+  holders: HeapHolder[];
+  profiles: ProfileReport | undefined;
   interpretation: string;
 }) {
   const retainers = useRef<HTMLHeadingElement>(null);
@@ -102,13 +123,14 @@ function HeapComparison({
         </p>
         <p>{interpretation}</p>
       </details>
+      <Findings findings={findings} title="Reading this capture" />
       {filter.prefixes.length > 0 && (
         <p>
           Filtering reported classes and allocation sites by package. Heap totals above cover the
           entire process.
         </p>
       )}
-      <HeapChangesTable report={report} filter={filter} />
+      <HeapChangesTable filter={filter} holders={holders} report={report} />
       {report.classes_truncated && (
         <p className="profile-trend-rule">
           Some changes could not be attributed or did not fit in the report.
@@ -118,6 +140,7 @@ function HeapComparison({
         <HeapRetentionEvidence
           retention={report.retention}
           filter={filter}
+          profiles={profiles}
           headingRef={retainers}
         />
       ) : (
@@ -132,13 +155,41 @@ function HeapComparison({
   );
 }
 
-function HeapChangesTable({ report, filter }: { report: HeapReport; filter: PackageFilter }) {
+/** The reported object that keeps a growing class alive, and the field that holds that object. */
+function keptAliveBy(holders: HeapHolder[], className: string): string {
+  return (
+    holders
+      .filter((holder) => holder.class_name === className)
+      .map((holder) =>
+        holder.held_by
+          ? `${holder.holder_class}, held by ${[
+              holder.held_by.class_name,
+              holder.held_by.field_name,
+            ]
+              .filter(Boolean)
+              .join(".")}`
+          : holder.holder_class,
+      )
+      .join("; ") || "Not reported"
+  );
+}
+
+function HeapChangesTable({
+  filter,
+  holders,
+  report,
+}: {
+  filter: PackageFilter;
+  holders: HeapHolder[];
+  report: HeapReport;
+}) {
   const sampled = report.source === "go_pprof";
   const rowLabel = sampled ? "Allocation site" : "Class";
   const rows = report.classes.filter((row) => matchesPackage(filter, row.name));
   if (!rows.length && filter.prefixes.length)
     return <p>No reported {rowLabel.toLowerCase()} changes match this scope.</p>;
   if (rows.length === 0) return <p>No {rowLabel.toLowerCase()} changes reported.</p>;
+  const linked = holders.length > 0;
 
   return (
     <section
@@ -153,6 +204,7 @@ function HeapChangesTable({ report, filter }: { report: HeapReport; filter: Pack
             <th scope="col">{rowLabel}</th>
             <th scope="col">{sampled ? "Estimated live bytes change" : "Shallow heap change"}</th>
             <th scope="col">{sampled ? "Estimated object change" : "Instance change"}</th>
+            {linked && <th scope="col">Kept alive by</th>}
           </tr>
         </thead>
         <tbody>
@@ -163,6 +215,7 @@ function HeapChangesTable({ report, filter }: { report: HeapReport; filter: Pack
               </td>
               <td>{change(row.delta_bytes)}</td>
               <td>{change(row.delta_instances, (value) => value.toLocaleString())}</td>
+              {linked && <td>{keptAliveBy(holders, row.name)}</td>}
             </tr>
           ))}
         </tbody>

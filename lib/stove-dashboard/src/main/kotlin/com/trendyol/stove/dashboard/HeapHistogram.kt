@@ -11,6 +11,7 @@ internal data class HeapCaptureMetadata(val at: Instant, val captureMs: Long)
 internal data class HeapCapture(val metadata: HeapCaptureMetadata, val histogram: String)
 
 private const val MAX_CLASSES = 200
+private const val MAX_CLASSES_KEPT_ALIVE = 5
 private const val MAX_CLASS_NAME_BYTES = 512
 private const val MAX_UTF8_BYTES_PER_CHAR = 3
 
@@ -64,6 +65,32 @@ private fun classDelta(name: String, first: Footprint, last: Footprint): HeapCla
   .setDeltaBytes(last.bytes - first.bytes)
   .setDeltaInstances(last.instances - first.instances)
   .build()
+
+/** Growing classes that retained objects report on, largest growth first. */
+internal fun HeapDiagnosticsEvent.growingClasses(): List<String> =
+  classesList.filter { it.deltaBytes > 0 }.take(MAX_CLASSES_KEPT_ALIVE).map { it.name }
+
+/**
+ * Names a class the way a heap dump does. The HotSpot histogram writes array descriptors such as
+ * `[Ljava.lang.String;`, while a heap dump names the same class `java.lang.String[]`.
+ */
+internal fun heapDumpClassName(histogramName: String): String {
+  if (!histogramName.startsWith("[")) return histogramName
+  val dimensions = histogramName.takeWhile { it == '[' }.length
+  val element = histogramName.drop(dimensions)
+  val base = when (element) {
+    "B" -> "byte"
+    "C" -> "char"
+    "D" -> "double"
+    "F" -> "float"
+    "I" -> "int"
+    "J" -> "long"
+    "S" -> "short"
+    "Z" -> "boolean"
+    else -> element.removePrefix("L").removeSuffix(";").replace('/', '.')
+  }
+  return base + "[]".repeat(dimensions)
+}
 
 internal fun HeapDiagnosticsEvent.Builder.withCaptureMetadata(start: HeapCaptureMetadata, end: HeapCaptureMetadata) = apply {
   baselineBuilder.setCapturedAt(start.at.toTimestamp()).setCaptureMs(start.captureMs)

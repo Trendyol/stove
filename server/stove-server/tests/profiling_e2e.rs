@@ -743,6 +743,75 @@ async fn go_snapshots_are_latest_per_metric_and_instance_including_empty_snapsho
 }
 
 #[tokio::test]
+async fn surviving_allocations_are_compared_with_allocations_that_count_the_same_unit() {
+  let server = TestServer::start().await;
+  server.seed_run("survival", "checkout");
+  let sample = |(name, value): &(&str, i64)| json!({"frames":[{"name":name,"file":"App.java","line":7}],"value":value,"labels":{}});
+  let allocations = |values: &[(&str, i64)]| json!({"metric":"memory:alloc_in_new_tlab_objects","unit":"count","samples":values.iter().map(sample).collect::<Vec<_>>()});
+  let survivor_samples: Vec<_> = [("app.Cache.put", 400), ("app.Churn.allocate", 100)]
+    .iter()
+    .map(sample)
+    .collect();
+  let survivors = json!({"metric":"memory:live","unit":"count","samples":survivor_samples});
+  // Like a real upload, each recording carries every metric. Only the newest recording's survivors count.
+  let mut older = chunk("survival", "older", "jvm", 1000, 0);
+  older.payload = serde_json::to_vec(&json!({"sample_rate":100,"profiles":[
+    allocations(&[("app.Churn.allocate", 5000), ("app.Cache.put", 500)])
+  ]}))
+  .unwrap();
+  let mut newer = chunk("survival", "newer", "jvm", 2000, 0);
+  newer.payload = serde_json::to_vec(&json!({"sample_rate":100,"profiles":[
+    allocations(&[("app.Churn.allocate", 4000), ("app.Cache.put", 500)]), survivors,
+    {"metric":"cpu:cpu","unit":"nanoseconds","samples":[sample(&("app.Root.serve", 300))]}
+  ]}))
+  .unwrap();
+  for chunk in [older, newer] {
+    server.repo.save_profile(&chunk).unwrap();
+  }
+  let profiles = server.get_json("/runs/survival/profiles").await;
+  let series = |metric: &str| {
+    profiles["series"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .find(|s| s["metric"] == metric)
+      .unwrap()
+      .clone()
+  };
+  let live = series("memory:live");
+  assert_eq!(live["survival"]["surviving_metric"], "memory:live");
+  assert_eq!(live["survival"]["surviving_total"], 500);
+  let sites = live["survival"]["sites"].as_array().unwrap();
+  assert_eq!(sites.len(), 2);
+  // The cache keeps 40% of what was allocated there; the churn site keeps about 1%.
+  assert_eq!(
+    sites[0],
+    json!({
+      "frame": {"name": "app.Cache.put", "file": "App.java", "line": 7},
+      "surviving_value": 400, "allocated_value": 1000, "surviving_percent": 40.0
+    })
+  );
+  assert_eq!(sites[1]["frame"]["name"], "app.Churn.allocate");
+  assert_eq!(sites[1]["allocated_value"], 9000);
+  assert!((sites[1]["surviving_percent"].as_f64().unwrap() - 100.0 / 90.0).abs() < 1e-9);
+  // Survival leads the reading aids; the generic hotspot finding follows it.
+  assert_eq!(
+    live["findings"][0],
+    json!({
+      "kind": "surviving_allocation",
+      "evidence": "app.Cache.put is where 80.0% of the surviving objects were allocated, and 40.0% of the objects allocated there in the recorded window were still alive.",
+      "suggestion": "A large surviving share points to retention at this site; a small share with large totals points to short-lived allocations. Compare it with the growing classes in this run's heap capture."
+    })
+  );
+  assert_eq!(live["findings"][1]["kind"], "hotspot");
+  // The object allocation recording carries the same survival. CPU recordings carry none.
+  let allocated = series("memory:alloc_in_new_tlab_objects");
+  assert_eq!(allocated["survival"], live["survival"]);
+  assert_eq!(allocated["findings"][0], live["findings"][0]);
+  assert!(series("cpu:cpu")["survival"].is_null());
+}
+
+#[tokio::test]
 async fn mcp_preserves_correlation_selectors_in_follow_up() {
   let server = TestServer::start().await;
   server.seed_run("run", "app");

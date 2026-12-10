@@ -65,7 +65,42 @@ Choose **View shutdown dominators** to jump from the totals to the retained obje
 
 Use **Code scope** to filter reported class changes (Go: allocation sites) by application or dependency package. For retained objects, the filter also checks classes on the displayed root path, so the map in that example appears under the application's prefix. **Outside application** shows objects with no matching class on that bounded path or the object itself. Summary totals always describe the whole heap.
 
+### Follow a growing class to the object that holds it
+
+A class that grew and the object that keeps it alive are usually different classes: the receipts grow, while a list or a map holds them. Stove links the two for you. When retention analysis completes, the class table gets a **Kept alive by** column, and each retained object lists the **growing classes it keeps alive**:
+
+- **Kept alive by** names the class of the object that keeps the class alive and, when its path was reported, the field that holds that object. **Not reported** means none of the reported objects keeps the class.
+- **Growing classes it keeps alive** gives the bytes and instances of each class inside that object. **at least** means the class has more instances than Stove examined.
+
+Stove follows the references from a growing class's instances toward their GC roots and records which of the five largest retained objects each path passes through. It examines up to five classes, the five that grew most, and the first 100,000 instances of each. The result is a lead, not proof: an object outside the reported five can hold the rest. The same link appears as the **What keeps the growth alive** reading aid for one run and **What keeps the recurring growth alive** in run history.
+
+When the run also has profiles, each retained object lists **methods of these classes that this run's profiles sampled**. If the class on the path to the GC root also appears in CPU or allocation hotspots, you can follow the work and the retention to the same class. A hot method shows where time or allocations went; it does not show that the method caused the retention.
+
 Live dump capture can pause the application JVM and depends on heap size and disk speed. Stove reports capture and retention analysis durations separately. If optional retention analysis fails after the comparison is ready, you can still see class changes. Stove sends only the bounded summaries via Dashboard, with no raw dumps, object contents, or reference graph.
+
+### Reading aids
+
+Under **Reading this capture**, Stove lists what the evidence supports and a next step. An aid appears only when its rule applies:
+
+| Aid | When it appears |
+|---|---|
+| **Concentrated growth** | Two or more classes grew and one of them accounts for at least half of the growth |
+| **Partial capture** | Some changes could not be attributed or did not fit in the report |
+| **Retained objects not analyzed** | A class grew by at least 64 KiB and the shutdown heap was not analyzed |
+| **Retained-object analysis incomplete** | The dump could not be captured or the analysis failed or timed out |
+| **What keeps the growth alive** | A reported retained object keeps instances of a class that grew |
+
+The same rules produce **Reading this history** in run history:
+
+| Aid | When it appears |
+|---|---|
+| **Recurring growth** | At least one class is a signal |
+| **What keeps the recurring growth alive** | In one of the compared runs, a reported retained object keeps instances of the recurring class |
+| **Larger growth in one outcome** | A class grew at least twice as much in passing or in failing runs |
+| **Growing dominator** | The largest reported object of a class retained at least 64 KiB more in a later run |
+| **Runs are not an identical workload** | The compared runs differ in metadata or test count |
+
+Agents receive the same aids in the `findings` array of `stove_heap_diagnostics` and `stove_heap_trends`, and a compact heap summary in `stove_diagnose`. Each aid states the recorded evidence and a suggestion; none declares a leak.
 
 ### How much time does an HPROF endpoint add to `Stove.stop()`?
 
@@ -86,6 +121,23 @@ The task runs only when invoked and needs several GiB of free disk. Its CSV is w
 ## Compare runs
 
 Open **Drill Down → Run history → Memory**. The history uses the dashboard's app and metadata filters. Stove considers up to ten completed runs with captures, including passes and failures, grouped by source and runtime. The test JVM reports its version and object layout. For an endpoint, use `runtime` or Dashboard metadata to split captures after a runtime or sampling configuration change. A class or allocation site gets a signal when it grows by at least 64 KiB in two or more runs and in at least half of its comparable group. An absent row means zero change when the comparison is complete. In a partial comparison, its change is unknown and is shown as **Not reported**.
+
+Each signal summarizes the runs in which the class grew: the median and largest byte growth, the median growth as a share of each run's shutdown heap, and the instance changes. The pattern shows where those runs sit in the history:
+
+- **Growing in every run since run N** (`sustained`): every run from the first growing run to the latest grew again. A pattern that starts in the middle of the history often points to a change made between those runs.
+- **Last grew in run N** (`stopped`): consecutive runs grew, but the latest runs did not.
+- **Intermittent growth** (`intermittent`): growing and non-growing runs alternate, which is more often a cache or workload difference than steady retention.
+
+Signals are listed by the number of growing runs first, then sustained growth before other patterns, then the median growth. Each run in the history also carries its metadata and test count, so you can match the first growing run to a branch or commit. Each run row shows the values that differ between the compared runs, and a signal that began partway through the history names the values of the run where it began.
+
+### Are the compared runs similar enough?
+
+The same capture can show different growth when the work differs. Stove checks the compared runs and shows **These runs are not an identical workload** when they differ:
+
+- **Metadata:** keys with more than one value, such as `branch` or `commit`, with the values found. Use the dashboard's metadata filters to compare like with like.
+- **Test count:** the smallest and largest number of tests. A run with more tests does more work and can retain more.
+
+A signal can also show a typical growth for passing runs and another for failing runs. Failure paths such as retries can retain more objects without indicating a larger leak. Narrow the history to passing runs before deciding which value is expected.
 
 Set **Baseline run** to run 3 and **Target run** to run 5 to compare their shutdown heaps. Run 4 is included by default. Turn off **Include intermediate runs** to compare only runs 3 and 5. Recurring class growth is recalculated on that selection. Each row's startup-to-shutdown change is still local to that run.
 

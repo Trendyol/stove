@@ -60,6 +60,10 @@ pub(super) fn heap_result(mut structured: Value, id: Option<&Value>) -> Value {
 }
 
 fn trim_heap_response(response: &mut Value) -> bool {
+  // Reading aids are derived from the recorded evidence and are the first to go.
+  if clear_list(response, "findings") || clear_list(response, "holders") {
+    return true;
+  }
   let Some(report) = response
     .get_mut("report")
     .filter(|report| report.is_object())
@@ -68,6 +72,9 @@ fn trim_heap_response(response: &mut Value) -> bool {
       return false;
     };
     for group in series.iter_mut().rev() {
+      if clear_list(group, "findings") {
+        return true;
+      }
       // Keep the recurring signals; a run's full dominator evidence is available by run ID.
       for run in group["runs"].as_array_mut().into_iter().flatten() {
         if let Some(objects) = run["largest_retainers"]
@@ -77,6 +84,17 @@ fn trim_heap_response(response: &mut Value) -> bool {
           objects.clear();
           return true;
         }
+        if let Some(metadata) = run["metadata"].as_object_mut().filter(|m| !m.is_empty()) {
+          metadata.clear();
+          return true;
+        }
+      }
+      if let Some(varying) = group["comparability"]["varying_metadata"]
+        .as_object_mut()
+        .filter(|keys| !keys.is_empty())
+      {
+        varying.clear();
+        return true;
       }
       if trim_rows(group, "signals", "signals_truncated") {
         return true;
@@ -100,6 +118,19 @@ fn trim_heap_response(response: &mut Value) -> bool {
     return false;
   };
   objects.truncate(objects.len() / 2);
+  true
+}
+
+/// Empty a non-empty list in place and report whether anything was removed.
+fn clear_list(value: &mut Value, key: &str) -> bool {
+  let Some(items) = value
+    .get_mut(key)
+    .and_then(Value::as_array_mut)
+    .filter(|items| !items.is_empty())
+  else {
+    return false;
+  };
+  items.clear();
   true
 }
 

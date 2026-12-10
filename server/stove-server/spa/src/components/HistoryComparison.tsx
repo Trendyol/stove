@@ -12,7 +12,14 @@ const date = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit",
 });
 
-export function HistoryRunLabel({ run }: { run: HistoryRun & { status: string } }) {
+export function HistoryRunLabel({
+  run,
+  context,
+}: {
+  run: HistoryRun & { status: string };
+  /** Values that tell this run apart from the others, such as a branch or commit. */
+  context?: string;
+}) {
   const number = useContext(HistoryRuns).findIndex((entry) => entry.run_id === run.run_id) + 1;
   return (
     <details className="history-run-label">
@@ -20,6 +27,12 @@ export function HistoryRunLabel({ run }: { run: HistoryRun & { status: string } 
         <strong>Run {number}</strong> ·{" "}
         <time dateTime={run.started_at}>{date.format(new Date(run.started_at))}</time> ·{" "}
         {run.status.toLowerCase()}
+        {context && (
+          <span className="history-run-context">
+            {" · "}
+            {context}
+          </span>
+        )}
       </summary>
       <small className="profile-source">{run.run_id}</small>
     </details>

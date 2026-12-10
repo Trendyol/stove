@@ -167,7 +167,7 @@ test("Drill Down provides consistent CPU/allocation totals and honest scope filt
     const root = `/runs/${run.id}`;
     const whole = await get(`${root}/profiles`, schema.isProfileReport);
     assert.equal(whole.run_id, run.id);
-    assert.equal(whole.series.length, 4);
+    assert.equal(whole.series.length, 8);
     assert.match(whole.interpretation, /Fictional/);
     for (const series of whole.series) {
       assert.equal(series.profile_ids.length, 6);
@@ -181,14 +181,14 @@ test("Drill Down provides consistent CPU/allocation totals and honest scope filt
     const localRoot = spans.find(s => s.service_name === run.app_name && JSON.parse(s.attributes)["pyroscope.profile.id"]);
     const profileId = JSON.parse(localRoot.attributes)["pyroscope.profile.id"];
     const window = await get(`${root}/profiles?from_ms=${Date.parse(first.started_at)}&until_ms=${Date.parse(first.ended_at)}`, schema.isProfileReport);
-    assert.equal(window.series.length, 4);
+    assert.equal(window.series.length, 8);
     assert.ok(window.series.every(s => s.profile_ids.length === 1 && s.until_ms > Date.parse(first.ended_at)));
     const trace = await get(`${root}/profiles?trace_id=${localRoot.trace_id}`, schema.isProfileReport);
-    assert.equal(trace.series.length, 4);
+    assert.equal(trace.series.length, 8);
     assert.ok(trace.series.every(s => s.profile_ids.length === 1));
     assert.ok(trace.series.every(s => s.total < window.series.find(w => w.metric === s.metric && w.service === s.service).total));
     const span = await get(`${root}/profiles?trace_id=${localRoot.trace_id}&span_id=${profileId}`, schema.isProfileReport);
-    assert.equal(span.series.length, 2);
+    assert.equal(span.series.length, 4);
     assert.ok(span.series.every(s => s.service === run.app_name));
     assert.ok(span.series.every(s => !s.hotspots.some(h => h.frame.name.includes("evictExpired"))));
     const selected = await get(`${root}/profiles?service=${run.app_name}&instance=demo-jvm&metric=process_cpu:cpu`, schema.isProfileReport);
@@ -196,6 +196,33 @@ test("Drill Down provides consistent CPU/allocation totals and honest scope filt
     for (const query of ["trace_id=missing", "span_id=missing", "service=missing", "instance=missing", "metric=missing", "until_ms=1", `from_ms=${Date.parse(run.ended_at)}`, `trace_id=${localRoot.trace_id}&span_id=${spans[2].span_id}`]) {
       assert.deepEqual((await get(`${root}/profiles?${query}`, schema.isProfileReport)).series, []);
     }
+    // Surviving objects are compared with the object counts allocated at the same sites.
+    const live = whole.series.find((s) => s.metric === "memory:live" && s.service === run.app_name);
+    const sites = live.survival.sites;
+    assert.deepEqual(
+      sites.map((site) => [site.frame.name, site.surviving_value]),
+      [
+        ["demo.checkout.cache.PriceCache.put", 4 * 512 * 6],
+        ["com.fasterxml.jackson.core.json.UTF8JsonGenerator.writeString", 1 * 512 * 6],
+        ["java.util.Arrays.copyOf", 1 * 512 * 6],
+      ],
+    );
+    // The cache allocated one recording weight per test; the serializer allocated twelve.
+    assert.equal(sites[0].allocated_value, 1 * 4096 * 6);
+    assert.equal(sites[1].allocated_value, 12 * 4096 * 6);
+    assert.ok(sites[2].allocated_value > sites[2].surviving_value);
+    assert.equal(sites[0].surviving_percent, 50);
+    assert.ok(sites[1].surviving_percent < 2);
+    assert.equal(live.findings[0].kind, "surviving_allocation");
+    assert.equal(
+      live.findings[0].evidence,
+      "demo.checkout.cache.PriceCache.put is where 66.7% of the surviving objects were allocated, and 50.0% of the objects allocated there in the recorded window were still alive.",
+    );
+    const objects = whole.series.find((s) => s.metric === "memory:alloc_in_new_tlab_objects" && s.service === run.app_name);
+    assert.deepEqual(objects.survival, live.survival);
+    assert.deepEqual(objects.findings[0], live.findings[0]);
+    // JVM byte allocations have no surviving counterpart.
+    assert.ok(whole.series.filter((s) => s.unit !== "count").every((s) => s.survival === null));
   }
   for (const query of ["from_ms=x", "until_ms=1.5", "from_ms=", "from_ms=2&until_ms=1", "from_ms=1&until_ms=1", "unknown=x"]) {
     assert.equal((await request(`/runs/${runs[0].id}/profiles?${query}`)).status, 400);
@@ -216,6 +243,142 @@ test("demo history shows profile trends from all run outcomes under the active m
   assert.ok(history.series[0].bottlenecks.some(b => b.change_percentage_points > 0));
 });
 
+test("demo memory history tells a story a reader can discover", async (t) => {
+  const { get, request } = setup(t);
+  const history = await get("/apps/checkout-api/heap-trends", schema.isHeapTrendReport);
+  const [series] = history.series;
+  assert.deepEqual(series.runs.map((run) => run.run_id), [
+    "checkout-api-ci-1840", "checkout-api-ci-1841", "checkout-api-ci-1842",
+  ]);
+  assert.ok(series.runs.every((run) => run.metadata.branch && run.total_tests === 6));
+  const [signal] = series.signals;
+  assert.equal(signal.class_name, "demo.checkout.cache.PriceCacheEntry");
+  // The oldest run grew less than the signal threshold; growth starts with the second commit.
+  assert.deepEqual(signal.delta_bytes_by_run, [40 * 1024, 144 * 1024, 320 * 1024]);
+  assert.deepEqual(signal.delta_instances_by_run, [160, 576, 1280]);
+  assert.equal(signal.pattern, "sustained");
+  assert.equal(signal.first_growing_run, 1);
+  assert.equal(signal.growing_runs, 2);
+  assert.equal(signal.median_delta_bytes, 232 * 1024);
+  assert.equal(signal.max_delta_bytes, 320 * 1024);
+  // 144 KiB and 320 KiB of a roughly 18 MiB shutdown heap.
+  assert.ok(signal.median_growth_percent > 1 && signal.median_growth_percent < 1.5);
+  assert.deepEqual(
+    [signal.passed_median_delta_bytes, signal.failed_median_delta_bytes],
+    [144 * 1024, 320 * 1024],
+  );
+  // Only the keys that differ between the compared runs are reported.
+  assert.deepEqual(series.comparability, {
+    varying_metadata: {
+      branch: ["feature/payment-retry", "main"],
+      commit: ["2b1f6d4", "8e7c9a1", "9a0d3e2"],
+      pipeline: ["1840", "1841", "1842"],
+    },
+    test_counts: { min: 6, max: 6 },
+  });
+  // Reading aids lead with the recurring class, the object that keeps it alive, then its outcome, dominator and workload.
+  assert.deepEqual(
+    series.findings.map((finding) => finding.kind),
+    ["recurring_growth", "recurring_growth_holder", "outcome_correlated_growth", "dominator_growth", "mixed_workloads"],
+  );
+  assert.equal(
+    series.findings[0].evidence,
+    "demo.checkout.cache.PriceCacheEntry grew by at least 64 KiB in 2 of 3 runs, and in every run since run 2. The median growth was 232 KiB (1.2% of the shutdown heap).",
+  );
+  assert.equal(
+    series.findings[1].evidence,
+    "In run 3, java.util.concurrent.ConcurrentHashMap kept 320 KiB of demo.checkout.cache.PriceCacheEntry alive in 1280 instances. It is held by demo.checkout.cache.PriceCache.entries.",
+  );
+  assert.match(series.findings[3].evidence, /retained 408 KiB in run 1 and 688 KiB in run 3, an increase of 280 KiB\.$/);
+  const one = await get("/apps/checkout-api/heap-trends?run_ids=" + JSON.stringify(["checkout-api-ci-1842"]), schema.isHeapTrendReport);
+  assert.deepEqual(one.series[0].runs.map((run) => run.run_id), ["checkout-api-ci-1842"]);
+  assert.deepEqual(one.series[0].signals, []);
+  assert.equal((await request("/apps/checkout-api/heap-trends?run_ids=%5B%5D")).status, 400);
+  const capture = await get("/runs/checkout-api-ci-1842/heap-diagnostics", schema.isHeapDiagnostics);
+  assert.equal(capture.report.classes[0].delta_bytes, 320 * 1024);
+  assert.equal(capture.report.before_stop.total_instances - capture.report.baseline.total_instances, capture.report.classes[0].delta_instances);
+  // The growing class is joined to the object that keeps it alive and to the field holding it.
+  assert.deepEqual(capture.holders, [
+    {
+      class_name: "demo.checkout.cache.PriceCacheEntry",
+      retained_bytes: 320 * 1024,
+      retained_instances: 1280,
+      partial: false,
+      holder_class: "java.util.concurrent.ConcurrentHashMap",
+      held_by: { class_name: "demo.checkout.cache.PriceCache", field_name: "entries" },
+    },
+  ]);
+  assert.deepEqual(
+    capture.findings.map((finding) => finding.evidence),
+    ["java.util.concurrent.ConcurrentHashMap keeps 320 KiB of demo.checkout.cache.PriceCacheEntry alive in 1280 instances. It is held by demo.checkout.cache.PriceCache.entries."],
+  );
+
+  // A partial capture leaves the change unknown, and a timed-out analysis leaves no dominator evidence.
+  const mobile = (await get("/apps/mobile-checkout-api/heap-trends", schema.isHeapTrendReport)).series[0];
+  assert.deepEqual(mobile.signals[0].delta_bytes_by_run, [144 * 1024, null, 288 * 1024]);
+  assert.equal(mobile.signals[0].pattern, "intermittent");
+  assert.deepEqual(mobile.runs.map((run) => run.largest_retainers === null), [false, true, true]);
+  const kinds = async (runId) => {
+    const capture = await get(`/runs/${runId}/heap-diagnostics`, schema.isHeapDiagnostics);
+    return capture.findings.map((finding) => finding.kind);
+  };
+  assert.deepEqual(await kinds(mobile.runs[1].run_id), ["partial_capture"]);
+  assert.deepEqual(await kinds(mobile.runs[2].run_id), ["retention_failed"]);
+
+  // Runs without a capture are left out of the history and missing retention analysis is pointed out.
+  const partner = (await get("/apps/partner-orders-api/heap-trends", schema.isHeapTrendReport)).series[0];
+  assert.deepEqual(partner.runs.map((run) => run.run_id), [
+    "partner-orders-api-ci-1841", "partner-orders-api-ci-1842",
+  ]);
+  assert.deepEqual(partner.findings.map((finding) => finding.kind), [
+    "recurring_growth", "retention_unavailable", "mixed_workloads",
+  ]);
+  assert.equal(
+    (await get("/runs/partner-orders-api-ci-1840/heap-diagnostics", schema.isHeapDiagnostics)).report,
+    null,
+  );
+});
+
+test("demo replay adds its capture to the memory history once it finishes", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { backend, get } = setup(t);
+  const replay = backend.replay();
+  const running = await get(`/runs/${replay.runId}/heap-diagnostics`, schema.isHeapDiagnostics);
+  assert.equal(running.report, null);
+  for (let i = 0; i < 40; i++) t.mock.timers.tick(450);
+  const series = (await get("/apps/checkout-api/heap-trends", schema.isHeapTrendReport)).series[0];
+  assert.deepEqual(series.runs.map((run) => run.run_id), [
+    "checkout-api-ci-1840", "checkout-api-ci-1841", "checkout-api-ci-1842", replay.runId,
+  ]);
+  const replayed = series.runs[3];
+  assert.equal(replayed.before_stop_bytes - replayed.baseline_bytes, 320 * 1024);
+});
+
+test("demo reading aids follow the server's finding rules", async () => {
+  const { captureFindings, formatBytes } = await jiti.import("../src/demo/heap.ts");
+  const capture = (classes, overrides = {}) => ({
+    source: "test_jvm", runtime: "jvm", classes_truncated: false, classes, retention: null,
+    baseline: { captured_at: "", capture_ms: 1, total_bytes: 1_000_000, total_instances: 10 },
+    before_stop: { captured_at: "", capture_ms: 1, total_bytes: 2_000_000, total_instances: 20 },
+    ...overrides,
+  });
+  const row = (name, delta_bytes) => ({ name, delta_bytes, delta_instances: 1 });
+  const kinds = (findings) => findings.map((finding) => finding.kind);
+  // The same examples are asserted against the Rust rules in src/heap/findings.rs.
+  for (const [bytes, text] of [[0, "0 B"], [1, "1 B"], [1536, "1.5 KiB"], [65536, "64 KiB"], [1572864, "1.5 MiB"], [-65536, "-64 KiB"]]) {
+    assert.equal(formatBytes(bytes), text, String(bytes));
+  }
+  const findings = captureFindings(capture([row("app.A", 900), row("app.B", 100)], { classes_truncated: true }), []);
+  assert.deepEqual(kinds(findings), ["partial_capture", "growth_concentrated"]);
+  assert.equal(findings[1].evidence, "app.A accounts for 90% of the growth in this capture: 900 B of the 1000 B that 2 growing classes added.");
+  assert.deepEqual(kinds(captureFindings(capture([row("app.A", 64 * 1024)]), [])), ["retention_unavailable"]);
+  assert.deepEqual(kinds(captureFindings(capture([row("app.A", 63 * 1024)]), [])), []);
+  assert.deepEqual(kinds(captureFindings(capture([row("checkout.cachePrice:42", 64 * 1024)], { source: "go_pprof" }), [])), []);
+  const timedOut = captureFindings(capture([row("app.A", 64 * 1024)], { retention: { status: "analysis_timed_out", capture_ms: 10, analysis_ms: 30_001, objects: [] } }), []);
+  assert.deepEqual(kinds(timedOut), ["retention_failed"]);
+  assert.equal(timedOut[0].evidence, "Analysis of the shutdown heap dump timed out, so retained objects are unknown. The attempt took 30001 ms.");
+});
+
 test("demo profiling follows replay, SQL deletion, purge, and reset", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { backend, get, request, list } = setup(t);
@@ -224,18 +387,18 @@ test("demo profiling follows replay, SQL deletion, purge, and reset", async (t) 
   assert.deepEqual((await get(path, schema.isProfileReport)).series, []);
   for (let i = 0; i < 40; i++) t.mock.timers.tick(450);
   const profile = await get(path, schema.isProfileReport);
-  assert.equal(profile.series.length, 4);
+  assert.equal(profile.series.length, 8);
   assert.ok(profile.series.every(s => s.profile_ids.length === 1 && s.profile_ids[0].includes(replay.runId)));
   const spans = await get(`/runs/${replay.runId}/tests/${encodeURIComponent(replay.testId)}/spans`, list(schema.isSpan));
   const correlated = await get(`${path}?trace_id=${spans[0].trace_id}`, schema.isProfileReport);
-  assert.equal(correlated.series.length, 4);
+  assert.equal(correlated.series.length, 8);
   await get("/admin/purge", schema.isPurgeResult, "POST", { run_ids: [replay.runId], include_running: false });
   assert.equal((await request(path)).status, 404);
   const [run] = (await get("/runs", schema.isRunPage)).runs;
   await get("/admin/database/query", schema.isDatabaseQueryResult, "POST", { sql: "DELETE FROM spans", max_rows: 100 });
   assert.deepEqual((await get(`/runs/${run.id}/profiles`, schema.isProfileReport)).series, []);
   backend.reset();
-  assert.equal((await get(`/runs/${run.id}/profiles`, schema.isProfileReport)).series.length, 4);
+  assert.equal((await get(`/runs/${run.id}/profiles`, schema.isProfileReport)).series.length, 8);
   await request("/data", "DELETE");
   assert.equal((await request(`/runs/${run.id}/profiles`)).status, 404);
 });

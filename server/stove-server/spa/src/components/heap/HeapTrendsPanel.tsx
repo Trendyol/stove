@@ -2,12 +2,13 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../api/client";
 import { heapKeys } from "../../api/query-keys";
-import type { HeapTrendReport, HeapTrendSeries } from "../../api/types";
+import type { HeapGrowthSignal, HeapTrendReport, HeapTrendSeries } from "../../api/types";
 import type { MetadataFilter } from "../../utils/metadata-filter";
+import { Findings } from "../Findings";
 import { HistoryComparison, HistoryRunLabel } from "../HistoryComparison";
 import { SelectField } from "../SelectField";
 import { DominatorHistory } from "./DominatorHistory";
-import { bytes, change, heapSourceLabels } from "./format";
+import { bytes, change, growthPatternLabel, heapSourceLabels } from "./format";
 
 type HeapTrendRun = HeapTrendSeries["runs"][number];
 type InspectHeapRun = (run: HeapTrendRun, trigger: HTMLButtonElement) => void;
@@ -118,8 +119,16 @@ function HeapTrendHistory({
         queryKey={heapKeys.history(appName, metadata)}
         load={(ids, signal) => api.heapTrends(appName, metadata, signal, ids)}
       >
-        {({ runs, signals, signals_truncated }) => {
+        {({ runs, comparability, findings, signals, signals_truncated }) => {
           const runCount = runs.length;
+          const varying = Object.keys(comparability.varying_metadata);
+          // Two differing values are enough to recognise a run; the notice lists every key.
+          const contextOf = (run: HeapTrendRun) =>
+            varying
+              .slice(0, 2)
+              .map((key) => run.metadata[key])
+              .filter(Boolean)
+              .join(" · ");
           return (
             <>
               {runCount >= 2 && (
@@ -139,17 +148,33 @@ function HeapTrendHistory({
                   least half of this group.
                 </p>
               )}
+              <Findings findings={findings} title="Reading this history" />
               {signals.map((signal) => (
                 <details key={signal.class_name} className="profile-memory-details">
                   <summary>
                     <code>{signal.class_name}</code> · Grew in {signal.growing_runs} of {runCount}{" "}
                     runs
+                    <small className="profile-memory-signal">
+                      <strong>Median {change(signal.median_delta_bytes)}</strong> ·{" "}
+                      {signal.median_growth_percent.toFixed(1)}% of the shutdown heap ·{" "}
+                      {growthPatternLabel(
+                        signal,
+                        runCount,
+                        contextOf(runs[signal.first_growing_run]),
+                      )}
+                      {outcomeLabel(signal) && ` · ${outcomeLabel(signal)}`}
+                    </small>
                   </summary>
-                  <HeapHistoryTable runs={runs} deltas={signal.delta_bytes_by_run} />
+                  <HeapHistoryTable
+                    runs={runs}
+                    signal={signal}
+                    instanceLabel={sampled ? "Estimated object change" : "Instance change"}
+                    contextOf={contextOf}
+                  />
                 </details>
               ))}
               {signals_truncated && <p>Showing the strongest recurring signals.</p>}
-              <HeapHistoryTable runs={runs} onInspect={onInspect} />
+              <HeapHistoryTable runs={runs} onInspect={onInspect} contextOf={contextOf} />
               <DominatorHistory runs={runs} />
             </>
           );
@@ -163,16 +188,35 @@ function HeapTrendHistory({
   );
 }
 
+/** Failure paths such as retries can retain more of a class than a passing run. */
+function outcomeLabel(signal: HeapGrowthSignal): string | null {
+  const passed = signal.passed_median_delta_bytes;
+  const failed = signal.failed_median_delta_bytes;
+  if (passed != null && failed != null) {
+    return passed === failed
+      ? null
+      : `${change(passed)} in passing runs and ${change(failed)} in failing runs`;
+  }
+  if (passed != null) return "Grew only in passing runs";
+  return failed != null ? "Grew only in failing runs" : null;
+}
+
 function HeapHistoryTable({
   runs,
-  deltas,
+  signal,
+  instanceLabel,
+  contextOf,
   onInspect,
 }: {
   runs: HeapTrendRun[];
-  deltas?: (number | null)[];
+  signal?: HeapGrowthSignal;
+  instanceLabel?: string;
+  contextOf: (run: HeapTrendRun) => string;
   onInspect?: InspectHeapRun;
 }) {
-  const showCaptureTotals = deltas === undefined;
+  const showCaptureTotals = signal === undefined;
+  const reported = (value: number | null, format = bytes) =>
+    value == null ? "Not reported" : change(value, format);
   return (
     <div className="profile-table profile-history-table profile-memory-table">
       <table>
@@ -181,17 +225,18 @@ function HeapHistoryTable({
             <th scope="col">Run (oldest first)</th>
             {showCaptureTotals && <th scope="col">Startup → Shutdown</th>}
             <th scope="col">{showCaptureTotals ? "Heap change" : "Reported change"}</th>
+            {signal && <th scope="col">{instanceLabel}</th>}
           </tr>
         </thead>
         <tbody>
           {runs.map((run, index) => {
             const delta = showCaptureTotals
               ? run.before_stop_bytes - run.baseline_bytes
-              : deltas[index];
+              : signal?.delta_bytes_by_run[index];
             return (
               <tr key={run.run_id}>
                 <th scope="row">
-                  <HistoryRunLabel run={run} />
+                  <HistoryRunLabel run={run} context={contextOf(run)} />
                   {onInspect && (
                     <button
                       type="button"
@@ -208,7 +253,14 @@ function HeapHistoryTable({
                     {bytes(run.baseline_bytes)} → {bytes(run.before_stop_bytes)}
                   </td>
                 )}
-                <td>{delta == null ? "Not reported" : change(delta)}</td>
+                <td>{reported(delta)}</td>
+                {signal && (
+                  <td>
+                    {reported(signal.delta_instances_by_run[index], (value) =>
+                      value.toLocaleString(),
+                    )}
+                  </td>
+                )}
               </tr>
             );
           })}

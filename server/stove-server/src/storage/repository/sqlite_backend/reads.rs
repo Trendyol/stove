@@ -47,7 +47,7 @@ impl SqliteBackend {
     &self,
     filter: &crate::storage::repository::RunFilter,
     limit: i64,
-  ) -> Result<Vec<crate::storage::repository::heap::HeapHistoryRow>> {
+  ) -> Result<Vec<crate::storage::repository::heap::HeapHistoryRow<String>>> {
     use crate::storage::repository::heap::{HAS_HEAP_REPORT, heap_report_column};
     let mut db = self.lock_read();
     Ok(
@@ -61,6 +61,8 @@ impl SqliteBackend {
           runs::started_at,
           runs::status,
           heap_report_column(),
+          runs::metadata,
+          runs::total_tests,
         ))
         .load(db.conn())?,
     )

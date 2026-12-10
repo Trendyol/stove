@@ -51,6 +51,13 @@ class HeapDiagnosticsTest : FunSpec({
     shouldThrow<IllegalStateException> { compareHeap(sample, sample, "test VM") }
   }
 
+  test("heap dump class names match the classes a histogram reports") {
+    heapDumpClassName("com.checkout.Order") shouldBe "com.checkout.Order"
+    heapDumpClassName("[Ljava.lang.String;") shouldBe "java.lang.String[]"
+    heapDumpClassName("[I") shouldBe "int[]"
+    heapDumpClassName("[[Lcom/checkout/Order;") shouldBe "com.checkout.Order[][]"
+  }
+
   test("a histogram can be reused after comparing it") {
     val baseline = HeapHistogram().apply { add("app.Cache", 1, 16) }
     val end = HeapHistogram().apply { add("app.Cache", 2, 32) }
@@ -137,6 +144,8 @@ class HeapDiagnosticsTest : FunSpec({
     retained.pathToRootList.first().className shouldBe RetainedGraph::class.java.name
     retained.pathToRootList.first().fieldName shouldBe "root"
     retained.hasRootKind() shouldBe true
+    // The retained object names the growing class it keeps alive, using the histogram's array name.
+    retained.retainedClassesList.single { it.className == "[L${RetainedGraph::class.java.name};" }.instances shouldBe 1L
     println(
       "Live heap ${report.beforeStop.totalBytes} bytes; histogram ${report.baseline.captureMs}/${report.beforeStop.captureMs} ms; " +
         "HPROF capture ${retention.captureMs} ms; analysis ${retention.analysisMs} ms"
@@ -224,7 +233,11 @@ class HeapDiagnosticsTest : FunSpec({
     marker.deltaInstances shouldBe 1L
     (marker.deltaBytes >= 256 * 1024L) shouldBe true
     report.retention.status shouldBe Status.COMPLETED
-    (report.retention.fixtureGraph().retainedBytes >= GRAPH_BYTES) shouldBe true
+    // The retained object names the growing array class it keeps alive, as the heap dump spells it.
+    val kept = report.retention.fixtureGraph().retainedClassesList.single()
+    kept.className shouldBe "$graphClass[]"
+    kept.instances shouldBe 1L
+    (kept.bytes >= 256 * 1024L) shouldBe true
     println("Endpoint HPROF captures ${report.baseline.captureMs}/${report.beforeStop.captureMs} ms; retention ${report.retention.analysisMs} ms")
   }
 

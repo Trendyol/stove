@@ -26,7 +26,7 @@ function report(value) {
     series: [{ service: "checkout", metric: "process_cpu:cpu", unit: "nanoseconds", total: value,
       sample_records: 50, from_ms: 0, until_ms: 1000, sample_rates: [100], profile_ids: ["profile-1"],
       hotspots: [{frame:frame("Leaf"),self_value:value,inclusive_value:value,self_percent:100}],
-      stacks: [{ frames:[frame("Root"),frame("Leaf")],value }], omitted_stack_value:0, findings:[] }] };
+      stacks: [{ frames:[frame("Root"),frame("Leaf")],value }], omitted_stack_value:0, findings:[], survival:null }] };
 }
 function mount(props = {}) {
   const client = new QueryClient({ defaultOptions: {queries:{retry:false,gcTime:Infinity}} });
@@ -58,6 +58,31 @@ test("profile zoom refreshes with new evidence and test selection requests an ov
   await waitFor(()=>assert.ok(calls.at(-1)[1].includes("from_ms=")));
   assert.equal(calls.at(-1)[0],run.id);
 });
+test("surviving allocations name the sites that keep what they allocate", async () => {
+  const survival = {
+    surviving_metric: "memory:live", unit: "count", surviving_total: 500,
+    sites: [
+      { frame: frame("app.Cache.put"), surviving_value: 400, allocated_value: 1000, surviving_percent: 40 },
+      { frame: frame("app.Churn.allocate"), surviving_value: 100, allocated_value: 0, surviving_percent: null },
+    ],
+  };
+  api.profiles = async () => ({
+    ...report(1000),
+    series: [{ ...report(1000).series[0], metric: "memory:alloc_in_new_tlab_objects", unit: "count", survival,
+      findings: [{ kind: "surviving_allocation", evidence: "app.Cache.put keeps what it allocates.", suggestion: "Compare with the heap capture." }] }],
+  });
+  const screen = mount();
+  await screen.findByRole("heading", { name: /Surviving allocations/ });
+  // Surviving and allocated counts share a row, and an unallocated site says so instead of showing a share.
+  assert.match(screen.getByText("app.Cache.put").closest("tr").textContent, /4001,?00040\.0%/);
+  assert.match(
+    screen.getByText("app.Churn.allocate").closest("tr").textContent,
+    /1000Not allocated in this window/,
+  );
+  // The finding explains the same evidence in words.
+  assert.equal(screen.getByText("Surviving allocations", { selector: "strong" }).closest("article").textContent.includes("app.Cache.put keeps what it allocates."), true);
+});
+
 test("failed profiling query is visible and refresh can recover",async()=>{
   api.profiles=async()=>{throw new Error("Profiles unavailable");};
   const screen=mount();
@@ -81,7 +106,7 @@ const heapCapture = {
     status: "completed", capture_ms: 156, analysis_ms: 826,
     objects: [{
       class_name: "app.Buffers", shallow_bytes: 24, retained_bytes: 128 * 1024,
-      root_kind: "sticky class", path_to_root: [{ class_name: "app.Root", field_name: "buffers" }],
+      root_kind: "sticky class", retained_classes: [{ class_name: "app.Cache", bytes: 72 * 1024, instances: 500, partial: false }], path_to_root: [{ class_name: "app.Root", field_name: "buffers" }],
     }],
   },
 };
@@ -90,12 +115,21 @@ test("memory stays inside Drill Down, refreshes on capture, and inspects a faile
   const metadata = { branch: ["main"] };
   const capture = heapCapture;
   const { runtime, baseline: sample } = capture;
-  assert.ok(isHeapDiagnostics({ run_id: run.id, report: capture, interpretation: "Synthetic capture" }));
+  assert.ok(isHeapDiagnostics({ run_id: run.id, report: capture, interpretation: "Synthetic capture", holders: [], findings: [] }));
   let available = false;
   const historyCalls = [];
-  api.profiles = async () => report(10);
+  api.profiles = async () => ({
+    ...report(10),
+    series: [{ ...report(10).series[0], hotspots: [
+      { frame: frame("Leaf"), self_value: 7, inclusive_value: 10, self_percent: 70 },
+      { frame: frame("app.Root.compute"), self_value: 3, inclusive_value: 10, self_percent: 30 },
+    ] }],
+  });
+  const captureFindings = [{ kind: "growth_concentrated", evidence: "app.Cache accounts for 90% of the growth in this capture.", suggestion: "Follow this class." }];
   api.heapDiagnostics = async (id) => ({
     run_id: id, interpretation: "Synthetic capture",
+    holders: !available || id === "go-run" ? [] : [{ class_name: "app.Cache", retained_bytes: 72 * 1024, retained_instances: 500, partial: false, holder_class: "app.Buffers", held_by: { class_name: "app.Root", field_name: "buffers" } }],
+    findings: !available || id === "go-run" ? [] : captureFindings,
     report: !available ? null : id === "go-run" ? {
       ...capture, source: "go_pprof", retention: null,
       classes: [{ name: "checkout.cachePrice:42", delta_bytes: 72 * 1024, delta_instances: 500 }],
@@ -107,11 +141,19 @@ test("memory stays inside Drill Down, refreshes on capture, and inspects a faile
     historyCalls.push([app_name, filter]);
     const runs = [["earlier-pass", "PASSED"], ["recent-failure", "FAILED"], ["no-change", "PASSED"], ["partial", "PASSED"]]
       .map(([run_id, status]) => ({ run_id, status, started_at: run.started_at,
+        metadata: { branch: status === "FAILED" ? "release" : "main" }, total_tests: 6,
         baseline_bytes: sample.total_bytes, before_stop_bytes: capture.before_stop.total_bytes, classes_truncated: run_id === "partial" }));
     return { app_name, run_limit: 10, min_growth_bytes: 65536, more_runs: false, interpretation: "Synthetic history",
-      series: [{ source: "test_jvm", runtime, runs, signals_truncated: false,
-        signals: [{ class_name: "app.Cache", growing_runs: 2, delta_bytes_by_run: [65536, 73728, 0, null] }] },
-        { source: "go_pprof", runtime, runs: [{ ...runs[0], run_id: "go-run" }], signals: [], signals_truncated: false }] };
+      series: [{ source: "test_jvm", runtime, runs,
+        comparability: { varying_metadata: { branch: ["main", "release"] }, test_counts: { min: 6, max: 8 } },
+        findings: [{ kind: "mixed_workloads", evidence: "These runs are not an identical workload. They differ in branch (main, release). They ran 6 to 8 tests.", suggestion: "Narrow the history." }],
+        signals_truncated: false,
+        signals: [{ class_name: "app.Cache", growing_runs: 2, delta_bytes_by_run: [65536, 73728, 0, null],
+          delta_instances_by_run: [512, 1024, 0, null], pattern: "stopped", first_growing_run: 0,
+          median_delta_bytes: 69632, max_delta_bytes: 73728, median_growth_percent: 0.84,
+          passed_median_delta_bytes: 65536, failed_median_delta_bytes: 73728 }] },
+        { source: "go_pprof", runtime, runs: [{ ...runs[0], run_id: "go-run" }],
+          comparability: { varying_metadata: {}, test_counts: { min: 6, max: 6 } }, signals: [], signals_truncated: false, findings: [] }] };
   };
   const screen = mount({ metadata, run: { ...run, status: "PASSED" } });
   await screen.findByText("Flame graph");
@@ -123,23 +165,44 @@ test("memory stays inside Drill Down, refreshes on capture, and inspects a faile
   fireEvent.click(screen.getByRole("button", { name: "Refresh now" }));
   await screen.findByText("+2 MiB");
   assert.ok(screen.getByText("-32 KiB"));
+  // Reading aids appear between the totals and the class table.
+  const captureReading = screen.getByRole("heading", { name: "Reading this capture" }).closest("div");
+  assert.equal(within(captureReading).getByText("Concentrated growth").tagName, "STRONG");
+  assert.match(captureReading.textContent, /app\.Cache accounts for 90% of the growth/);
   const retention = within(screen.getByRole("region", { name: "Retained objects at shutdown" }));
   fireEvent.click(screen.getByRole("button", {name:"View shutdown dominators"}));
   assert.equal(document.activeElement, retention.getByRole("heading", {name:"Heap dominators at shutdown"}));
   const owner = retention.getByText("app.Buffers").closest("summary");
   assert.match(owner.textContent, /128 KiB retained.*Held by app.Root.buffers/);
   fireEvent.click(owner);
-  assert.ok(within(retention.getByRole("list")).getByText("app.Root.buffers"));
+  assert.ok(within(retention.getAllByRole("list")[0]).getByText("app.Root.buffers"));
   assert.ok(retention.getByText("GC root: sticky class"));
+  // The growing class names the object that keeps it alive and the field that holds that object.
+  const keptAlive = screen.getByRole("cell", { name: "app.Buffers, held by app.Root.buffers" });
+  assert.equal(keptAlive.textContent, "app.Buffers, held by app.Root.buffers");
+  assert.match(retention.getByText("app.Cache", { selector: "code" }).closest("li").textContent, /72 KiB in 500 instances/);
+  // The class that holds the object is joined to the methods this run's profiles sampled.
+  const sampled = within(retention.getByText(/Methods of these classes/).closest("div"));
+  assert.match(sampled.getByText("app.Root.compute").closest("li").textContent, /app\.Root\.compute · CPU time · 30\.0% of self/);
 
   fireEvent.click(screen.getByRole("button", { name: "Run history" }));
   const history = within(await screen.findByRole("region", { name: "Memory history" }));
   const signal = await history.findByText(/Grew in 2 of 4 runs/);
+  // The summary states the typical growth, its share of the heap and where growth ended.
+  const summary = signal.closest("summary");
+  assert.match(summary.textContent, /Median \+68 KiB · 0\.8% of the shutdown heap · Last grew in run 2 · \+64 KiB in passing runs and \+72 KiB in failing runs/);
+  // Differences between runs are stated as facts before the signals.
+  const reading = history.getByRole("heading", { name: "Reading this history" }).closest("div");
+  assert.equal(within(reading).getByText("Runs are not an identical workload").tagName, "STRONG");
+  assert.match(reading.textContent, /They differ in branch \(main, release\)\. They ran 6 to 8 tests\./);
   fireEvent.click(signal);
-  assert.ok(history.getByText("Not reported"));
+  // A partial capture leaves both the byte and the instance change unknown.
+  assert.equal(history.getAllByText("Not reported").length, 2);
   assert.ok(history.getByText("0 B"));
+  assert.ok(history.getByText("+1,024"));
   const failedRun = history.getAllByText("recent-failure")[0].closest("details");
-  assert.match(failedRun.querySelector("summary").textContent, /Run 2.*failed/);
+  // Each run shows the values that differ, so a row can be matched to its branch.
+  assert.match(failedRun.querySelector("summary").textContent, /Run 2.*failed · release$/);
   assert.deepEqual(historyCalls, [[run.app_name, metadata]]);
   const inspect = history.getByRole("button", { name: "Inspect memory for run recent-failure" });
   fireEvent.click(inspect);
@@ -383,12 +446,12 @@ test("package scope follows the investigation from sampled CPU into heap owners"
   const requests = [];
   api.profiles = async (_, params) => { requests.push(Object.fromEntries(params)); return report(10); };
   api.heapDiagnostics = async () => ({
-    run_id: run.id, interpretation: "", report: {
+    run_id: run.id, interpretation: "", holders: [], findings: [], report: {
       ...heapCapture,
       classes: ["[Lapp/cache/Entry;", "apple.Cache", "github.com/vendor/codec.Buffer:42"].map(name =>
         ({name, delta_bytes: 1024, delta_instances: 1})),
       retention: { ...heapCapture.retention, objects: [{
-        class_name: "java.util.HashMap", retained_bytes: 1048, shallow_bytes: 24,
+        class_name: "java.util.HashMap", retained_bytes: 1048, shallow_bytes: 24, retained_classes: [],
         path_to_root: [{class_name: "app.cache.Owner", field_name:"entries"}], root_kind: null,
       }] },
     },
@@ -421,15 +484,16 @@ test("package scope follows the investigation from sampled CPU into heap owners"
 
 test("history compares runs 3 through 5 or only 3 and 5 and keeps missing dominators unknown", async () => {
   const runs = [1,2,3,4,5].map(n => ({run_id: "run-"+n, started_at: run.started_at, status:"PASSED",
-    before_stop_bytes:n*2048, baseline_bytes:1024, classes_truncated:false,
+    before_stop_bytes:n*2048, baseline_bytes:1024, classes_truncated:false, metadata:{}, total_tests:6,
     largest_retainers:n === 4 ? {} : {"app.Cache":n*1024}}));
   const queries = [];
   api.profiles = async () => report(10);
-  api.heapDiagnostics = async () => ({run_id:run.id,report:heapCapture,interpretation:""});
+  api.heapDiagnostics = async () => ({run_id:run.id,report:heapCapture,interpretation:"",holders:[],findings:[]});
   api.heapTrends = async (_app, _filter, _signal, ids) => {
     queries.push(ids);
     return {app_name:run.app_name, interpretation:"", run_limit:10, min_growth_bytes:65536, more_runs:false,
-      series:[{source:"test_jvm",runtime:"JVM",signals:[],signals_truncated:false,runs:runs.filter(r => !ids || ids.includes(r.run_id))}]};
+      series:[{source:"test_jvm",runtime:"JVM",signals:[],signals_truncated:false,
+        comparability:{varying_metadata:{},test_counts:{min:6,max:6}},findings:[],runs:runs.filter(r => !ids || ids.includes(r.run_id))}]};
   };
   const screen = mount();
   fireEvent.click(screen.getByRole("button", {name:"Memory",exact:true}));

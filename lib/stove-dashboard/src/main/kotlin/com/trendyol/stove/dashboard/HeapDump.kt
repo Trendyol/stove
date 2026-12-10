@@ -20,12 +20,13 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 internal class HeapDump private constructor(private val path: Path, private val captureMs: Long, private val captured: Boolean) {
-  fun analyze(): HeapRetention {
+  /** [growing] names the classes that grew most; the analysis reports which retained objects keep them alive. */
+  fun analyze(growing: List<String>): HeapRetention {
     if (!captured) {
       return HeapRetention.newBuilder().setCaptureMs(captureMs).setStatus(Status.CAPTURE_FAILED).build()
     }
     val started = TimeSource.Monotonic.markNow()
-    val result = Either.catchOrThrow<Exception, _>(::analyzeDump)
+    val result = Either.catchOrThrow<Exception, _> { analyzeDump(growing) }
       .getOrElse { failure ->
         logger.warn("Stove could not analyze the shutdown heap dump", failure)
         HeapRetention.newBuilder().setStatus(Status.ANALYSIS_FAILED)
@@ -33,11 +34,20 @@ internal class HeapDump private constructor(private val path: Path, private val 
     return result.setCaptureMs(captureMs).setAnalysisMs(started.elapsedNow().inWholeMilliseconds).build()
   }
 
-  private fun analyzeDump(): HeapRetention.Builder {
+  private fun analyzeDump(growing: List<String>): HeapRetention.Builder {
     val output = path.resolveSibling("retained.pb")
+    val classes = path.resolveSibling("growing-classes.txt")
+    Files.write(classes, growing)
     val dumpBytes = Files.size(path)
     val timeout = heapWorkerTimeout(dumpBytes)
-    val worker = startHeapWorker(path.parent, dumpBytes, "retain", path.toString(), output.toString())
+    val worker = startHeapWorker(
+      path.parent,
+      dumpBytes,
+      "retain",
+      path.toString(),
+      output.toString(),
+      classes.toString()
+    )
     val exit = worker.awaitHeapWorker(timeout)
     if (exit == null) {
       logger.warn("Stove heap analysis exceeded {}", timeout)

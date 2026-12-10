@@ -22,6 +22,7 @@ mod distributed;
 mod evidence_sql;
 mod explorer;
 mod heap;
+pub(crate) use heap::HeapHistoryRun;
 mod lifecycle;
 mod mapping;
 mod metrics;
