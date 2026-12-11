@@ -12,7 +12,6 @@ import type {
   Entry,
   EvidenceCounts,
   EvidenceTarget,
-  Finding,
   FocusedEvidence,
   HealthCheck,
   HealthResponse,
@@ -295,13 +294,6 @@ export const isAgentSetupResponse = object<AgentSetupResponse>({
   providers: arrayOf(isAgentSetupProvider),
 });
 
-/** Reading aids shared by profile and heap reports. */
-export const isFinding = object<Finding>({
-  kind: isString,
-  evidence: isString,
-  suggestion: isString,
-});
-
 const isProfileFrame = object<ProfileSeries["hotspots"][number]["frame"]>({
   name: isString,
   file: isString,
@@ -329,20 +321,11 @@ const isProfileSeries = object<ProfileSeries>({
     object<ProfileSeries["stacks"][number]>({ frames: arrayOf(isProfileFrame), value: isNumber }),
   ),
   omitted_stack_value: isNumber,
-  findings: arrayOf(isFinding),
-  survival: nullable(
-    object<NonNullable<ProfileSeries["survival"]>>({
-      surviving_metric: isString,
-      unit: isString,
-      surviving_total: isNumber,
-      sites: arrayOf(
-        object({
-          frame: isProfileFrame,
-          surviving_value: isNumber,
-          allocated_value: isNumber,
-          surviving_percent: isNullableNumber,
-        }),
-      ),
+  findings: arrayOf(
+    object<ProfileSeries["findings"][number]>({
+      kind: isString,
+      evidence: isString,
+      suggestion: isString,
     }),
   ),
 });
@@ -434,7 +417,10 @@ const isHeapRetention = object<HeapRetention>({
 });
 
 const isHeapGrowthPattern = (value: unknown): value is HeapGrowthPattern =>
-  value === "sustained" || value === "stopped" || value === "intermittent";
+  value === "sustained" ||
+  value === "stopped" ||
+  value === "intermittent" ||
+  value === "inconclusive";
 
 export const isHeapDiagnostics = object<HeapDiagnostics>({
   run_id: isString,
@@ -449,7 +435,6 @@ export const isHeapDiagnostics = object<HeapDiagnostics>({
       held_by: nullable(isHeapRetainingReference),
     }),
   ),
-  findings: arrayOf(isFinding),
   report: nullable(
     object<HeapReport>({
       source: isHeapSource,
@@ -499,12 +484,9 @@ const isHeapTrendSeries = object<HeapTrendSeries>({
       median_delta_bytes: isNumber,
       max_delta_bytes: isNumber,
       median_growth_percent: isNumber,
-      passed_median_delta_bytes: isNullableNumber,
-      failed_median_delta_bytes: isNullableNumber,
     }),
   ),
   signals_truncated: isBoolean,
-  findings: arrayOf(isFinding),
 });
 
 export const isHeapTrendReport = object<HeapTrendReport>({

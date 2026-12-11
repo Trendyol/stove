@@ -399,8 +399,6 @@ The flame graph places callers at the top and deeper calls below. Width shows sa
 
 The dashboard header controls refresh for profiles, memory, and run history. While the selected run is active, the open view follows the selected interval (five seconds by default). Choose **Off** to pause or **Refresh now** for a single read. After a run ends, use **Refresh now** to see late uploads. These controls do not change how often the profiler collects or uploads samples.
 
-**Surviving allocations** appears above the method table when a surviving recording counts the same unit as the allocation recording you selected. Choose **Allocated objects · TLAB** or **Surviving objects** to see it.
-
 **Graph coverage** describes the fraction of the total represented by returned stacks. The API returns at most 200 stacks per series; omitted stack values still contribute to method totals. The table contains at most 20 returned hotspots, so reordering it does not fetch a complete ranking of every method. Check coverage and truncation before treating an empty search as evidence that a method did no work.
 
 ## Memory leaks and early findings
@@ -408,22 +406,6 @@ The dashboard header controls refresh for profiles, memory, and run history. Whi
 To investigate a known fault, try the [inventory audit demo](https://github.com/Trendyol/stove/tree/main/examples/cucumber-example#demonstrate-a-cpu-hotspot-and-a-memory-leak). Run the same passing scenarios with and without an audit archive, then follow the CPU hotspot into the shutdown heap to see which field still holds the receipts.
 
 Allocation profiles show allocation pressure. Many short-lived allocations can increase GC work without causing a leak. Live-allocation profiles show sampled surviving objects and their allocation stacks. Stove uses the latest recording **per instance** in the selected window and combines instances, instead of summing repeated live snapshots.
-
-### Retention or churn
-
-A large allocation total alone does not say whether the values stay alive. When a surviving recording counts the same thing as allocation recordings, **Surviving allocations** appears above the method table of both. It lists each allocation site by what survived, next to everything allocated there, and the surviving share:
-
-| Allocation recording | Surviving recording | Compared as |
-| --- | --- | --- |
-| `Allocated objects · TLAB`, outside TLAB or sampled objects | `Surviving objects` (`memory:live`) | Objects |
-| Go `Allocated bytes` | Go `In-use heap bytes` | Bytes |
-| Go `Allocated objects` | Go `In-use heap objects` | Objects |
-
-JVM surviving objects are a count, so the JVM byte recordings have no surviving counterpart. Go compares in-use values with allocated values for the same unit.
-
-Read the share together with the totals. A high share points to retention at that site. A low share with large totals points to short-lived allocations. The share can exceed 100% when values were allocated before the recorded window, and it is shown as **Not allocated in this window** when no allocation was recorded at that site. Both sides are sampled and depend on garbage collection. Enable `liveAllocations` for JVM surviving objects.
-
-A site that accounts for 20% or more of the surviving value is reported as the **Surviving allocations** reading aid, with the surviving share of what was allocated there. Compare it with the growing classes in the run's heap capture.
 
 These profiles are not heap dumps, retained-size measurements, object reference paths, or proof of a memory leak. When survival or allocation patterns look suspicious, inspect the source and compare equivalent workloads, runtime settings, process counts, and recording windows. For startup-to-shutdown heap comparisons from a test JVM, HPROF, or Go pprof endpoint, enable [heap diagnostics](heap-diagnostics.md). A single sampled run cannot establish a leak.
 

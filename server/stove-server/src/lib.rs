@@ -12,7 +12,6 @@ pub(crate) mod agent_setup;
 mod application_metrics;
 pub mod config;
 pub(crate) mod error;
-pub mod finding;
 pub(crate) mod focus;
 pub mod grpc;
 pub(crate) mod heap;

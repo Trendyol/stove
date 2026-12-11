@@ -4,8 +4,7 @@ import { api } from "../../api/client";
 import { heapKeys } from "../../api/query-keys";
 import type { HeapGrowthSignal, HeapTrendReport, HeapTrendSeries } from "../../api/types";
 import type { MetadataFilter } from "../../utils/metadata-filter";
-import { Findings } from "../Findings";
-import { HistoryComparison, HistoryRunLabel } from "../HistoryComparison";
+import { HistoryComparison, HistoryRunLabel, historyRunNumber } from "../HistoryComparison";
 import { SelectField } from "../SelectField";
 import { DominatorHistory } from "./DominatorHistory";
 import { bytes, change, growthPatternLabel, heapSourceLabels } from "./format";
@@ -106,8 +105,8 @@ function HeapTrendHistory({
       <p className="profile-trend-rule">
         {report.series.length === 1 &&
           `${heapSourceLabels[selected.source]} · ${selected.runtime}. `}
-        {selected.runs.length} comparable {selected.runs.length === 1 ? "run" : "runs"}. Runs
-        without captures are excluded.
+        {selected.runs.length} {selected.runs.length === 1 ? "run" : "runs"}. Runs without captures
+        are excluded.
         {report.more_runs &&
           ` Showing up to the latest ${report.run_limit} captures across sources.`}
       </p>
@@ -119,7 +118,7 @@ function HeapTrendHistory({
         queryKey={heapKeys.history(appName, metadata)}
         load={(ids, signal) => api.heapTrends(appName, metadata, signal, ids)}
       >
-        {({ runs, comparability, findings, signals, signals_truncated }) => {
+        {({ runs, comparability, signals, signals_truncated }) => {
           const runCount = runs.length;
           const varying = Object.keys(comparability.varying_metadata);
           // Two differing values are enough to recognise a run; the notice lists every key.
@@ -140,7 +139,9 @@ function HeapTrendHistory({
                 </p>
               )}
               {runCount < 2 ? (
-                <p>At least two comparable runs are needed for a trend.</p>
+                <p>
+                  At least two runs from the same capture source and runtime are needed for a trend.
+                </p>
               ) : (
                 <p>
                   {signals.length === 0 && `No recurring ${rowLabel} growth found. `}A signal needs
@@ -148,7 +149,23 @@ function HeapTrendHistory({
                   least half of this group.
                 </p>
               )}
-              <Findings findings={findings} title="Reading this history" />
+              {(varying.length > 0 ||
+                comparability.test_counts.min !== comparability.test_counts.max) && (
+                <p className="profile-trend-rule">
+                  Run context differs:{" "}
+                  {[
+                    ...Object.entries(comparability.varying_metadata).map(
+                      ([key, values]) => `${key} (${values.join(", ")})`,
+                    ),
+                    ...(comparability.test_counts.min !== comparability.test_counts.max
+                      ? [
+                          `${comparability.test_counts.min} to ${comparability.test_counts.max} tests`,
+                        ]
+                      : []),
+                  ].join(" · ")}
+                  .
+                </p>
+              )}
               {signals.map((signal) => (
                 <details key={signal.class_name} className="profile-memory-details">
                   <summary>
@@ -159,10 +176,9 @@ function HeapTrendHistory({
                       {signal.median_growth_percent.toFixed(1)}% of the shutdown heap ·{" "}
                       {growthPatternLabel(
                         signal,
-                        runCount,
+                        runs.map((run) => historyRunNumber(selected.runs, run.run_id)),
                         contextOf(runs[signal.first_growing_run]),
                       )}
-                      {outcomeLabel(signal) && ` · ${outcomeLabel(signal)}`}
                     </small>
                   </summary>
                   <HeapHistoryTable
@@ -186,19 +202,6 @@ function HeapTrendHistory({
       </p>
     </>
   );
-}
-
-/** Failure paths such as retries can retain more of a class than a passing run. */
-function outcomeLabel(signal: HeapGrowthSignal): string | null {
-  const passed = signal.passed_median_delta_bytes;
-  const failed = signal.failed_median_delta_bytes;
-  if (passed != null && failed != null) {
-    return passed === failed
-      ? null
-      : `${change(passed)} in passing runs and ${change(failed)} in failing runs`;
-  }
-  if (passed != null) return "Grew only in passing runs";
-  return failed != null ? "Grew only in failing runs" : null;
 }
 
 function HeapHistoryTable({

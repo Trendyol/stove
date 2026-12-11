@@ -1,5 +1,4 @@
 //! Heap snapshot comparisons and recurring growth across completed runs.
-mod findings;
 pub(crate) mod http;
 
 use std::cmp::Reverse;
@@ -10,7 +9,6 @@ use utoipa::ToSchema;
 
 use crate::{
   error::{AppError, Result},
-  finding::Finding,
   ingest::PersistedDashboardEvent,
   proto::{self, HeapClassDelta, HeapDiagnosticsEvent, HeapRetainedObject},
   storage::{
@@ -63,25 +61,23 @@ pub struct HeapDiagnostics {
   #[schema(required = true)]
   pub report: Option<HeapReport>,
   pub interpretation: &'static str,
-  /// Growing classes and the reported objects that keep them alive.
+  /// Growing classes and retained objects on their observed nearest GC-root paths.
   pub holders: Vec<HeapHolder>,
-  /// Reading aids derived from this capture. They are leads, never verdicts.
-  pub findings: Vec<Finding>,
 }
 
-/// A class that grew in this run and the reported object that keeps its instances alive.
+/// A growing class linked to a retained object on an observed nearest GC-root path.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct HeapHolder {
   /// JVM class name, spelled as in the class changes.
   pub class_name: String,
-  /// Shallow bytes of the examined instances that reach a GC root through the holding object.
+  /// Shallow bytes of the examined instances whose observed nearest GC-root paths pass through the retained object.
   pub retained_bytes: i64,
   pub retained_instances: i64,
-  /// Only part of the class's instances were examined, so the counts are a lower bound.
+  /// The instance or path budget was exhausted, so these counts are a lower bound.
   pub partial: bool,
-  /// Class of the object that keeps the class alive.
+  /// Class of the retained object on the observed path.
   pub holder_class: String,
-  /// First reference from the holding object toward a GC root, when its path was reported.
+  /// Next reference from the retained object on its nearest path toward a GC root, when its path was reported.
   #[schema(required = true)]
   pub held_by: Option<proto::HeapRetainingReference>,
 }
@@ -92,19 +88,15 @@ pub(crate) fn diagnostics(repo: &Repository, run_id: String) -> Result<HeapDiagn
     report.histogram.source.interpretation()
   });
   let holders = report.as_ref().map_or_default(holders);
-  let findings = report
-    .as_ref()
-    .map_or_default(|report| findings::for_capture(report, &holders));
   Ok(HeapDiagnostics {
     run_id,
     report,
     interpretation,
     holders,
-    findings,
   })
 }
 
-/// Matches the classes that grew to the retained objects that report keeping them alive.
+/// Matches growing classes to retained objects on their observed nearest GC-root paths.
 fn holders(report: &HeapReport) -> Vec<HeapHolder> {
   let Some(retention) = report
     .retention
@@ -383,8 +375,6 @@ pub struct HeapTrendSeries {
   pub comparability: HeapComparability,
   pub signals: Vec<HeapGrowthSignal>,
   pub signals_truncated: bool,
-  /// Reading aids derived from these captures. They are leads, never verdicts.
-  pub findings: Vec<Finding>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -429,19 +419,13 @@ pub struct HeapGrowthSignal {
   pub delta_instances_by_run: Vec<Option<i64>>,
   /// Where the growing runs sit in the history.
   pub pattern: HeapGrowthPattern,
-  /// Position of the first growing run in `runs`, counting from zero.
+  /// Position of the first observed growing run in `runs`, counting from zero.
   pub first_growing_run: usize,
   /// Typical growth among the growing runs, which limits the effect of a single unusual run.
   pub median_delta_bytes: i64,
   pub max_delta_bytes: i64,
   /// Median growth among growing runs as a share of each run's shutdown heap.
   pub median_growth_percent: f64,
-  /// Median growth among growing runs that passed, or null when no passing run grew.
-  #[schema(required = true)]
-  pub passed_median_delta_bytes: Option<i64>,
-  /// Median growth among growing runs that failed, or null when no failing run grew.
-  #[schema(required = true)]
-  pub failed_median_delta_bytes: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -451,8 +435,10 @@ pub enum HeapGrowthPattern {
   Sustained,
   /// Consecutive runs grew, but the latest runs did not.
   Stopped,
-  /// Growing and non-growing runs alternate.
+  /// A measured run without sufficient growth falls between growing runs.
   Intermittent,
+  /// Missing measurements prevent a confident growth pattern.
+  Inconclusive,
 }
 
 pub(crate) fn trends(repo: &Repository, query: HeapTrendsQuery) -> Result<HeapTrendReport> {
@@ -468,14 +454,13 @@ pub(crate) fn trends(repo: &Repository, query: HeapTrendsQuery) -> Result<HeapTr
   let rows = repo.get_heap_history(&filter, limit)?;
   let more_runs = rows.len() > HISTORY_RUN_LIMIT;
   let mut history = BTreeMap::<_, Vec<_>>::new();
-  let mut holders_by_series = BTreeMap::<_, Vec<(usize, HeapHolder)>>::new();
   for run in rows.into_iter().take(HISTORY_RUN_LIMIT).rev() {
     let HeapHistoryRun {
       run_id,
       started_at,
       status,
       report_json,
-      metadata,
+      metadata_json,
       total_tests,
     } = run;
     if query
@@ -486,7 +471,6 @@ pub(crate) fn trends(repo: &Repository, query: HeapTrendsQuery) -> Result<HeapTr
       continue;
     }
     let report: HeapReport = serde_json::from_str(&report_json)?;
-    let capture_holders = holders(&report);
     let largest_retainers = report
       .retention
       .filter(|r| r.status == HeapRetentionStatus::Completed)
@@ -509,36 +493,28 @@ pub(crate) fn trends(repo: &Repository, query: HeapTrendsQuery) -> Result<HeapTr
       baseline_bytes: report.baseline.total_bytes,
       before_stop_bytes: report.before_stop.total_bytes,
       classes_truncated: report.classes_truncated,
-      metadata,
+      metadata: serde_json::from_str(&metadata_json)
+        .map_err(|_| AppError::InvalidStoredField("runs.metadata"))?,
       total_tests,
     };
-    let key = (report.source, report.runtime.clone());
-    let captures = history.entry(key.clone()).or_default();
-    // The position of each holder's run in this group, so a finding can name it.
-    holders_by_series.entry(key).or_default().extend(
-      capture_holders
-        .into_iter()
-        .map(|holder| (captures.len(), holder)),
-    );
-    captures.push((run, report.classes));
+    history
+      .entry((report.source, report.runtime))
+      .or_default()
+      .push((run, report.classes));
   }
   let mut series: Vec<_> = history
     .into_iter()
-    .map(|(key, observations)| {
+    .map(|((source, runtime), observations)| {
       let (signals, signals_truncated) = recurring_growth(&observations);
       let runs: Vec<HeapTrendRun> = observations.into_iter().map(|(run, _)| run).collect();
-      let run_holders = holders_by_series.remove(&key).unwrap_or_default();
-      let mut series = HeapTrendSeries {
+      HeapTrendSeries {
         comparability: comparability(&runs),
         runs,
         signals,
         signals_truncated,
-        source: key.0,
-        runtime: key.1,
-        findings: Vec::new(),
-      };
-      series.findings = findings::for_history(&series, &run_holders);
-      series
+        source,
+        runtime,
+      }
     })
     .collect();
   series.sort_by_key(|series| (series.signals.is_empty(), Reverse(series.runs.len())));
@@ -655,37 +631,33 @@ fn growth_signal(
       )
     })
     .collect();
-  // Failure paths, such as retries, can retain more of a class without a larger leak.
-  let median_for = |status: RunStatus| -> Option<i64> {
-    let mut values: Vec<i64> = growing
-      .iter()
-      .filter(|&&index| observations[index].0.status == status)
-      .map(|&index| changes[index].map_or_default(|change| change.0))
-      .collect();
-    (!values.is_empty()).then(|| median_i64(&mut values))
-  };
   Some(HeapGrowthSignal {
     class_name: name.to_owned(),
     growing_runs: growing.len(),
     delta_bytes_by_run: changes.iter().map(|change| change.map(|c| c.0)).collect(),
     delta_instances_by_run: changes.iter().map(|change| change.map(|c| c.1)).collect(),
-    pattern: growth_pattern(&growing, changes.len()),
+    pattern: growth_pattern(&growing, &changes),
     first_growing_run: growing[0],
     max_delta_bytes: bytes.iter().copied().max().unwrap_or_default(),
     median_delta_bytes: median_i64(&mut bytes),
     median_growth_percent: median_f64(&mut shares),
-    passed_median_delta_bytes: median_for(RunStatus::Passed),
-    failed_median_delta_bytes: median_for(RunStatus::Failed),
   })
 }
 
-fn growth_pattern(growing: &[usize], runs: usize) -> HeapGrowthPattern {
+fn growth_pattern(growing: &[usize], changes: &[Option<ClassChange>]) -> HeapGrowthPattern {
   let first = growing[0];
   let last = growing[growing.len() - 1];
-  if last - first + 1 != growing.len() {
+  if changes[first..=last]
+    .iter()
+    .flatten()
+    .any(|(bytes, _)| *bytes < MIN_GROWTH_BYTES)
+  {
     return HeapGrowthPattern::Intermittent;
   }
-  if last == runs - 1 {
+  if changes.iter().any(Option::is_none) {
+    return HeapGrowthPattern::Inconclusive;
+  }
+  if last == changes.len() - 1 {
     HeapGrowthPattern::Sustained
   } else {
     HeapGrowthPattern::Stopped
@@ -787,18 +759,6 @@ mod tests {
       signal.delta_instances_by_run,
       vec![Some(0), Some(512), Some(1024), Some(2048)]
     );
-    // Runs alternate between passed and failed, so each outcome has its own typical growth.
-    assert_eq!(signal.passed_median_delta_bytes, Some(256 * KIB));
-    assert_eq!(signal.failed_median_delta_bytes, Some(320 * KIB));
-  }
-
-  #[test]
-  fn outcome_growth_is_unknown_when_no_run_of_that_outcome_grew() {
-    let mut passed_only = history(&[(128 * KIB, 1), (0, 0), (128 * KIB, 1)]);
-    passed_only[1].0.status = RunStatus::Passed;
-    let signal = &recurring_growth(&passed_only).0[0];
-    assert_eq!(signal.passed_median_delta_bytes, Some(128 * KIB));
-    assert_eq!(signal.failed_median_delta_bytes, None);
   }
 
   #[test]
@@ -859,8 +819,18 @@ mod tests {
       signals[0].delta_instances_by_run,
       vec![Some(1), None, Some(1)]
     );
-    assert_eq!(signals[0].pattern, HeapGrowthPattern::Intermittent);
+    assert_eq!(signals[0].pattern, HeapGrowthPattern::Inconclusive);
     assert_eq!(signals[0].median_delta_bytes, 128 * KIB);
+    let unknown_latest = history(&[(128 * KIB, 1), (128 * KIB, 1), (-1, 0)]);
+    assert_eq!(
+      recurring_growth(&unknown_latest).0[0].pattern,
+      HeapGrowthPattern::Inconclusive
+    );
+    let known_gap = history(&[(128 * KIB, 1), (0, 0), (128 * KIB, 1), (-1, 0)]);
+    assert_eq!(
+      recurring_growth(&known_gap).0[0].pattern,
+      HeapGrowthPattern::Intermittent
+    );
   }
 
   #[test]

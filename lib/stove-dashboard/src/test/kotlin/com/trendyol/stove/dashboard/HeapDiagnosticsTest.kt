@@ -21,8 +21,12 @@ import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import org.graalvm.visualvm.lib.jfluid.heap.Heap
+import org.graalvm.visualvm.lib.jfluid.heap.Instance
+import org.graalvm.visualvm.lib.jfluid.heap.JavaClass
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.lang.reflect.Proxy
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
@@ -56,6 +60,45 @@ class HeapDiagnosticsTest : FunSpec({
     heapDumpClassName("[Ljava.lang.String;") shouldBe "java.lang.String[]"
     heapDumpClassName("[I") shouldBe "int[]"
     heapDumpClassName("[[Lcom/checkout/Order;") shouldBe "com.checkout.Order[][]"
+  }
+
+  test("counts nested retained objects and class definitions from every loader") {
+    val root = heapInstance(1, null)
+    val retained = heapInstance(2, root)
+    val nested = heapInstance(3, retained)
+    val first = heapInstance(4, nested)
+    val second = heapInstance(5, retained)
+    val name = "app." + "LongName".repeat(25)
+    val classes = listOf(first, second).map { instance ->
+      heapStub<JavaClass> { method ->
+        when (method) {
+          "getName" -> name
+          "getInstancesIterator" -> listOf(instance).iterator()
+          else -> error(method)
+        }
+      }
+    }
+    val heap = heapStub<Heap> { method ->
+      check(method == "getAllClasses")
+      classes
+    }
+    val results = HeapDumpAnalyzer.retainedClasses(heap, listOf(retained, nested), listOf(name))
+    results.map { it.single().className } shouldBe listOf(name, name)
+    results.map { it.single().instances } shouldBe listOf(2L, 1L)
+    results.map { it.single().bytes } shouldBe listOf(32L, 16L)
+    results.map { it.single().partial } shouldBe listOf(false, false)
+  }
+
+  test("path budget exhaustion cannot hide holders in shorter walks or extend a cached walk") {
+    val root = heapInstance(1, null)
+    val retained = heapInstance(2, root)
+    val near = heapInstance(3, retained)
+    val closeToLimit = (4L..129L).fold(near) { parent, id -> heapInstance(id, parent) }
+    val far = heapInstance(130, closeToLimit)
+    val paths = HeapDumpAnalyzer.PathsToRoots(listOf(retained))
+    paths.holdersOf(far) shouldBe HeapDumpAnalyzer.PathsToRoots.PathHolders(0, 0)
+    paths.holdersOf(near) shouldBe HeapDumpAnalyzer.PathsToRoots.PathHolders(1, 3)
+    paths.holdersOf(closeToLimit) shouldBe HeapDumpAnalyzer.PathsToRoots.PathHolders(1, 0)
   }
 
   test("a histogram can be reused after comparing it") {
@@ -144,7 +187,7 @@ class HeapDiagnosticsTest : FunSpec({
     retained.pathToRootList.first().className shouldBe RetainedGraph::class.java.name
     retained.pathToRootList.first().fieldName shouldBe "root"
     retained.hasRootKind() shouldBe true
-    // The retained object names the growing class it keeps alive, using the histogram's array name.
+    // The root path links the retained object to the growing class, using the histogram's array name.
     retained.retainedClassesList.single { it.className == "[L${RetainedGraph::class.java.name};" }.instances shouldBe 1L
     println(
       "Live heap ${report.beforeStop.totalBytes} bytes; histogram ${report.baseline.captureMs}/${report.beforeStop.captureMs} ms; " +
@@ -233,8 +276,8 @@ class HeapDiagnosticsTest : FunSpec({
     marker.deltaInstances shouldBe 1L
     (marker.deltaBytes >= 256 * 1024L) shouldBe true
     report.retention.status shouldBe Status.COMPLETED
-    // The retained object names the growing array class it keeps alive, as the heap dump spells it.
-    val kept = report.retention.fixtureGraph().retainedClassesList.single()
+    // The root path links the retained object to the growing array class.
+    val kept = report.retention.fixtureGraph().retainedClassesList.single { it.className == "$graphClass[]" }
     kept.className shouldBe "$graphClass[]"
     kept.instances shouldBe 1L
     (kept.bytes >= 256 * 1024L) shouldBe true
@@ -420,4 +463,19 @@ private fun heapTempDirectories(): Set<Path> = Files
 private object SleepingHeapWorker {
   @JvmStatic
   fun main(args: Array<String>) = Thread.sleep(args.single().toLong())
+}
+
+private inline fun <reified T> heapStub(crossinline value: (String) -> Any?): T =
+  Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, _ ->
+    value(method.name)
+  } as T
+
+private fun heapInstance(id: Long, parent: Instance?): Instance = heapStub { method ->
+  when (method) {
+    "getInstanceId" -> id
+    "isGCRoot" -> parent == null
+    "getNearestGCRootPointer" -> parent
+    "getSize" -> 16L
+    else -> error(method)
+  }
 }

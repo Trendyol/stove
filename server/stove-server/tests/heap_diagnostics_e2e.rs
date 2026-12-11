@@ -65,7 +65,7 @@ async fn shutdown_retention_is_available_in_rest_and_mcp_without_the_dump() {
   let report = server.get_json(get).await;
   assert_eq!(report["report"]["retention"]["status"], "completed");
   assert_eq!(report["report"]["retention"]["objects"][0], json!(retained));
-  // The growing class is joined to the object that keeps it alive and to the field holding it.
+  // The growing class is linked to an object and reference on its observed nearest GC-root path.
   assert_eq!(
     report["holders"],
     json!([{
@@ -73,18 +73,6 @@ async fn shutdown_retention_is_available_in_rest_and_mcp_without_the_dump() {
       "holder_class": "app.Cache", "held_by": {"class_name": "app.Caches", "field_name": "prices"}
     }])
   );
-  let holder = &report["findings"][0];
-  assert_eq!(
-    (
-      holder["kind"].as_str().unwrap(),
-      holder["evidence"].as_str().unwrap()
-    ),
-    (
-      "growth_holder",
-      "app.Cache keeps 96 KiB of app.Cache alive in 1 instance. It is held by app.Caches.prices."
-    )
-  );
-  assert_eq!(report["findings"].as_array().unwrap().len(), 1);
   let raw = tool(
     &server,
     "stove_heap_diagnostics",
@@ -130,21 +118,6 @@ async fn shutdown_retention_is_available_in_rest_and_mcp_without_the_dump() {
     after_timeout["report"]["retention"]["status"],
     "analysis_timed_out"
   );
-  assert_eq!(kinds(&after_timeout["findings"]), ["retention_failed"]);
-  let diagnosis: Value =
-    serde_json::from_str(&tool(&server, "stove_diagnose", json!({"run_id": "timed-out"})).await)
-      .unwrap();
-  let heap = &diagnosis["result"]["structuredContent"]["heap"];
-  assert_eq!(heap["captured"], true);
-  assert_eq!(heap["retention_status"], "analysis_timed_out");
-  assert_eq!(
-    heap["largest_growth"],
-    json!([{"name": "app.Cache", "delta_bytes": 98_304, "delta_instances": 1}])
-  );
-  assert_eq!(
-    heap["detail_tool_call"],
-    json!({"tool": "stove_heap_diagnostics", "arguments": {"run_id": "timed-out"}})
-  );
   assert_eq!(
     after_timeout["report"]["classes"],
     report["report"]["classes"]
@@ -157,15 +130,6 @@ fn delta(name: impl Into<String>, delta_bytes: i64) -> HeapClassDelta {
     delta_bytes,
     delta_instances: 1,
   }
-}
-
-fn kinds(findings: &Value) -> Vec<&str> {
-  findings
-    .as_array()
-    .unwrap()
-    .iter()
-    .map(|finding| finding["kind"].as_str().unwrap())
-    .collect()
 }
 
 async fn upload(
@@ -393,36 +357,16 @@ async fn heap_history_compares_completed_captures_from_both_outcomes_and_honors_
     ("growing_runs", json!(2)),
     ("delta_bytes_by_run", json!([65_536, 131_072, 0, null])),
     ("delta_instances_by_run", json!([1, 1, 0, null])),
-    ("pattern", json!("stopped")),
+    ("pattern", json!("inconclusive")),
     ("first_growing_run", json!(0)),
     ("median_delta_bytes", json!(98_304)),
     ("max_delta_bytes", json!(131_072)),
-    ("passed_median_delta_bytes", json!(65_536)),
-    ("failed_median_delta_bytes", json!(131_072)),
   ] {
     assert_eq!(signal[field], value, "{field}");
   }
   // The typical share is between 65,536 of 2,065,536 and 131,072 of 2,131,072 bytes.
   let share = signal["median_growth_percent"].as_f64().unwrap();
   assert!((share - 4.66).abs() < 0.01);
-  // The history leads with the recurring class, the object that kept it alive, then its larger growth in the failing run.
-  assert_eq!(
-    kinds(&group["findings"]),
-    [
-      "recurring_growth",
-      "recurring_growth_holder",
-      "outcome_correlated_growth"
-    ]
-  );
-  assert_eq!(
-    group["findings"][1]["evidence"],
-    "In run 1, app.Index kept 1 KiB of app.Cache alive in 1 instance. The field that holds it was not reported."
-  );
-  let outcome = group["findings"][2]["evidence"].as_str().unwrap();
-  assert!(
-    outcome.contains("128 KiB in failing runs and 64 KiB in passing runs"),
-    "{outcome}"
-  );
   // The filtered runs share one branch and workload, so their growth is comparable.
   assert_eq!(
     group["comparability"],
@@ -443,15 +387,6 @@ async fn heap_history_compares_completed_captures_from_both_outcomes_and_honors_
       "varying_metadata": {"branch": ["main", "staging"]},
       "test_counts": {"min": 1, "max": 1}
     })
-  );
-  // Mixing branches is reported after the lead and its holder, as a reading aid rather than a stronger signal.
-  assert_eq!(
-    kinds(&mixed["findings"]),
-    [
-      "recurring_growth",
-      "recurring_growth_holder",
-      "mixed_workloads"
-    ]
   );
   assert_eq!(
     group["runs"][0]["largest_retainers"],
@@ -503,21 +438,6 @@ async fn heap_history_compares_completed_captures_from_both_outcomes_and_honors_
     server.get_json("/runs/uncaptured/heap-diagnostics").await["report"],
     Value::Null
   );
-  // A capture without retention analysis points out what to enable, for readers and agents alike.
-  let report = server.get_json("/runs/fail/heap-diagnostics").await;
-  assert_eq!(kinds(&report["findings"]), ["retention_unavailable"]);
-  let diagnosis: Value =
-    serde_json::from_str(&tool(&server, "stove_diagnose", json!({"run_id": "uncaptured"})).await)
-      .unwrap();
-  assert_eq!(
-    diagnosis["result"]["structuredContent"]["heap"],
-    json!({
-      "run_id": "uncaptured",
-      "captured": false,
-      "note": "This run has no startup and shutdown heap capture."
-    })
-  );
-
   server.repo.purge_runs(&["fail".into()], false).unwrap();
   assert_eq!(
     server.get("/runs/fail/heap-diagnostics").await.status(),
@@ -670,4 +590,42 @@ async fn malformed_heap_reports_are_rejected_and_mcp_bounds_the_full_response() 
   assert_eq!(result["report"]["classes"][0]["name"], "app.Cache");
   let objects = result["report"]["retention"]["objects"].as_array().unwrap();
   assert!((1..5).contains(&objects.len()));
+}
+
+#[tokio::test]
+async fn heap_history_validates_only_selected_metadata() {
+  let server = TestServer::start().await;
+  server
+    .repo
+    .update_retention_policy(&equal_retention(0))
+    .unwrap();
+  for index in 0..11 {
+    let id = format!("capture-{index}");
+    let time = format!("2024-06-01T10:{index:02}:00Z");
+    server.seed_run_at(&id, "metadata-app", &time, &[]);
+    assert_eq!(upload(&server, &id, capture("jvm", vec![])).await, 200);
+    server.repo.save_run_end(&id, &time, 1, 1, 0, 10).unwrap();
+  }
+  for index in [0, 10] {
+    server
+      .repo
+      .execute_database_query(
+        &format!("UPDATE runs SET metadata = '{{\"build\":42}}' WHERE id = 'capture-{index}'"),
+        1,
+      )
+      .unwrap();
+    let path = if index == 0 {
+      "/apps/metadata-app/heap-trends"
+    } else {
+      "/apps/metadata-app/heap-trends?run_ids=%5B%22capture-9%22%5D"
+    };
+    let history = server.get_json(path).await;
+    assert_eq!(history["more_runs"], true);
+    assert_eq!(
+      history["series"][0]["runs"].as_array().unwrap().len(),
+      if index == 0 { 10 } else { 1 }
+    );
+  }
+  let response = server.get("/apps/metadata-app/heap-trends").await;
+  assert_eq!(response.status(), 500);
 }

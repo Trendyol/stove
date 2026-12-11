@@ -1,8 +1,7 @@
 import type { Ref } from "react";
-import type { HeapReport, ProfileReport } from "../../api/types";
+import type { HeapReport } from "../../api/types";
 import { matchesPackage, type PackageFilter } from "../../utils/package-focus";
 import { bytes } from "./format";
-import { type RelatedFrame, relatedFrames } from "./related";
 
 type HeapRetention = NonNullable<HeapReport["retention"]>;
 const retentionFailure: Record<Exclude<HeapRetention["status"], "completed">, string> = {
@@ -15,13 +14,10 @@ export function HeapRetentionEvidence({
   headingRef,
   retention,
   filter,
-  profiles,
 }: {
   headingRef: Ref<HTMLHeadingElement>;
   retention: HeapRetention;
   filter: PackageFilter;
-  /** The run's whole profile report, used to name sampled methods of the classes on root paths. */
-  profiles?: ProfileReport;
 }) {
   const objects = retention.objects
     .filter((o) =>
@@ -43,7 +39,7 @@ export function HeapRetentionEvidence({
           <p>
             These objects have the largest retained heaps. An object dominates another when every
             path from a GC root to the second object passes through the first. Retained sizes can
-            overlap; do not add them.
+            overlap. Each displayed path follows one nearest GC root and may have alternatives.
             {!filter.exclude &&
               filter.prefixes.length > 0 &&
               " Showing objects whose class or displayed path to a GC root matches your packages."}
@@ -51,18 +47,7 @@ export function HeapRetentionEvidence({
               " Showing objects with no application class in the object or its displayed path."}
           </p>
           {objects.map((object, rank) => (
-            <RetainedObjectDetails
-              key={rank}
-              object={object}
-              related={
-                profiles
-                  ? relatedFrames(
-                      object.path_to_root.map((hop) => hop.class_name),
-                      profiles,
-                    )
-                  : []
-              }
-            />
+            <RetainedObjectDetails key={rank} object={object} />
           ))}
           {objects.length === 0 && (
             <p>
@@ -79,13 +64,7 @@ export function HeapRetentionEvidence({
   );
 }
 
-function RetainedObjectDetails({
-  object,
-  related,
-}: {
-  object: HeapRetention["objects"][number];
-  related: RelatedFrame[];
-}) {
+function RetainedObjectDetails({ object }: { object: HeapRetention["objects"][number] }) {
   const path = object.path_to_root;
   const owner = path[0];
   return (
@@ -99,7 +78,7 @@ function RetainedObjectDetails({
         </span>
         {owner && (
           <small className="retaining-field">
-            Held by{" "}
+            Next reference on path:{" "}
             <code>
               {owner.class_name}
               {owner.field_name && `.${owner.field_name}`}
@@ -115,7 +94,7 @@ function RetainedObjectDetails({
             exclusively through it
           </strong>
         </p>
-        {path.length > 0 && <p>References toward the GC root:</p>}
+        {path.length > 0 && <p>Observed nearest path toward a GC root:</p>}
         {path.length > 0 && (
           <ol>
             {path.map((step, index) => (
@@ -128,30 +107,15 @@ function RetainedObjectDetails({
             ))}
           </ol>
         )}
-        {related.length > 0 && (
-          <>
-            <p>
-              Methods of these classes that this run&apos;s profiles sampled. A hot method shows
-              where time or allocations went, not that it caused the retention:
-            </p>
-            <ul>
-              {related.map((sample) => (
-                <li key={`${sample.metric}:${sample.frame.name}:${sample.frame.line}`}>
-                  <code>{sample.frame.name}</code> · {sample.label} ·{" "}
-                  {sample.self_percent.toFixed(1)}% of self
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
         {object.retained_classes.length > 0 && (
           <>
-            <p>Growing classes it keeps alive:</p>
+            <p>Growing classes with observed nearest GC-root paths through this object:</p>
             <ul>
               {object.retained_classes.map((kept) => (
                 <li key={kept.class_name}>
-                  <code>{kept.class_name}</code> · {bytes(kept.bytes)}
-                  {kept.partial ? " at least" : ""} in {kept.instances.toLocaleString()}{" "}
+                  <code>{kept.class_name}</code> · {kept.partial ? "at least " : ""}
+                  {bytes(kept.bytes)} in {kept.partial ? "at least " : ""}
+                  {kept.instances.toLocaleString()}{" "}
                   {kept.instances === 1 ? "instance" : "instances"}
                 </li>
               ))}

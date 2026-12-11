@@ -47,7 +47,6 @@ export type ProfileReport = components["schemas"]["ProfileReport"];
 export type ProfileSeries = components["schemas"]["Series"];
 export type ProfileTrendReport = components["schemas"]["ProfileTrendReport"];
 export type ProfileTrendSeries = components["schemas"]["ProfileTrendSeries"];
-export type Finding = components["schemas"]["Finding"];
 export type HeapDiagnostics = components["schemas"]["HeapDiagnostics"];
 export type HeapReport = components["schemas"]["HeapReport"];
 export type HeapTrendReport = components["schemas"]["HeapTrendReport"];

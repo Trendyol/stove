@@ -3,7 +3,6 @@ use crate::{
   error::{AppError, Result},
   heap::HeapReport,
 };
-use std::collections::BTreeMap;
 
 /// A completed run with a heap capture, plus the columns needed to judge comparability.
 pub(crate) struct HeapHistoryRun {
@@ -11,12 +10,12 @@ pub(crate) struct HeapHistoryRun {
   pub started_at: String,
   pub status: String,
   pub report_json: String,
-  pub metadata: BTreeMap<String, String>,
+  pub metadata_json: String,
   pub total_tests: i32,
 }
 
-/// Run columns selected by both backends; metadata is JSON text in SQLite and JSONB in PostgreSQL.
-pub(super) type HeapHistoryRow<M> = (String, String, String, String, M, i32);
+/// Run columns selected by both backends, with metadata projected as JSON text.
+pub(super) type HeapHistoryRow = (String, String, String, String, String, i32);
 
 const REPORT_SUBQUERY: &str = "(SELECT report FROM run_heap_diagnostics WHERE run_id = runs.id)";
 pub(super) const HAS_HEAP_REPORT: &str =
@@ -49,35 +48,24 @@ impl Repository {
     filter: &RunFilter,
     limit: i64,
   ) -> Result<Vec<HeapHistoryRun>> {
-    self.with_backend("get_heap_history", "read", |backend| match backend {
-      Backend::Sqlite(sqlite) => sqlite
-        .get_heap_history(filter, limit)
-        .and_then(|rows| convert_history(rows, |metadata| serde_json::from_str(&metadata))),
-      Backend::Postgres(postgres) => postgres
-        .get_heap_history(filter, limit)
-        .and_then(|rows| convert_history(rows, serde_json::from_value)),
-    })
-  }
-}
-
-fn convert_history<M>(
-  rows: Vec<HeapHistoryRow<M>>,
-  parse_metadata: impl FnOnce(M) -> serde_json::Result<BTreeMap<String, String>> + Copy,
-) -> Result<Vec<HeapHistoryRun>> {
-  rows
-    .into_iter()
-    .map(
-      |(run_id, started_at, status, report_json, metadata, total_tests)| {
-        Ok(HeapHistoryRun {
-          run_id,
-          started_at,
-          status,
-          report_json,
-          metadata: parse_metadata(metadata)
-            .map_err(|_| AppError::InvalidStoredField("runs.metadata"))?,
-          total_tests,
-        })
-      },
+    let rows = self.with_backend("get_heap_history", "read", |backend| match backend {
+      Backend::Sqlite(sqlite) => sqlite.get_heap_history(filter, limit),
+      Backend::Postgres(postgres) => postgres.get_heap_history(filter, limit),
+    })?;
+    Ok(
+      rows
+        .into_iter()
+        .map(
+          |(run_id, started_at, status, report_json, metadata_json, total_tests)| HeapHistoryRun {
+            run_id,
+            started_at,
+            status,
+            report_json,
+            metadata_json,
+            total_tests,
+          },
+        )
+        .collect(),
     )
-    .collect()
+  }
 }

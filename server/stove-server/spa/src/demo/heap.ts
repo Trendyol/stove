@@ -1,5 +1,4 @@
 import type {
-  Finding,
   HeapDiagnostics,
   HeapGrowthPattern,
   HeapGrowthSignal,
@@ -15,10 +14,9 @@ const interpretation =
   "Fictional live heap captures for exploring Drill Down. Growth alone does not prove a leak.";
 const className = "demo.checkout.cache.PriceCacheEntry";
 const runLimit = 10;
-// Mirrors the server's recurring growth rule and reading aids in server/stove-server/src/heap.
+// Mirrors the server's recurring growth rule.
 const minGrowthBytes = 64 * 1024;
 const signalLimit = 8;
-const outcomeRatio = 2;
 
 type HeapTrendRun = HeapTrendSeries["runs"][number];
 type ClassRow = HeapReport["classes"][number];
@@ -69,7 +67,6 @@ export function demoHeapDiagnostics(run: Run): HeapDiagnostics {
     run_id: run.id,
     interpretation,
     holders: report ? captureHolders(report) : [],
-    findings: report ? captureFindings(report, captureHolders(report)) : [],
     report,
   };
 }
@@ -181,34 +178,20 @@ export function demoHeapTrends(appName: string, runs: Run[], runIds?: string[]):
     more_runs: completed.length > runLimit,
     series: captures.length
       ? [
-          history(
-            {
-              source: "test_jvm",
-              runtime,
-              runs: comparable,
-              comparability: comparability(comparable),
-              signals: recurringGrowth(
-                comparable,
-                captures.map(({ report }) => report),
-              ),
-              signals_truncated: false,
-              findings: [],
-            },
-            captures.flatMap(({ report }, index) =>
-              captureHolders(report).map((holder) => [index, holder] as const),
+          {
+            source: "test_jvm",
+            runtime,
+            runs: comparable,
+            comparability: comparability(comparable),
+            signals: recurringGrowth(
+              comparable,
+              captures.map(({ report }) => report),
             ),
-          ),
+            signals_truncated: false,
+          },
         ]
       : [],
   };
-}
-
-/** Completes a series with the reading aids derived from its evidence. */
-function history(
-  series: HeapTrendSeries,
-  holders: readonly [number, HeapHolder][],
-): HeapTrendSeries {
-  return { ...series, findings: historyFindings(series, holders) };
 }
 
 /** Matches the classes that grew to the retained objects that report keeping them alive. */
@@ -233,20 +216,6 @@ function captureHolders(report: HeapReport): HeapHolder[] {
     .sort(
       (a, b) => b.retained_bytes - a.retained_bytes || b.retained_instances - a.retained_instances,
     );
-}
-
-/** A holding object named by the shutdown analysis, for this run or for a run of the history. */
-function holderFinding(holder: HeapHolder, run: number | null, kind: string): Finding {
-  const bound = (value: number | string) => (holder.partial ? `at least ${value}` : `${value}`);
-  const held = holder.held_by
-    ? ` It is held by ${[holder.held_by.class_name, holder.held_by.field_name].filter(Boolean).join(".")}.`
-    : " The field that holds it was not reported.";
-  const kept = run === null ? "keeps" : "kept";
-  return finding(
-    kind,
-    `${run === null ? "" : `In run ${run}, `}${holder.holder_class} ${kept} ${bound(formatBytes(holder.retained_bytes))} of ${holder.class_name} alive in ${bound(holder.retained_instances)} ${holder.retained_instances === 1 ? "instance" : "instances"}.${held}`,
-    "Inspect this field. A class that this object keeps alive in several runs points to retention here.",
-  );
 }
 
 function recurringGrowth(runs: HeapTrendRun[], reports: HeapReport[]): HeapGrowthSignal[] {
@@ -274,12 +243,11 @@ function recurringGrowth(runs: HeapTrendRun[], reports: HeapReport[]): HeapGrowt
         growing_runs: growing.length,
         delta_bytes_by_run: rows.map((row) => row?.delta_bytes ?? null),
         delta_instances_by_run: rows.map((row) => row?.delta_instances ?? null),
-        pattern: growthPattern(growing, rows.length),
+        pattern: growthPattern(growing, rows),
         first_growing_run: growing[0],
         median_delta_bytes: median(bytes),
         max_delta_bytes: Math.max(...bytes),
         median_growth_percent: median(shares),
-        ...outcomeMedians(runs, rows, growing),
       },
     ];
   });
@@ -294,30 +262,14 @@ function recurringGrowth(runs: HeapTrendRun[], reports: HeapReport[]): HeapGrowt
     .slice(0, signalLimit);
 }
 
-/** Failure paths such as retries can retain more of a class than a passing run. */
-function outcomeMedians(
-  runs: HeapTrendRun[],
-  rows: (ClassRow | null)[],
-  growing: number[],
-): Pick<HeapGrowthSignal, "passed_median_delta_bytes" | "failed_median_delta_bytes"> {
-  const medianFor = (status: HeapTrendRun["status"]) => {
-    const values = growing
-      .filter((index) => runs[index].status === status)
-      .map((index) => rows[index]!.delta_bytes);
-    return values.length ? median(values) : null;
-  };
-  return {
-    passed_median_delta_bytes: medianFor("PASSED"),
-    failed_median_delta_bytes: medianFor("FAILED"),
-  };
-}
-
 /** How the compared runs differ; differences can change heap growth without a leak. */
 function comparability(runs: HeapTrendRun[]): HeapTrendSeries["comparability"] {
   const keys = [...new Set(runs.flatMap((run) => Object.keys(run.metadata)))].sort();
   const varying_metadata: Record<string, string[]> = {};
   for (const key of keys) {
-    const values = [...new Set(runs.map((run) => run.metadata[key]))].sort();
+    const values = [
+      ...new Set(runs.map((run) => run.metadata[key]).filter((value) => typeof value === "string")),
+    ].sort();
     if (values.length > 1) varying_metadata[key] = values;
   }
   const counts = runs.map((run) => run.total_tests);
@@ -327,11 +279,13 @@ function comparability(runs: HeapTrendRun[]): HeapTrendSeries["comparability"] {
   };
 }
 
-function growthPattern(growing: number[], runCount: number): HeapGrowthPattern {
+function growthPattern(growing: number[], rows: (ClassRow | null)[]): HeapGrowthPattern {
   const first = growing[0];
   const last = growing[growing.length - 1];
-  if (last - first + 1 !== growing.length) return "intermittent";
-  return last === runCount - 1 ? "sustained" : "stopped";
+  if (rows.slice(first, last + 1).some((row) => row && row.delta_bytes < minGrowthBytes))
+    return "intermittent";
+  if (rows.includes(null)) return "inconclusive";
+  return last === rows.length - 1 ? "sustained" : "stopped";
 }
 
 /** Middle value; an even count averages its two middle values. */
@@ -339,204 +293,4 @@ function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const middle = sorted.length / 2;
   return (sorted[Math.floor(middle)] + sorted[Math.floor((sorted.length - 1) / 2)]) / 2;
-}
-
-/** Mirrors the reading-aid rules in server/stove-server/src/heap/findings.rs. */
-export function captureFindings(report: HeapReport, holders: HeapHolder[]): Finding[] {
-  const findings: Finding[] = [];
-  if (report.classes_truncated) {
-    findings.push(
-      finding(
-        "partial_capture",
-        "Some changes could not be attributed or did not fit in this capture. Changes in classes that are not listed are unknown.",
-        "Compare the capture totals with the listed changes. Treat unlisted growth as unknown, not as zero.",
-      ),
-    );
-  }
-  const rows = report.source === "go_pprof" ? "allocation sites" : "classes";
-  const growing = report.classes.filter((row) => row.delta_bytes > 0);
-  const largest = growing.reduce<ClassRow | undefined>(
-    (lead, row) => (lead && lead.delta_bytes >= row.delta_bytes ? lead : row),
-    undefined,
-  );
-  const total = growing.reduce((sum, row) => sum + row.delta_bytes, 0);
-  if (largest && growing.length > 1 && largest.delta_bytes * 2 >= total) {
-    findings.push(
-      finding(
-        "growth_concentrated",
-        `${largest.name} accounts for ${Math.round((largest.delta_bytes * 100) / total)}% of the growth in this capture: ${formatBytes(largest.delta_bytes)} of the ${formatBytes(total)} that ${growing.length} growing ${rows} added.`,
-        "Follow this class in the shutdown dominators to learn which object keeps it alive.",
-      ),
-    );
-  }
-  findings.push(
-    ...holders.slice(0, 2).map((holder) => holderFinding(holder, null, "growth_holder")),
-  );
-  if (report.source === "go_pprof") return findings;
-  if (!report.retention) {
-    const notable = report.classes.filter((row) => row.delta_bytes >= minGrowthBytes).length;
-    if (notable > 0) {
-      findings.push(
-        finding(
-          "retention_unavailable",
-          `${notable} classes grew by at least ${formatBytes(minGrowthBytes)} in this run, but the shutdown heap was not analyzed.`,
-          "Enable retainedObjects = true in heapDiagnostics and rerun to record the largest retained objects and their paths toward GC roots.",
-        ),
-      );
-    }
-  } else if (report.retention.status !== "completed") {
-    const evidence = {
-      capture_failed:
-        "The JVM could not write the shutdown heap dump, so retained objects are unknown.",
-      analysis_failed:
-        "The shutdown heap dump could not be analyzed, so retained objects are unknown.",
-      analysis_timed_out:
-        "Analysis of the shutdown heap dump timed out, so retained objects are unknown.",
-    }[report.retention.status];
-    findings.push(
-      finding(
-        "retention_failed",
-        `${evidence} The attempt took ${report.retention.analysis_ms} ms.`,
-        "Class changes are still available. Rerun to retry the analysis.",
-      ),
-    );
-  }
-  return findings;
-}
-
-export function historyFindings(
-  series: HeapTrendSeries,
-  holders: readonly [number, HeapHolder][],
-): Finding[] {
-  const findings: Finding[] = [];
-  const runs = series.runs.length;
-  const [lead] = series.signals;
-  if (lead) {
-    findings.push(
-      finding(
-        "recurring_growth",
-        `${lead.class_name} grew by at least ${formatBytes(minGrowthBytes)} in ${lead.growing_runs} of ${runs} runs, ${patternText(lead, runs)}. The median growth was ${formatBytes(lead.median_delta_bytes)} (${lead.median_growth_percent.toFixed(1)}% of the shutdown heap).`,
-        "Inspect a growing run and follow its shutdown dominators to learn which object keeps this class alive.",
-      ),
-    );
-  }
-  // The latest run that names an object keeping the recurring class alive follows the lead.
-  const recurring = series.signals[0];
-  let holder: readonly [number, HeapHolder] | undefined;
-  for (const entry of holders)
-    if (entry[1].class_name === recurring?.class_name && (!holder || entry[0] > holder[0]))
-      holder = entry;
-  if (holder) findings.push(holderFinding(holder[1], holder[0] + 1, "recurring_growth_holder"));
-  findings.push(...series.signals.flatMap(outcomeGrowth).slice(0, 2));
-  findings.push(...dominatorGrowth(series).slice(0, 2));
-  if (
-    series.source !== "go_pprof" &&
-    series.signals.length > 0 &&
-    series.runs.every((run) => !run.largest_retainers)
-  ) {
-    findings.push(
-      finding(
-        "retention_unavailable",
-        `None of these runs analyzed the shutdown heap, so the objects that hold ${series.signals[0].class_name} are unknown.`,
-        "Enable retainedObjects = true in heapDiagnostics and rerun, then inspect a growing run.",
-      ),
-    );
-  }
-  const mixed = mixedWorkloads(series.comparability);
-  if (mixed) findings.push(mixed);
-  return findings;
-}
-
-function finding(kind: string, evidence: string, suggestion: string): Finding {
-  return { kind, evidence, suggestion };
-}
-
-function patternText(signal: HeapGrowthSignal, runs: number): string {
-  const first = signal.first_growing_run + 1;
-  switch (signal.pattern) {
-    case "sustained":
-      return signal.growing_runs === runs ? "in every run" : `and in every run since run ${first}`;
-    case "stopped":
-      return `in consecutive runs, most recently in run ${first + signal.growing_runs - 1}`;
-    default:
-      return "in runs that are not consecutive";
-  }
-}
-
-function outcomeGrowth(signal: HeapGrowthSignal): Finding[] {
-  const passed = signal.passed_median_delta_bytes;
-  const failed = signal.failed_median_delta_bytes;
-  if (passed == null || failed == null) return [];
-  const larger = Math.max(passed, failed);
-  const smaller = Math.min(passed, failed);
-  const ratio = larger / smaller;
-  if (smaller <= 0 || ratio < outcomeRatio) return [];
-  const outcome = failed >= passed ? "failing" : "passing";
-  return [
-    finding(
-      "outcome_correlated_growth",
-      `${signal.class_name} grew by a median of ${formatBytes(failed)} in failing runs and ${formatBytes(passed)} in passing runs, ${ratio.toFixed(1)} times more in ${outcome} runs.`,
-      "Failure paths such as retries can retain more objects without a larger leak. Compare passing runs to learn the expected growth, then check what the failing tests retain.",
-    ),
-  ];
-}
-
-function dominatorGrowth(series: HeapTrendSeries): Finding[] {
-  const reported = new Map<string, [number, number][]>();
-  series.runs.forEach((run, index) => {
-    for (const [name, bytes] of Object.entries(run.largest_retainers ?? {})) {
-      reported.set(name, [...(reported.get(name) ?? []), [index, bytes]]);
-    }
-  });
-  return [...reported]
-    .flatMap(([name, sizes]) => {
-      const [firstRun, first] = sizes[0];
-      const [lastRun, last] = sizes[sizes.length - 1];
-      return last - first >= minGrowthBytes
-        ? [{ name, firstRun, first, lastRun, last, growth: last - first }]
-        : [];
-    })
-    .sort((a, b) => b.growth - a.growth)
-    .map(({ name, firstRun, first, lastRun, last, growth }) =>
-      finding(
-        "dominator_growth",
-        `The largest reported ${name} object retained ${formatBytes(first)} in run ${firstRun + 1} and ${formatBytes(last)} in run ${lastRun + 1}, an increase of ${formatBytes(growth)}.`,
-        "Compare the shutdown dominators of these runs. The sizes come from separate processes and can overlap.",
-      ),
-    );
-}
-
-function mixedWorkloads(comparability: HeapTrendSeries["comparability"]): Finding | null {
-  const entries = Object.entries(comparability.varying_metadata);
-  const { min, max } = comparability.test_counts;
-  if (!entries.length && min === max) return null;
-  const differences: string[] = [];
-  if (entries.length) {
-    const listed = entries.slice(0, 4).map(([key, values]) => `${key} (${values.join(", ")})`);
-    const hidden = entries.length - listed.length;
-    differences.push(
-      `They differ in ${listed.join("; ")}${hidden ? ` and ${hidden} more keys` : ""}.`,
-    );
-  }
-  if (min !== max) differences.push(`They ran ${min} to ${max} tests.`);
-  return finding(
-    "mixed_workloads",
-    `These runs are not an identical workload. ${differences.join(" ")}`,
-    "Narrow the history with metadata filters so the compared runs do similar work, then check whether the growth remains.",
-  );
-}
-
-/** Bytes with a binary unit and at most one decimal, for example `64 KiB` or `1.5 MiB`. */
-export function formatBytes(bytes: number): string {
-  const units: [string, number][] = [
-    ["GiB", 1024 ** 3],
-    ["MiB", 1024 ** 2],
-    ["KiB", 1024],
-    ["B", 1],
-  ];
-  const absolute = Math.abs(bytes);
-  const [unit, scale] = units.find(([, size]) => absolute >= size) ?? units[3];
-  const sign = bytes < 0 ? "-" : "";
-  const tenths = Math.floor(((absolute % scale) * 10) / scale);
-  return `${sign}${Math.floor(absolute / scale)}${tenths ? `.${tenths}` : ""} ${unit}`;
 }

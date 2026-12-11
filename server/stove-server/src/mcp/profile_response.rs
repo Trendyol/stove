@@ -60,8 +60,7 @@ pub(super) fn heap_result(mut structured: Value, id: Option<&Value>) -> Value {
 }
 
 fn trim_heap_response(response: &mut Value) -> bool {
-  // Reading aids are derived from the recorded evidence and are the first to go.
-  if clear_list(response, "findings") || clear_list(response, "holders") {
+  if clear_list(response, "holders") {
     return true;
   }
   let Some(report) = response
@@ -72,9 +71,6 @@ fn trim_heap_response(response: &mut Value) -> bool {
       return false;
     };
     for group in series.iter_mut().rev() {
-      if clear_list(group, "findings") {
-        return true;
-      }
       // Keep the recurring signals; a run's full dominator evidence is available by run ID.
       for run in group["runs"].as_array_mut().into_iter().flatten() {
         if let Some(objects) = run["largest_retainers"]

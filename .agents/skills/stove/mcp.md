@@ -228,7 +228,7 @@ until the execution can be identified; do not silently switch runs.
 
 Heap tools are available from 0.29.0. When the connected server advertises them, query `stove_heap_diagnostics` with the exact `run_id`. To find recurring growth, call `stove_heap_trends` with `app_name` and optional exact `metadata` selectors, then inspect a supporting run. Compare reports with the same capture source, runtime, and workload.
 
-Check `report.source` and `response_truncated`. JVM captures report class changes and can show GC root paths; Go captures estimate live bytes and objects by allocation site. A null report means there was no capture. A null delta means the change was not reported. Read `findings` before the detailed rows: they name concentrated growth, partial captures, missing retention analysis, larger growth in one outcome, growing dominators and runs whose workload is not comparable. `stove_diagnose` includes a compact `heap` summary with a `stove_heap_diagnostics` call for detail. For Prometheus snapshots, use [the dashboard or run REST endpoint](dashboard.md#capture-application-metrics).
+Check `report.source` and `response_truncated`. JVM captures report class changes and can show GC root paths; Go captures estimate live bytes and objects by allocation site. A null report means there was no capture. A null delta means the change was not reported. Use run metadata and test counts to compare workloads, and inspect `holders` for observed nearest GC-root paths of growing JVM classes. For Prometheus snapshots, use [the dashboard or run REST endpoint](dashboard.md#capture-application-metrics).
 
 ## Profile-driven investigation
 

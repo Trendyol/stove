@@ -4,6 +4,9 @@ import { SelectField } from "./SelectField";
 
 type HistoryRun = { run_id: string; started_at: string };
 
+export const historyRunNumber = (runs: HistoryRun[], runId: string) =>
+  runs.findIndex((run) => run.run_id === runId) + 1;
+
 const HistoryRuns = createContext<HistoryRun[]>([]);
 const date = new Intl.DateTimeFormat(undefined, {
   month: "short",
@@ -20,7 +23,7 @@ export function HistoryRunLabel({
   /** Values that tell this run apart from the others, such as a branch or commit. */
   context?: string;
 }) {
-  const number = useContext(HistoryRuns).findIndex((entry) => entry.run_id === run.run_id) + 1;
+  const number = historyRunNumber(useContext(HistoryRuns), run.run_id);
   return (
     <details className="history-run-label">
       <summary title="Show run ID">

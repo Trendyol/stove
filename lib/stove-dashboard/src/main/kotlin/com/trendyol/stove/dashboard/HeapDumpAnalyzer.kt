@@ -87,12 +87,8 @@ internal object HeapDumpAnalyzer {
     Files.newOutputStream(output).use(result::writeTo)
   }
 
-  /**
-   * The growing classes that each retained object keeps alive. A retained object is on every path
-   * from a GC root to the instances it dominates, so it is found by following the references
-   * from an instance toward its nearest GC root.
-   */
-  private fun retainedClasses(
+  /** Counts instances whose nearest GC root path passes through each reported object. */
+  internal fun retainedClasses(
     heap: Heap,
     retained: List<Instance>,
     growing: List<String>
@@ -109,63 +105,70 @@ internal object HeapDumpAnalyzer {
     }
   }
 
-  /** Counts the instances of one growing class that each retained object keeps alive. Returns false when the class has more. */
+  /** Returns false when the scan or a root path exceeded its budget. */
   private fun countInstances(
     heap: Heap,
     name: String,
     paths: PathsToRoots,
     totals: List<HashMap<String, LongArray>>
   ): Boolean {
-    // Report the histogram's spelling so the class can be matched to its reported growth.
-    val instances = heap.getJavaClassByName(heapDumpClassName(name))?.instancesIterator ?: return true
+    val dumpName = heapDumpClassName(name)
+    val instances = heap.allClasses.asSequence().filter { it.name.substringBefore("/0x") == dumpName }
+      .flatMap { it.instancesIterator.asSequence() }.iterator()
     var examined = 0
+    var complete = true
     while (instances.hasNext()) {
       if (examined == MAX_EXAMINED_INSTANCES) return false
       val instance = instances.next()
-      val dominator = paths.dominatorOf(instance)
-      if (dominator >= 0) {
-        val total = totals[dominator].getOrPut(name) { LongArray(2) }
+      val (holders, steps) = paths.holdersOf(instance)
+      if (steps == 0) complete = false
+      for (index in totals.indices) {
+        if ((holders and (1 shl index)) == 0) continue
+        val total = totals[index].getOrPut(name) { LongArray(2) }
         total[0]++
         total[1] += instance.size
       }
       examined++
     }
-    return true
+    return complete
   }
 
   private fun retainedClass(name: String, total: LongArray, complete: Boolean): HeapRetainedClass =
     HeapRetainedClass.newBuilder()
-      .setClassName(label(name))
+      .setClassName(name)
       .setBytes(total[1])
       .setInstances(total[0])
       .setPartial(!complete)
       .build()
 
-  /** Finds the retained objects on the paths from instances to their GC roots. */
-  private class PathsToRoots(retained: List<Instance>) {
-    private val positions = retained.withIndex().associate { (index, instance) -> instance.instanceId to index }
+  internal class PathsToRoots(retained: List<Instance>) {
+    private val positions = retained.withIndex().associate { (index, instance) -> instance.instanceId to (1 shl index) }
+    private val resolved = HashMap<Long, PathHolders>()
 
-    // Instances of one class share most of their path, so each object on a path is resolved once.
-    private val resolved = HashMap<Long, Int>()
+    // A zero step count means the walk ran out of budget, not that the path has no holders.
+    internal data class PathHolders(val mask: Int, val steps: Int)
 
-    /** The position of the retained object on the path from the instance to its GC root, or -1 when none is on it. */
-    fun dominatorOf(instance: Instance): Int {
+    fun holdersOf(instance: Instance): PathHolders {
       val path = ArrayList<Long>()
       var current: Instance? = instance
+      var suffix = PathHolders(0, 0)
       while (current != null && path.size < MAX_SEARCH_HOPS) {
         val cached = resolved[current.instanceId]
-        if (cached != null) return remember(path, cached)
-        val position = positions[current.instanceId]
-        if (position != null) return remember(path, position)
+        if (cached != null && cached.steps <= MAX_SEARCH_HOPS - path.size) {
+          suffix = cached
+          break
+        }
         path += current.instanceId
-        current = current.nearestGCRootPointer
+        current = if (current.isGCRoot) null else current.nearestGCRootPointer
       }
-      return remember(path, -1)
-    }
-
-    private fun remember(path: List<Long>, dominator: Int): Int {
-      if (resolved.size < MAX_CACHED_PATH_OBJECTS) path.forEach { resolved[it] = dominator }
-      return dominator
+      val complete = current == null || suffix.steps > 0
+      var (holders, steps) = suffix
+      for (id in path.asReversed()) {
+        holders = holders or (positions[id] ?: 0)
+        steps++
+        if (complete && resolved.size < MAX_CACHED_PATH_OBJECTS) resolved[id] = PathHolders(holders, steps)
+      }
+      return PathHolders(holders, if (complete) steps else 0)
     }
   }
 

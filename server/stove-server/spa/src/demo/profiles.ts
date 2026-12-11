@@ -30,59 +30,10 @@ const copy = frame("java.util.Arrays.copyOf", "Arrays.java", 3537);
 const worker = frame("demo.notifications.OrderCreatedHandler.handle", "OrderCreatedHandler.kt", 23);
 const render = frame("demo.notifications.TemplateRenderer.render", "TemplateRenderer.kt", 47);
 const maintenance = frame("demo.checkout.OrderCache.evictExpired", "OrderCache.kt", 89);
-const cachePut = frame("demo.checkout.cache.PriceCache.put", "PriceCache.kt", 61);
 const metrics = [
   { metric: "process_cpu:cpu", unit: "nanoseconds", scale: 10_000_000 },
   { metric: "memory:alloc_in_new_tlab_bytes", unit: "bytes", scale: 65_536 },
-  { metric: "memory:alloc_in_new_tlab_objects", unit: "count", scale: 4_096 },
-  { metric: "memory:live", unit: "count", scale: 512 },
 ];
-// Mirrors the server's surviving pairs in server/stove-server/src/profiling/query.rs.
-const survivingPairs: [string, string[]][] = [
-  ["memory:live", ["memory:alloc_in_new_tlab_objects"]],
-];
-const hotspotPercent = 20;
-
-interface SampledPath {
-  frames: ProfileFrame[];
-  weight: number;
-}
-
-/** Surviving samples: the price cache keeps half of its entries. */
-function survivingPaths(isWorker: boolean): SampledPath[] {
-  return isWorker
-    ? [{ frames: [thread, worker, render, copy], weight: 1 }]
-    : [
-        { frames: [thread, controller, order, pricing, cachePut], weight: 4 },
-        { frames: [thread, controller, order, serialize, json], weight: 1 },
-      ];
-}
-
-/** CPU or allocation work. Object counts add the site where the surviving cache entries were allocated. */
-function workPaths(
-  isWorker: boolean,
-  allocating: boolean,
-  counts: boolean,
-  priceWeight: number,
-): SampledPath[] {
-  if (isWorker)
-    return [
-      { frames: [thread, worker, render, ...(allocating ? [copy] : [])], weight: 5 },
-      { frames: [thread, worker, serialize, json], weight: 2 },
-    ];
-  return [
-    { frames: [thread, controller, order, serialize, json], weight: allocating ? 12 : 5 },
-    {
-      frames: [thread, controller, order, pricing, ...(allocating ? [decimal, copy] : [decimal])],
-      weight: priceWeight,
-    },
-    {
-      frames: [thread, controller, order, inventory, ...(allocating ? [copy] : [])],
-      weight: 2,
-    },
-    ...(counts ? [{ frames: [thread, controller, order, pricing, cachePut], weight: 1 }] : []),
-  ];
-}
 
 /** Synthetic recordings derived from current local-root spans. This demo-only
  * projection shares the evidence lifecycle (replay, SQL deletion, purge, reset).
@@ -136,16 +87,33 @@ export function demoProfileReport(run: Run, spans: Span[], params: URLSearchPara
     const includeBackground = !params.has("trace_id") && !params.has("span_id");
     for (const { metric, unit, scale } of metrics) {
       if (!matches("metric", metric)) continue;
-      const isLive = metric === "memory:live";
-      const allocating = unit !== "nanoseconds";
-      // Surviving samples come from the latest recording: the price cache keeps half of its entries.
-      const paths = isLive
-        ? survivingPaths(isWorker)
-        : workPaths(isWorker, allocating, unit === "count", priceWeight);
+      const allocation = unit === "bytes";
+      const paths = isWorker
+        ? [
+            { frames: [thread, worker, render, ...(allocation ? [copy] : [])], weight: 5 },
+            { frames: [thread, worker, serialize, json], weight: 2 },
+          ]
+        : [
+            { frames: [thread, controller, order, serialize, json], weight: allocation ? 12 : 5 },
+            {
+              frames: [
+                thread,
+                controller,
+                order,
+                pricing,
+                ...(allocation ? [decimal, copy] : [decimal]),
+              ],
+              weight: priceWeight,
+            },
+            {
+              frames: [thread, controller, order, inventory, ...(allocation ? [copy] : [])],
+              weight: 2,
+            },
+          ];
       const samples = correlated ? [...paths] : [];
       if (includeBackground)
         samples.push({
-          frames: [thread, ...(isWorker ? [render] : [maintenance]), ...(allocating ? [copy] : [])],
+          frames: [thread, ...(isWorker ? [render] : [maintenance]), ...(allocation ? [copy] : [])],
           weight: 1,
         });
       if (!samples.length) continue;
@@ -166,7 +134,6 @@ export function demoProfileReport(run: Run, spans: Span[], params: URLSearchPara
           stacks: [],
           omitted_stack_value: 0,
           findings: [],
-          survival: null,
         };
         groups.set(key, series);
       }
@@ -231,12 +198,10 @@ export function demoProfileReport(run: Run, spans: Span[], params: URLSearchPara
           "Real investigations need a representative workload before drawing performance conclusions.",
       });
   }
-  const series = [...groups.values()];
-  addSurvival(series);
   return {
     run_id: run.id,
     app_name: run.app_name,
-    series,
+    series: [...groups.values()],
     truncated: false,
     interpretation:
       "Fictional CPU and allocation recordings for exploring Drill Down, not measured performance. Time filters select whole overlapping recording windows, including background work. Trace and local-root span filters select tagged samples only. CPU time does not measure network waiting, and allocated bytes do not prove a memory leak. Real runs require optional profiling and correlation instrumentation.",
@@ -322,83 +287,5 @@ export function demoProfileTrends(
     ),
     truncated: false,
     interpretation: "Fictional profile history for exploring Drill Down.",
-  };
-}
-
-type Survival = NonNullable<ProfileSeries["survival"]>;
-
-/** Mirrors the server's surviving allocation comparison in server/stove-server/src/profiling/query.rs. */
-function addSurvival(series: ProfileSeries[]): void {
-  for (const [survivingMetric, allocationMetrics] of survivingPairs) {
-    for (const survivors of series.filter((s) => s.metric === survivingMetric)) {
-      const allocations = series.filter(
-        (s) =>
-          s.service === survivors.service &&
-          s.unit === survivors.unit &&
-          allocationMetrics.includes(s.metric),
-      );
-      if (!allocations.length) continue;
-      // The last frame is the method that allocated the value, which is how allocation sites are read.
-      const sites = new Map<
-        string,
-        { frame: ProfileFrame; surviving: number; allocated: number }
-      >();
-      const record = (stack: ProfileSeries["stacks"][number], kind: "surviving" | "allocated") => {
-        const leaf = stack.frames[stack.frames.length - 1];
-        const key = frameKey(leaf);
-        const site = sites.get(key) ?? { frame: leaf, surviving: 0, allocated: 0 };
-        site[kind] += stack.value;
-        sites.set(key, site);
-      };
-      for (const stack of survivors.stacks) record(stack, "surviving");
-      for (const allocation of allocations)
-        for (const stack of allocation.stacks) record(stack, "allocated");
-      const ranked = [...sites.values()]
-        .filter((site) => site.surviving > 0)
-        .map((site) => ({
-          frame: site.frame,
-          surviving_value: site.surviving,
-          allocated_value: site.allocated,
-          surviving_percent: site.allocated > 0 ? (100 * site.surviving) / site.allocated : null,
-        }))
-        .sort(
-          (a, b) =>
-            b.surviving_value - a.surviving_value ||
-            b.allocated_value - a.allocated_value ||
-            frameKey(a.frame).localeCompare(frameKey(b.frame)),
-        )
-        .slice(0, 10);
-      const survival: Survival = {
-        surviving_metric: survivors.metric,
-        unit: survivors.unit,
-        surviving_total: survivors.total,
-        sites: ranked,
-      };
-      for (const s of [survivors, ...allocations]) {
-        s.survival = survival;
-        const site = ranked[0];
-        if (site && (100 * site.surviving_value) / survivors.total >= hotspotPercent)
-          s.findings.unshift(survivingFinding(site, survivors.total, survival.unit));
-      }
-    }
-  }
-}
-
-function survivingFinding(
-  site: Survival["sites"][number],
-  survivingTotal: number,
-  unit: string,
-): ProfileSeries["findings"][number] {
-  const what = unit === "bytes" ? "bytes" : "objects";
-  const share = (value: number) => value.toFixed(1);
-  return {
-    kind: "surviving_allocation",
-    evidence: `${site.frame.name} is where ${share((100 * site.surviving_value) / survivingTotal)}% of the surviving ${what} were allocated${
-      site.surviving_percent == null
-        ? ". No allocation was recorded there in the recorded window."
-        : `, and ${share(site.surviving_percent)}% of the ${what} allocated there in the recorded window were still alive.`
-    }`,
-    suggestion:
-      "A large surviving share points to retention at this site; a small share with large totals points to short-lived allocations. Compare it with the growing classes in this run's heap capture.",
   };
 }

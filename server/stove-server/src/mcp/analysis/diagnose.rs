@@ -59,7 +59,6 @@ impl Analyzer {
       "navigation": reference(&run.id, None, None),
       "data_freshness": if partial {"partial"} else {"complete"},
       "profiling": self.profile_summary(&run.id, &crate::profiling::ProfileQuery::default())?,
-      "heap": self.heap_summary(&run.id)?,
       "diagnoses": diagnoses, "matching_tests": matching_tests,
       "omitted_tests": remaining, "next_tool_call": next,
       "pagination": "Follow next_tool_call until null. Pages stay in this run. If data_freshness is partial, repeat from the first page after the run completes; pages are not a database snapshot.",

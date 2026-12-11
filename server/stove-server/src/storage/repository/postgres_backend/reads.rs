@@ -48,7 +48,7 @@ impl PostgresBackend {
     &self,
     filter: &crate::storage::repository::RunFilter,
     limit: i64,
-  ) -> Result<Vec<crate::storage::repository::heap::HeapHistoryRow<serde_json::Value>>> {
+  ) -> Result<Vec<crate::storage::repository::heap::HeapHistoryRow>> {
     use crate::storage::repository::heap::{HAS_HEAP_REPORT, heap_report_column};
     let mut db = self.checkout_read()?;
     Ok(
@@ -62,7 +62,7 @@ impl PostgresBackend {
           runs::started_at,
           runs::status,
           heap_report_column(),
-          runs::metadata,
+          diesel::dsl::sql::<diesel::sql_types::Text>("CAST(runs.metadata AS TEXT)"),
           runs::total_tests,
         ))
         .load(&mut *db)?,
