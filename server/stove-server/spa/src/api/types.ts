@@ -51,6 +51,9 @@ export type HeapDiagnostics = components["schemas"]["HeapDiagnostics"];
 export type HeapReport = components["schemas"]["HeapReport"];
 export type HeapTrendReport = components["schemas"]["HeapTrendReport"];
 export type HeapTrendSeries = components["schemas"]["HeapTrendSeries"];
+export type HeapGrowthSignal = components["schemas"]["HeapGrowthSignal"];
+export type HeapHolder = components["schemas"]["HeapHolder"];
+export type HeapGrowthPattern = components["schemas"]["HeapGrowthPattern"];
 
 export type TestPage = components["schemas"]["TestPage"];
 export type TestSummary = components["schemas"]["TestSummary"];

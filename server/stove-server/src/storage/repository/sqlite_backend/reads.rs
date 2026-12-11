@@ -61,6 +61,8 @@ impl SqliteBackend {
           runs::started_at,
           runs::status,
           heap_report_column(),
+          runs::metadata,
+          runs::total_tests,
         ))
         .load(db.conn())?,
     )

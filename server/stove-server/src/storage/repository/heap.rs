@@ -4,7 +4,19 @@ use crate::{
   heap::HeapReport,
 };
 
-pub(super) type HeapHistoryRow = (String, String, String, String);
+/// A completed run with a heap capture, plus the columns needed to judge comparability.
+pub(crate) struct HeapHistoryRun {
+  pub run_id: String,
+  pub started_at: String,
+  pub status: String,
+  pub report_json: String,
+  pub metadata_json: String,
+  pub total_tests: i32,
+}
+
+/// Run columns selected by both backends, with metadata projected as JSON text.
+pub(super) type HeapHistoryRow = (String, String, String, String, String, i32);
+
 const REPORT_SUBQUERY: &str = "(SELECT report FROM run_heap_diagnostics WHERE run_id = runs.id)";
 pub(super) const HAS_HEAP_REPORT: &str =
   "EXISTS (SELECT 1 FROM run_heap_diagnostics WHERE run_id = runs.id)";
@@ -35,10 +47,25 @@ impl Repository {
     &self,
     filter: &RunFilter,
     limit: i64,
-  ) -> Result<Vec<HeapHistoryRow>> {
-    self.with_backend("get_heap_history", "read", |backend| match backend {
+  ) -> Result<Vec<HeapHistoryRun>> {
+    let rows = self.with_backend("get_heap_history", "read", |backend| match backend {
       Backend::Sqlite(sqlite) => sqlite.get_heap_history(filter, limit),
       Backend::Postgres(postgres) => postgres.get_heap_history(filter, limit),
-    })
+    })?;
+    Ok(
+      rows
+        .into_iter()
+        .map(
+          |(run_id, started_at, status, report_json, metadata_json, total_tests)| HeapHistoryRun {
+            run_id,
+            started_at,
+            status,
+            report_json,
+            metadata_json,
+            total_tests,
+          },
+        )
+        .collect(),
+    )
   }
 }

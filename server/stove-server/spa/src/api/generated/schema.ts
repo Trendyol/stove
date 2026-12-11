@@ -830,17 +830,47 @@ export interface components {
             delta_instances: number;
             name: string;
         };
+        HeapComparability: {
+            /** @description Smallest and largest number of tests among these runs. */
+            test_counts: components["schemas"]["HeapTestCounts"];
+            /** @description Metadata keys that hold more than one value among these runs, each with its values in sorted order. */
+            varying_metadata: {
+                [key: string]: string[];
+            };
+        };
         HeapDiagnostics: {
+            /** @description Growing classes and retained objects on their observed nearest GC-root paths. */
+            holders: components["schemas"]["HeapHolder"][];
             interpretation: string;
             report: components["schemas"]["HeapReport"] | null;
             run_id: string;
         };
+        /** @enum {string} */
+        HeapGrowthPattern: "sustained" | "stopped" | "intermittent" | "inconclusive";
         HeapGrowthSignal: {
             /** @description JVM class or Go allocation site. */
             class_name: string;
             /** @description Heap byte changes in run order: zero if unchanged, null if a partial capture omitted the row. */
             delta_bytes_by_run: (number | null)[];
+            /** @description Instance changes in run order, with the same zero and null rules as the byte changes. */
+            delta_instances_by_run: (number | null)[];
+            /** @description Position of the first observed growing run in `runs`, counting from zero. */
+            first_growing_run: number;
             growing_runs: number;
+            /** Format: int64 */
+            max_delta_bytes: number;
+            /**
+             * Format: int64
+             * @description Typical growth among the growing runs, which limits the effect of a single unusual run.
+             */
+            median_delta_bytes: number;
+            /**
+             * Format: double
+             * @description Median growth among growing runs as a share of each run's shutdown heap.
+             */
+            median_growth_percent: number;
+            /** @description Where the growing runs sit in the history. */
+            pattern: components["schemas"]["HeapGrowthPattern"];
         };
         HeapHistogramReport: {
             baseline: components["schemas"]["HeapSample"];
@@ -851,8 +881,38 @@ export interface components {
             runtime: string;
             source: components["schemas"]["HeapSource"];
         };
+        /** @description A growing class linked to a retained object on an observed nearest GC-root path. */
+        HeapHolder: {
+            /** @description JVM class name, spelled as in the class changes. */
+            class_name: string;
+            held_by: components["schemas"]["HeapRetainingReference"] | null;
+            /** @description Class of the retained object on the observed path. */
+            holder_class: string;
+            /** @description The instance or path budget was exhausted, so these counts are a lower bound. */
+            partial: boolean;
+            /**
+             * Format: int64
+             * @description Shallow bytes of the examined instances whose observed nearest GC-root paths pass through the retained object.
+             */
+            retained_bytes: number;
+            /** Format: int64 */
+            retained_instances: number;
+        };
         HeapReport: components["schemas"]["HeapHistogramReport"] & {
             retention: components["schemas"]["HeapRetention"] | null;
+        };
+        /** @description A growing class with instances whose observed nearest GC-root paths pass through a retained object. */
+        HeapRetainedClass: {
+            /**
+             * Format: int64
+             * @description Shallow bytes of examined instances whose observed nearest GC-root paths pass through the retained object.
+             */
+            bytes: number;
+            class_name: string;
+            /** Format: int64 */
+            instances: number;
+            /** @description The instance or path budget was exhausted, so these counts are a lower bound. */
+            partial: boolean;
         };
         HeapRetainedObject: {
             class_name: string;
@@ -860,6 +920,8 @@ export interface components {
             path_to_root: components["schemas"]["HeapRetainingReference"][];
             /** Format: int64 */
             retained_bytes: number;
+            /** @description Growing classes whose instances have an observed nearest GC-root path through this object, largest first (at most five). */
+            retained_classes: components["schemas"]["HeapRetainedClass"][];
             /** @description Absent if the displayed path does not reach a root. */
             root_kind?: string | null;
             /** Format: int64 */
@@ -890,6 +952,12 @@ export interface components {
         };
         /** @enum {string} */
         HeapSource: "test_jvm" | "application_hprof" | "go_pprof";
+        HeapTestCounts: {
+            /** Format: int32 */
+            max: number;
+            /** Format: int32 */
+            min: number;
+        };
         HeapTrendReport: {
             app_name: string;
             interpretation: string;
@@ -909,11 +977,22 @@ export interface components {
             largest_retainers: {
                 [key: string]: number;
             } | null;
+            /** @description Exact run metadata such as branch or commit, to tell comparable runs apart. */
+            metadata: {
+                [key: string]: string;
+            };
             run_id: string;
             started_at: string;
             status: components["schemas"]["RunStatus"];
+            /**
+             * Format: int32
+             * @description Number of tests in the run; a larger workload can retain more memory without a leak.
+             */
+            total_tests: number;
         };
         HeapTrendSeries: {
+            /** @description How these runs differ; differences can change heap growth without a leak. */
+            comparability: components["schemas"]["HeapComparability"];
             /** @description Completed comparable captures, oldest first. */
             runs: components["schemas"]["HeapTrendRun"][];
             runtime: string;

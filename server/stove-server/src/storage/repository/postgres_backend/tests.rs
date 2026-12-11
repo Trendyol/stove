@@ -112,7 +112,7 @@ fn configured_group_size_sets_the_rollback_boundary() {
 }
 
 #[test]
-fn postgres_heap_history_reads_both_outcomes_and_drops_purged_captures() {
+fn postgres_heap_history_validates_selected_runs_and_drops_purged_captures() {
   use crate::{heap, ingest::EventIngestor, proto};
   use std::sync::Arc;
 
@@ -164,16 +164,15 @@ fn postgres_heap_history_reads_both_outcomes_and_drops_purged_captures() {
       )
       .unwrap();
   }
-  let history = || {
+  let history = |run_ids| {
     heap::trends(
       &repo,
       heap::HeapTrendsQuery {
-        run_ids: None,
+        run_ids,
         app_name: "checkout".into(),
         metadata: MetadataSelectors::default(),
       },
     )
-    .unwrap()
   };
   assert_eq!(
     repo
@@ -185,9 +184,18 @@ fn postgres_heap_history_reads_both_outcomes_and_drops_purged_captures() {
       .total_bytes,
     200_000
   );
-  assert_eq!(history().series[0].signals[0].growing_runs, 2);
+  assert_eq!(history(None).unwrap().series[0].signals[0].growing_runs, 2);
+  repo
+    .execute_database_query(
+      "UPDATE runs SET metadata = '{\"build\":42}' WHERE id = 'heap-fail'",
+      1,
+    )
+    .unwrap();
+  assert!(history(None).is_err());
+  let selected = history(Some(vec!["heap-pass".into()].try_into().unwrap())).unwrap();
+  assert_eq!(selected.series[0].runs[0].run_id, "heap-pass");
   repo.purge_runs(&["heap-fail".into()], false).unwrap();
-  assert!(history().series[0].signals.is_empty());
+  assert!(history(None).unwrap().series[0].signals.is_empty());
 }
 
 fn seed_evidence(repo: &Repository) -> BTreeMap<String, String> {

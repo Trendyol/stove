@@ -2,12 +2,12 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../api/client";
 import { heapKeys } from "../../api/query-keys";
-import type { HeapTrendReport, HeapTrendSeries } from "../../api/types";
+import type { HeapGrowthSignal, HeapTrendReport, HeapTrendSeries } from "../../api/types";
 import type { MetadataFilter } from "../../utils/metadata-filter";
-import { HistoryComparison, HistoryRunLabel } from "../HistoryComparison";
+import { HistoryComparison, HistoryRunLabel, historyRunNumber } from "../HistoryComparison";
 import { SelectField } from "../SelectField";
 import { DominatorHistory } from "./DominatorHistory";
-import { bytes, change, heapSourceLabels } from "./format";
+import { bytes, change, growthPatternLabel, heapSourceLabels } from "./format";
 
 type HeapTrendRun = HeapTrendSeries["runs"][number];
 type InspectHeapRun = (run: HeapTrendRun, trigger: HTMLButtonElement) => void;
@@ -105,8 +105,8 @@ function HeapTrendHistory({
       <p className="profile-trend-rule">
         {report.series.length === 1 &&
           `${heapSourceLabels[selected.source]} · ${selected.runtime}. `}
-        {selected.runs.length} comparable {selected.runs.length === 1 ? "run" : "runs"}. Runs
-        without captures are excluded.
+        {selected.runs.length} {selected.runs.length === 1 ? "run" : "runs"}. Runs without captures
+        are excluded.
         {report.more_runs &&
           ` Showing up to the latest ${report.run_limit} captures across sources.`}
       </p>
@@ -118,8 +118,16 @@ function HeapTrendHistory({
         queryKey={heapKeys.history(appName, metadata)}
         load={(ids, signal) => api.heapTrends(appName, metadata, signal, ids)}
       >
-        {({ runs, signals, signals_truncated }) => {
+        {({ runs, comparability, signals, signals_truncated }) => {
           const runCount = runs.length;
+          const varying = Object.keys(comparability.varying_metadata);
+          // Two differing values are enough to recognise a run; the notice lists every key.
+          const contextOf = (run: HeapTrendRun) =>
+            varying
+              .slice(0, 2)
+              .map((key) => run.metadata[key])
+              .filter(Boolean)
+              .join(" · ");
           return (
             <>
               {runCount >= 2 && (
@@ -131,7 +139,9 @@ function HeapTrendHistory({
                 </p>
               )}
               {runCount < 2 ? (
-                <p>At least two comparable runs are needed for a trend.</p>
+                <p>
+                  At least two runs from the same capture source and runtime are needed for a trend.
+                </p>
               ) : (
                 <p>
                   {signals.length === 0 && `No recurring ${rowLabel} growth found. `}A signal needs
@@ -139,17 +149,48 @@ function HeapTrendHistory({
                   least half of this group.
                 </p>
               )}
+              {(varying.length > 0 ||
+                comparability.test_counts.min !== comparability.test_counts.max) && (
+                <p className="profile-trend-rule">
+                  Run context differs:{" "}
+                  {[
+                    ...Object.entries(comparability.varying_metadata).map(
+                      ([key, values]) => `${key} (${values.join(", ")})`,
+                    ),
+                    ...(comparability.test_counts.min !== comparability.test_counts.max
+                      ? [
+                          `${comparability.test_counts.min} to ${comparability.test_counts.max} tests`,
+                        ]
+                      : []),
+                  ].join(" · ")}
+                  .
+                </p>
+              )}
               {signals.map((signal) => (
                 <details key={signal.class_name} className="profile-memory-details">
                   <summary>
                     <code>{signal.class_name}</code> · Grew in {signal.growing_runs} of {runCount}{" "}
                     runs
+                    <small className="profile-memory-signal">
+                      <strong>Median {change(signal.median_delta_bytes)}</strong> ·{" "}
+                      {signal.median_growth_percent.toFixed(1)}% of the shutdown heap ·{" "}
+                      {growthPatternLabel(
+                        signal,
+                        runs.map((run) => historyRunNumber(selected.runs, run.run_id)),
+                        contextOf(runs[signal.first_growing_run]),
+                      )}
+                    </small>
                   </summary>
-                  <HeapHistoryTable runs={runs} deltas={signal.delta_bytes_by_run} />
+                  <HeapHistoryTable
+                    runs={runs}
+                    signal={signal}
+                    instanceLabel={sampled ? "Estimated object change" : "Instance change"}
+                    contextOf={contextOf}
+                  />
                 </details>
               ))}
               {signals_truncated && <p>Showing the strongest recurring signals.</p>}
-              <HeapHistoryTable runs={runs} onInspect={onInspect} />
+              <HeapHistoryTable runs={runs} onInspect={onInspect} contextOf={contextOf} />
               <DominatorHistory runs={runs} />
             </>
           );
@@ -165,14 +206,20 @@ function HeapTrendHistory({
 
 function HeapHistoryTable({
   runs,
-  deltas,
+  signal,
+  instanceLabel,
+  contextOf,
   onInspect,
 }: {
   runs: HeapTrendRun[];
-  deltas?: (number | null)[];
+  signal?: HeapGrowthSignal;
+  instanceLabel?: string;
+  contextOf: (run: HeapTrendRun) => string;
   onInspect?: InspectHeapRun;
 }) {
-  const showCaptureTotals = deltas === undefined;
+  const showCaptureTotals = signal === undefined;
+  const reported = (value: number | null, format = bytes) =>
+    value == null ? "Not reported" : change(value, format);
   return (
     <div className="profile-table profile-history-table profile-memory-table">
       <table>
@@ -181,17 +228,18 @@ function HeapHistoryTable({
             <th scope="col">Run (oldest first)</th>
             {showCaptureTotals && <th scope="col">Startup → Shutdown</th>}
             <th scope="col">{showCaptureTotals ? "Heap change" : "Reported change"}</th>
+            {signal && <th scope="col">{instanceLabel}</th>}
           </tr>
         </thead>
         <tbody>
           {runs.map((run, index) => {
             const delta = showCaptureTotals
               ? run.before_stop_bytes - run.baseline_bytes
-              : deltas[index];
+              : signal?.delta_bytes_by_run[index];
             return (
               <tr key={run.run_id}>
                 <th scope="row">
-                  <HistoryRunLabel run={run} />
+                  <HistoryRunLabel run={run} context={contextOf(run)} />
                   {onInspect && (
                     <button
                       type="button"
@@ -208,7 +256,14 @@ function HeapHistoryTable({
                     {bytes(run.baseline_bytes)} → {bytes(run.before_stop_bytes)}
                   </td>
                 )}
-                <td>{delta == null ? "Not reported" : change(delta)}</td>
+                <td>{reported(delta)}</td>
+                {signal && (
+                  <td>
+                    {reported(signal.delta_instances_by_run[index], (value) =>
+                      value.toLocaleString(),
+                    )}
+                  </td>
+                )}
               </tr>
             );
           })}

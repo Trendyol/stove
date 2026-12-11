@@ -124,7 +124,7 @@ internal class HeapDiagnosticsSystem(
     val last = HeapCapture(end, Files.readString(beforeStopPath))
     val report = compareHeap(first, last, runtime())
     if (heapDump == null) return report
-    return report.toBuilder().setRetention(heapDump.analyze()).build()
+    return report.toBuilder().setRetention(heapDump.analyze(report.growingClasses())).build()
   }
 
   private suspend fun captureSnapshot(path: Path): HeapCaptureMetadata {

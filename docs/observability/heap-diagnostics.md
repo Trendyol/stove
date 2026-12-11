@@ -59,11 +59,17 @@ Use `retainedObjects = true` with the HotSpot test JVM or an HPROF endpoint. In 
 
 The Memory view shows up to five objects with the largest **retained size** and up to eight references toward a GC root for each. Retained size estimates how many bytes could be freed if that object became unreachable. Sizes can overlap. Paths show class and field names when available and can stop before reaching a root. Only the shutdown snapshot has this evidence.
 
-Choose **View shutdown dominators** to jump from the totals to the retained objects. Each row shows its retained size and the first reference holding it, when known. In the inventory audit example, the library object is a `java.util.ArrayList`, but **Held by** points to the application field `ReservationAudit.archive`. Expand the row to see the list's shallow size and follow the references toward a GC root.
+Choose **View shutdown dominators** to jump from the totals to the retained objects. Each row shows its retained size and the next reference on its observed nearest GC-root path, when known. In the inventory audit example, the library object is a `java.util.ArrayList`, but **Next reference on path** points to the application field `ReservationAudit.archive`. Expand the row to see the list's shallow size and follow the references toward a GC root.
 
 ![Shutdown dump from the inventory audit: the ArrayList itself occupies 24 bytes and retains 36 MiB. Its first incoming reference is ReservationAudit.archive. The displayed path stops before a GC root.](../assets/heap-diagnostics-memory.webp)
 
 Use **Code scope** to filter reported class changes (Go: allocation sites) by application or dependency package. For retained objects, the filter also checks classes on the displayed root path, so the map in that example appears under the application's prefix. **Outside application** shows objects with no matching class on that bounded path or the object itself. Summary totals always describe the whole heap.
+
+### Follow a growing class along a GC-root path
+
+The class table links growing classes to reported retained objects on their observed nearest GC-root paths. Each retained object lists the bytes and instance counts of the growing classes whose paths pass through it. Counts are lower bounds if the scan reaches its instance or path limit.
+
+Stove checks the five classes that grew most, up to 100,000 instances per class across all class loaders, and credits each reported retained object on the observed path. Other paths to GC roots can keep those instances alive. **Not reported** means no link was reported; the class might not have been examined.
 
 Live dump capture can pause the application JVM and depends on heap size and disk speed. Stove reports capture and retention analysis durations separately. If optional retention analysis fails after the comparison is ready, you can still see class changes. Stove sends only the bounded summaries via Dashboard, with no raw dumps, object contents, or reference graph.
 
@@ -86,6 +92,24 @@ The task runs only when invoked and needs several GiB of free disk. Its CSV is w
 ## Compare runs
 
 Open **Drill Down → Run history → Memory**. The history uses the dashboard's app and metadata filters. Stove considers up to ten completed runs with captures, including passes and failures, grouped by source and runtime. The test JVM reports its version and object layout. For an endpoint, use `runtime` or Dashboard metadata to split captures after a runtime or sampling configuration change. A class or allocation site gets a signal when it grows by at least 64 KiB in two or more runs and in at least half of its comparable group. An absent row means zero change when the comparison is complete. In a partial comparison, its change is unknown and is shown as **Not reported**.
+
+Each signal summarizes the runs in which the class grew: the median and largest byte growth, the median growth as a share of each run's shutdown heap, and the instance changes. The pattern shows where those runs sit in the history:
+
+- **Growing in every run since run N** (`sustained`): every run from the first growing run to the latest grew again. Use the first qualifying run to choose which captures and workload changes to inspect.
+- **Last grew in run N** (`stopped`): consecutive runs grew, but the latest runs did not.
+- **Intermittent growth** (`intermittent`): a measured run below the threshold falls between growing runs.
+- **Growth pattern inconclusive** (`inconclusive`): missing changes prevent classification.
+
+Signals are listed by the number of growing runs first, then sustained growth before other patterns, then the median growth. Each run in the history also carries its metadata and test count, so you can match the first growing run to a branch or commit. Each run row shows the values that differ between the compared runs, and a signal that began partway through the history names the values of the run where it began.
+
+### Are the compared runs similar enough?
+
+The same capture can show different growth when the work differs. Stove shows **Run context differs** when these recorded details vary:
+
+- **Metadata:** keys with more than one value, such as `branch` or `commit`, with the values found. Use the dashboard's metadata filters to compare like with like.
+- **Test count:** the smallest and largest number of tests. A different test count can change what the run retains.
+
+Each change measures growth from startup to shutdown within one run. A cache that refills on every fresh run can produce recurring growth without a leak.
 
 Set **Baseline run** to run 3 and **Target run** to run 5 to compare their shutdown heaps. Run 4 is included by default. Turn off **Include intermediate runs** to compare only runs 3 and 5. Recurring class growth is recalculated on that selection. Each row's startup-to-shutdown change is still local to that run.
 

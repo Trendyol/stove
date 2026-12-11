@@ -16,6 +16,8 @@ import type {
   HealthCheck,
   HealthResponse,
   HeapDiagnostics,
+  HeapGrowthPattern,
+  HeapHolder,
   HeapReport,
   HeapTrendReport,
   HeapTrendSeries,
@@ -386,6 +388,7 @@ const isHeapSource = (value: unknown): value is HeapReport["source"] =>
   value === "test_jvm" || value === "application_hprof" || value === "go_pprof";
 
 type HeapRetention = NonNullable<HeapReport["retention"]>;
+const isHeapRetainingReference = object({ class_name: isString, field_name: isNullableString });
 const isHeapRetention = object<HeapRetention>({
   status: (value): value is HeapRetention["status"] =>
     value === "completed" ||
@@ -400,14 +403,38 @@ const isHeapRetention = object<HeapRetention>({
       shallow_bytes: isNumber,
       retained_bytes: isNumber,
       root_kind: isNullableString,
-      path_to_root: arrayOf(object({ class_name: isString, field_name: isNullableString })),
+      path_to_root: arrayOf(isHeapRetainingReference),
+      retained_classes: arrayOf(
+        object({
+          class_name: isString,
+          bytes: isNumber,
+          instances: isNumber,
+          partial: isBoolean,
+        }),
+      ),
     }),
   ),
 });
 
+const isHeapGrowthPattern = (value: unknown): value is HeapGrowthPattern =>
+  value === "sustained" ||
+  value === "stopped" ||
+  value === "intermittent" ||
+  value === "inconclusive";
+
 export const isHeapDiagnostics = object<HeapDiagnostics>({
   run_id: isString,
   interpretation: isString,
+  holders: arrayOf(
+    object<HeapHolder>({
+      class_name: isString,
+      retained_bytes: isNumber,
+      retained_instances: isNumber,
+      partial: isBoolean,
+      holder_class: isString,
+      held_by: nullable(isHeapRetainingReference),
+    }),
+  ),
   report: nullable(
     object<HeapReport>({
       source: isHeapSource,
@@ -426,6 +453,11 @@ export const isHeapDiagnostics = object<HeapDiagnostics>({
 const isHeapTrendSeries = object<HeapTrendSeries>({
   source: isHeapSource,
   runtime: isString,
+  comparability: object<HeapTrendSeries["comparability"]>({
+    varying_metadata: (v): v is Record<string, string[]> =>
+      isRecord(v) && Object.values(v).every(isStringArray),
+    test_counts: object({ min: isNumber, max: isNumber }),
+  }),
   runs: arrayOf(
     object({
       run_id: isString,
@@ -437,6 +469,8 @@ const isHeapTrendSeries = object<HeapTrendSeries>({
         (v): v is Record<string, number> => isRecord(v) && Object.values(v).every(isNumber),
       ),
       classes_truncated: isBoolean,
+      metadata: isStringRecord,
+      total_tests: isNumber,
     }),
   ),
   signals: arrayOf(
@@ -444,6 +478,12 @@ const isHeapTrendSeries = object<HeapTrendSeries>({
       class_name: isString,
       growing_runs: isNumber,
       delta_bytes_by_run: arrayOf(nullable(isNumber)),
+      delta_instances_by_run: arrayOf(nullable(isNumber)),
+      pattern: isHeapGrowthPattern,
+      first_growing_run: isNumber,
+      median_delta_bytes: isNumber,
+      max_delta_bytes: isNumber,
+      median_growth_percent: isNumber,
     }),
   ),
   signals_truncated: isBoolean,
@@ -458,7 +498,11 @@ export const isHeapTrendReport = object<HeapTrendReport>({
   series: arrayOf(
     (value): value is HeapTrendSeries =>
       isHeapTrendSeries(value) &&
-      value.signals.every((signal) => signal.delta_bytes_by_run.length === value.runs.length),
+      value.signals.every(
+        (signal) =>
+          signal.delta_bytes_by_run.length === value.runs.length &&
+          signal.delta_instances_by_run.length === value.runs.length,
+      ),
   ),
 });
 

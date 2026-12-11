@@ -1,6 +1,7 @@
 package com.trendyol.stove.dashboard
 
 import com.trendyol.stove.dashboard.api.HeapDiagnosticsEvent
+import com.trendyol.stove.dashboard.api.HeapRetainedClass
 import com.trendyol.stove.dashboard.api.HeapRetainedObject
 import com.trendyol.stove.dashboard.api.HeapRetainingReference
 import com.trendyol.stove.dashboard.api.HeapRetention
@@ -16,20 +17,32 @@ internal object HeapDumpAnalyzer {
   private const val MAX_OBJECTS = 5
   private const val MAX_HOPS = 8
   private const val MAX_LABEL_CHARS = 160
+
+  // References to follow toward a GC root before giving up on finding a retained object on the path.
+  private const val MAX_SEARCH_HOPS = 128
+
+  // Keeps the walk inside the worker's time and memory budget for classes with very many instances.
+  private const val MAX_EXAMINED_INSTANCES = 100_000
+  private const val MAX_CACHED_PATH_OBJECTS = 250_000
   private val control = Regex("\\p{Cc}")
 
   @JvmStatic
   fun main(args: Array<String>) {
     val paths = args.drop(1).map { Path.of(it) }.iterator()
     when (args.first()) {
-      "retain" -> writeRetention(HeapFactory.createHeap(paths.next().toFile()), paths.next())
+      "retain" -> {
+        val heap = HeapFactory.createHeap(paths.next().toFile())
+        val output = paths.next()
+        val growing = if (paths.hasNext()) Files.readAllLines(paths.next()) else emptyList()
+        writeRetention(heap, output, growing)
+      }
 
       HeapEndpointFormat.HPROF.name -> {
         val baseline = HeapFactory.createHeap(paths.next().toFile()).histogram()
         val beforeStop = HeapFactory.createHeap(paths.next().toFile())
         val report = compareHeap(baseline, beforeStop.histogram()).build()
         writeComparison(report, paths.next())
-        if (paths.hasNext()) writeRetention(beforeStop, paths.next())
+        if (paths.hasNext()) writeRetention(beforeStop, paths.next(), report.growingClasses())
       }
 
       HeapEndpointFormat.GO_PPROF.name -> {
@@ -60,14 +73,103 @@ internal object HeapDumpAnalyzer {
     return histogram
   }
 
-  private fun writeRetention(heap: Heap, output: Path) {
+  private fun writeRetention(heap: Heap, output: Path, growing: List<String>) {
     val started = TimeSource.Monotonic.markNow()
-    val objects = heap.getBiggestObjectsByRetainedSize(MAX_OBJECTS).filterNotNull().map { describe(heap, it) }
+    val retained = heap.getBiggestObjectsByRetainedSize(MAX_OBJECTS).filterNotNull()
+    val retainedClasses = retainedClasses(heap, retained, growing)
+    val objects = retained.indices.map { index ->
+      describe(heap, retained[index]).toBuilder().addAllRetainedClasses(retainedClasses[index]).build()
+    }
     val result = HeapRetention.newBuilder()
       .addAllObjects(objects)
       .setAnalysisMs(started.elapsedNow().inWholeMilliseconds)
       .build()
     Files.newOutputStream(output).use(result::writeTo)
+  }
+
+  /** Counts instances whose nearest GC root path passes through each reported object. */
+  internal fun retainedClasses(
+    heap: Heap,
+    retained: List<Instance>,
+    growing: List<String>
+  ): List<List<HeapRetainedClass>> {
+    if (growing.isEmpty()) return retained.map { emptyList() }
+    val paths = PathsToRoots(retained)
+    val totals = retained.map { HashMap<String, LongArray>() }
+    val complete = growing.filter { name -> countInstances(heap, name, paths, totals) }
+    return totals.map { classes ->
+      classes.entries
+        .sortedByDescending { it.value[1] }
+        .take(MAX_OBJECTS)
+        .map { (name, total) -> retainedClass(name, total, complete = name in complete) }
+    }
+  }
+
+  /** Returns false when the scan or a root path exceeded its budget. */
+  private fun countInstances(
+    heap: Heap,
+    name: String,
+    paths: PathsToRoots,
+    totals: List<HashMap<String, LongArray>>
+  ): Boolean {
+    val dumpName = heapDumpClassName(name)
+    val instances = heap.allClasses.asSequence().filter { it.name.substringBefore("/0x") == dumpName }
+      .flatMap { it.instancesIterator.asSequence() }.iterator()
+    var examined = 0
+    var complete = true
+    while (instances.hasNext()) {
+      if (examined == MAX_EXAMINED_INSTANCES) return false
+      val instance = instances.next()
+      val (holders, steps) = paths.holdersOf(instance)
+      if (steps == 0) complete = false
+      for (index in totals.indices) {
+        if ((holders and (1 shl index)) == 0) continue
+        val total = totals[index].getOrPut(name) { LongArray(2) }
+        total[0]++
+        total[1] += instance.size
+      }
+      examined++
+    }
+    return complete
+  }
+
+  private fun retainedClass(name: String, total: LongArray, complete: Boolean): HeapRetainedClass =
+    HeapRetainedClass.newBuilder()
+      .setClassName(name)
+      .setBytes(total[1])
+      .setInstances(total[0])
+      .setPartial(!complete)
+      .build()
+
+  internal class PathsToRoots(retained: List<Instance>) {
+    private val positions = retained.withIndex().associate { (index, instance) -> instance.instanceId to (1 shl index) }
+    private val resolved = HashMap<Long, PathHolders>()
+
+    // A zero step count means the walk ran out of budget, not that the path has no holders.
+    internal data class PathHolders(val mask: Int, val steps: Int)
+
+    fun holdersOf(instance: Instance): PathHolders {
+      val path = ArrayList<Long>()
+      var current: Instance? = instance
+      var suffix = PathHolders(0, 0)
+      while (current != null && path.size < MAX_SEARCH_HOPS) {
+        val cached = resolved[current.instanceId]
+        if (cached != null && cached.steps <= MAX_SEARCH_HOPS - path.size) {
+          suffix = cached
+          break
+        }
+        path += current.instanceId
+        current = if (current.isGCRoot) null else current.nearestGCRootPointer
+      }
+      val complete = current == null || suffix.steps > 0
+      var (holders, steps) = suffix
+      for (id in path.asReversed()) {
+        holders = holders or (positions[id] ?: 0)
+        steps++
+        if (complete && resolved.size < MAX_CACHED_PATH_OBJECTS) resolved[id] = PathHolders(holders, steps)
+      }
+      return PathHolders(holders, if (complete) steps else 0)
+    }
   }
 
   private fun describe(heap: Heap, instance: Instance): HeapRetainedObject {

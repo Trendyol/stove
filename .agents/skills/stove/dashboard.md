@@ -81,7 +81,7 @@ Heap diagnostics starts in 0.29.0. Use matching dashboard client and server buil
 - **Separate JVM:** `heapDiagnostics(endpoint = "http://127.0.0.1:8080/actuator/heapdump")` pulls live HPROF from the app.
 - **Go app:** `heapDiagnostics(endpoint = "http://127.0.0.1:6060/debug/pprof/heap?gc=1", format = HeapEndpointFormat.GO_PPROF)` pulls binary heap profiles. Import `HeapEndpointFormat` from the same package. The result estimates live bytes and objects by allocation site. Here `gc=1` requests GC before each capture.
 
-Both endpoint captures must reach the same instance. No profiling agent is needed. Enable `retainedObjects = true` for HotSpot or HPROF when you need GC root paths. Heap capture can pause the app; keep endpoints private to the test environment.
+Both endpoint captures must reach the same instance. No profiling agent is needed. Enable `retainedObjects = true` for HotSpot or HPROF when you need GC root paths. With it, the class table shows retained objects on the observed nearest GC-root paths for examined growing instances. Check for alternate paths before inferring dominance. Heap capture can pause the app; keep endpoints private to the test environment.
 
 Open **Drill Down → This run → Memory** for startup versus shutdown changes and **Run history → Memory** for recurring growth. Compare similar workloads and runtimes before diagnosing a leak. See the [heap diagnostics guide](https://trendyol.github.io/stove/observability/heap-diagnostics/) for endpoint setup, or [MCP heap investigation](mcp.md#heap-investigation) for agent queries.
 

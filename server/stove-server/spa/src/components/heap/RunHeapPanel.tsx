@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 import { api } from "../../api/client";
 import { heapKeys } from "../../api/query-keys";
-import type { HeapReport } from "../../api/types";
+import type { HeapHolder, HeapReport } from "../../api/types";
 import { matchesPackage, type PackageFilter } from "../../utils/package-focus";
 import { ProfileStat } from "../profiles/ProfileStat";
 import { bytes, change, heapSourceLabels } from "./format";
@@ -48,7 +48,12 @@ export function RunHeapPanel({
           </p>
         )}
         {data && report && (
-          <HeapComparison filter={filter} report={report} interpretation={data.interpretation} />
+          <HeapComparison
+            filter={filter}
+            holders={data.holders}
+            report={report}
+            interpretation={data.interpretation}
+          />
         )}
       </div>
     </section>
@@ -57,11 +62,13 @@ export function RunHeapPanel({
 
 function HeapComparison({
   filter,
+  holders,
   report,
   interpretation,
 }: {
   report: HeapReport;
   filter: PackageFilter;
+  holders: HeapHolder[];
   interpretation: string;
 }) {
   const retainers = useRef<HTMLHeadingElement>(null);
@@ -108,7 +115,7 @@ function HeapComparison({
           entire process.
         </p>
       )}
-      <HeapChangesTable report={report} filter={filter} />
+      <HeapChangesTable filter={filter} holders={holders} report={report} />
       {report.classes_truncated && (
         <p className="profile-trend-rule">
           Some changes could not be attributed or did not fit in the report.
@@ -132,13 +139,38 @@ function HeapComparison({
   );
 }
 
-function HeapChangesTable({ report, filter }: { report: HeapReport; filter: PackageFilter }) {
+/** The retained object on an observed nearest GC-root path and its next reported reference. */
+function reportedPath(holders: HeapHolder[], className: string): string {
+  return (
+    holders
+      .filter((holder) => holder.class_name === className)
+      .map((holder) =>
+        holder.held_by
+          ? `${holder.holder_class}, via ${[holder.held_by.class_name, holder.held_by.field_name]
+              .filter(Boolean)
+              .join(".")}`
+          : holder.holder_class,
+      )
+      .join("; ") || "Not reported"
+  );
+}
+
+function HeapChangesTable({
+  filter,
+  holders,
+  report,
+}: {
+  filter: PackageFilter;
+  holders: HeapHolder[];
+  report: HeapReport;
+}) {
   const sampled = report.source === "go_pprof";
   const rowLabel = sampled ? "Allocation site" : "Class";
   const rows = report.classes.filter((row) => matchesPackage(filter, row.name));
   if (!rows.length && filter.prefixes.length)
     return <p>No reported {rowLabel.toLowerCase()} changes match this scope.</p>;
   if (rows.length === 0) return <p>No {rowLabel.toLowerCase()} changes reported.</p>;
+  const linked = holders.length > 0;
 
   return (
     <section
@@ -153,6 +185,7 @@ function HeapChangesTable({ report, filter }: { report: HeapReport; filter: Pack
             <th scope="col">{rowLabel}</th>
             <th scope="col">{sampled ? "Estimated live bytes change" : "Shallow heap change"}</th>
             <th scope="col">{sampled ? "Estimated object change" : "Instance change"}</th>
+            {linked && <th scope="col">Retained objects on observed GC-root paths</th>}
           </tr>
         </thead>
         <tbody>
@@ -163,6 +196,7 @@ function HeapChangesTable({ report, filter }: { report: HeapReport; filter: Pack
               </td>
               <td>{change(row.delta_bytes)}</td>
               <td>{change(row.delta_instances, (value) => value.toLocaleString())}</td>
+              {linked && <td>{reportedPath(holders, row.name)}</td>}
             </tr>
           ))}
         </tbody>

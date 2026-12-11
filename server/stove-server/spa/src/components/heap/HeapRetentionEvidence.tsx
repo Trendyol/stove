@@ -39,7 +39,7 @@ export function HeapRetentionEvidence({
           <p>
             These objects have the largest retained heaps. An object dominates another when every
             path from a GC root to the second object passes through the first. Retained sizes can
-            overlap; do not add them.
+            overlap. Each displayed path follows one nearest GC root and may have alternatives.
             {!filter.exclude &&
               filter.prefixes.length > 0 &&
               " Showing objects whose class or displayed path to a GC root matches your packages."}
@@ -78,7 +78,7 @@ function RetainedObjectDetails({ object }: { object: HeapRetention["objects"][nu
         </span>
         {owner && (
           <small className="retaining-field">
-            Held by{" "}
+            Next reference on path:{" "}
             <code>
               {owner.class_name}
               {owner.field_name && `.${owner.field_name}`}
@@ -94,7 +94,7 @@ function RetainedObjectDetails({ object }: { object: HeapRetention["objects"][nu
             exclusively through it
           </strong>
         </p>
-        {path.length > 0 && <p>References toward the GC root:</p>}
+        {path.length > 0 && <p>Observed nearest path toward a GC root:</p>}
         {path.length > 0 && (
           <ol>
             {path.map((step, index) => (
@@ -106,6 +106,21 @@ function RetainedObjectDetails({ object }: { object: HeapRetention["objects"][nu
               </li>
             ))}
           </ol>
+        )}
+        {object.retained_classes.length > 0 && (
+          <>
+            <p>Growing classes with observed nearest GC-root paths through this object:</p>
+            <ul>
+              {object.retained_classes.map((kept) => (
+                <li key={kept.class_name}>
+                  <code>{kept.class_name}</code> · {kept.partial ? "at least " : ""}
+                  {bytes(kept.bytes)} in {kept.partial ? "at least " : ""}
+                  {kept.instances.toLocaleString()}{" "}
+                  {kept.instances === 1 ? "instance" : "instances"}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
         <p>GC root: {object.root_kind ?? "Not reached in the displayed path"}</p>
       </div>

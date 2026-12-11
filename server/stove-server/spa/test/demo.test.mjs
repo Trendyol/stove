@@ -216,6 +216,100 @@ test("demo history shows profile trends from all run outcomes under the active m
   assert.ok(history.series[0].bottlenecks.some(b => b.change_percentage_points > 0));
 });
 
+test("demo memory history exposes measured changes and exact capture evidence", async (t) => {
+  const { get, request } = setup(t);
+  const history = await get("/apps/checkout-api/heap-trends", schema.isHeapTrendReport);
+  const [series] = history.series;
+  assert.deepEqual(series.runs.map((run) => run.run_id), [
+    "checkout-api-ci-1840", "checkout-api-ci-1841", "checkout-api-ci-1842",
+  ]);
+  assert.ok(series.runs.every((run) => run.metadata.branch && run.total_tests === 6));
+  const [signal] = series.signals;
+  assert.equal(signal.class_name, "demo.checkout.cache.PriceCacheEntry");
+  // The oldest run grew less than the signal threshold; growth starts with the second commit.
+  assert.deepEqual(signal.delta_bytes_by_run, [40 * 1024, 144 * 1024, 320 * 1024]);
+  assert.deepEqual(signal.delta_instances_by_run, [160, 576, 1280]);
+  assert.equal(signal.pattern, "sustained");
+  assert.equal(signal.first_growing_run, 1);
+  assert.equal(signal.growing_runs, 2);
+  assert.equal(signal.median_delta_bytes, 232 * 1024);
+  assert.equal(signal.max_delta_bytes, 320 * 1024);
+  // 144 KiB and 320 KiB of a roughly 18 MiB shutdown heap.
+  assert.ok(signal.median_growth_percent > 1 && signal.median_growth_percent < 1.5);
+  // Only the keys that differ between the compared runs are reported.
+  assert.deepEqual(series.comparability, {
+    varying_metadata: {
+      branch: ["feature/payment-retry", "main"],
+      commit: ["2b1f6d4", "8e7c9a1", "9a0d3e2"],
+      pipeline: ["1840", "1841", "1842"],
+    },
+    test_counts: { min: 6, max: 6 },
+  });
+  const one = await get("/apps/checkout-api/heap-trends?run_ids=" + JSON.stringify(["checkout-api-ci-1842"]), schema.isHeapTrendReport);
+  assert.deepEqual(one.series[0].runs.map((run) => run.run_id), ["checkout-api-ci-1842"]);
+  assert.deepEqual(one.series[0].signals, []);
+  assert.equal((await request("/apps/checkout-api/heap-trends?run_ids=%5B%5D")).status, 400);
+  const capture = await get("/runs/checkout-api-ci-1842/heap-diagnostics", schema.isHeapDiagnostics);
+  assert.equal(capture.report.classes[0].delta_bytes, 320 * 1024);
+  assert.equal(capture.report.before_stop.total_instances - capture.report.baseline.total_instances, capture.report.classes[0].delta_instances);
+  // The growing class is linked to an object and reference on its observed nearest GC-root path.
+  assert.deepEqual(capture.holders, [
+    {
+      class_name: "demo.checkout.cache.PriceCacheEntry",
+      retained_bytes: 320 * 1024,
+      retained_instances: 1280,
+      partial: false,
+      holder_class: "java.util.concurrent.ConcurrentHashMap",
+      held_by: { class_name: "demo.checkout.cache.PriceCache", field_name: "entries" },
+    },
+  ]);
+  // A partial capture leaves the change unknown, and a timed-out analysis leaves no dominator evidence.
+  const mobile = (await get("/apps/mobile-checkout-api/heap-trends", schema.isHeapTrendReport)).series[0];
+  assert.deepEqual(mobile.signals[0].delta_bytes_by_run, [144 * 1024, null, 288 * 1024]);
+  assert.equal(mobile.signals[0].pattern, "inconclusive");
+  assert.deepEqual(mobile.runs.map((run) => run.largest_retainers === null), [false, true, true]);
+  const partial = await get(`/runs/${mobile.runs[1].run_id}/heap-diagnostics`, schema.isHeapDiagnostics);
+  assert.equal(partial.report.classes_truncated, true);
+  const timeout = await get(`/runs/${mobile.runs[2].run_id}/heap-diagnostics`, schema.isHeapDiagnostics);
+  assert.equal(timeout.report.retention.status, "analysis_timed_out");
+
+  // Runs without a capture are left out of the history.
+  const partner = (await get("/apps/partner-orders-api/heap-trends", schema.isHeapTrendReport)).series[0];
+  assert.deepEqual(partner.runs.map((run) => run.run_id), [
+    "partner-orders-api-ci-1841", "partner-orders-api-ci-1842",
+  ]);
+  assert.equal(
+    (await get("/runs/partner-orders-api-ci-1840/heap-diagnostics", schema.isHeapDiagnostics)).report,
+    null,
+  );
+});
+
+test("demo heap history ignores missing metadata values after an edit", async (t) => {
+  const { get } = setup(t);
+  await get("/admin/database/query", schema.isDatabaseQueryResult, "POST", {
+    sql: "UPDATE runs SET metadata = '{\"branch\":\"main\",\"pipeline\":\"1840\"}' WHERE id = 'checkout-api-ci-1840'",
+    max_rows: 100,
+  });
+  const [series] = (await get("/apps/checkout-api/heap-trends", schema.isHeapTrendReport)).series;
+  assert.deepEqual(series.comparability.varying_metadata.commit, ["2b1f6d4", "8e7c9a1"]);
+  assert.equal(series.comparability.varying_metadata.environment, undefined);
+});
+
+test("demo replay adds its capture to the memory history once it finishes", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { backend, get } = setup(t);
+  const replay = backend.replay();
+  const running = await get(`/runs/${replay.runId}/heap-diagnostics`, schema.isHeapDiagnostics);
+  assert.equal(running.report, null);
+  for (let i = 0; i < 40; i++) t.mock.timers.tick(450);
+  const series = (await get("/apps/checkout-api/heap-trends", schema.isHeapTrendReport)).series[0];
+  assert.deepEqual(series.runs.map((run) => run.run_id), [
+    "checkout-api-ci-1840", "checkout-api-ci-1841", "checkout-api-ci-1842", replay.runId,
+  ]);
+  const replayed = series.runs[3];
+  assert.equal(replayed.before_stop_bytes - replayed.baseline_bytes, 320 * 1024);
+});
+
 test("demo profiling follows replay, SQL deletion, purge, and reset", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { backend, get, request, list } = setup(t);

@@ -81,7 +81,7 @@ const heapCapture = {
     status: "completed", capture_ms: 156, analysis_ms: 826,
     objects: [{
       class_name: "app.Buffers", shallow_bytes: 24, retained_bytes: 128 * 1024,
-      root_kind: "sticky class", path_to_root: [{ class_name: "app.Root", field_name: "buffers" }],
+      root_kind: "sticky class", retained_classes: [{ class_name: "app.Cache", bytes: 72 * 1024, instances: 500, partial: false }], path_to_root: [{ class_name: "app.Root", field_name: "buffers" }],
     }],
   },
 };
@@ -90,12 +90,13 @@ test("memory stays inside Drill Down, refreshes on capture, and inspects a faile
   const metadata = { branch: ["main"] };
   const capture = heapCapture;
   const { runtime, baseline: sample } = capture;
-  assert.ok(isHeapDiagnostics({ run_id: run.id, report: capture, interpretation: "Synthetic capture" }));
+  assert.ok(isHeapDiagnostics({ run_id: run.id, report: capture, interpretation: "Synthetic capture", holders: [] }));
   let available = false;
   const historyCalls = [];
   api.profiles = async () => report(10);
   api.heapDiagnostics = async (id) => ({
     run_id: id, interpretation: "Synthetic capture",
+    holders: !available || id === "go-run" ? [] : [{ class_name: "app.Cache", retained_bytes: 72 * 1024, retained_instances: 500, partial: false, holder_class: "app.Buffers", held_by: { class_name: "app.Root", field_name: "buffers" } }],
     report: !available ? null : id === "go-run" ? {
       ...capture, source: "go_pprof", retention: null,
       classes: [{ name: "checkout.cachePrice:42", delta_bytes: 72 * 1024, delta_instances: 500 }],
@@ -107,11 +108,17 @@ test("memory stays inside Drill Down, refreshes on capture, and inspects a faile
     historyCalls.push([app_name, filter]);
     const runs = [["earlier-pass", "PASSED"], ["recent-failure", "FAILED"], ["no-change", "PASSED"], ["partial", "PASSED"]]
       .map(([run_id, status]) => ({ run_id, status, started_at: run.started_at,
+        metadata: { branch: status === "FAILED" ? "release" : "main" }, total_tests: 6,
         baseline_bytes: sample.total_bytes, before_stop_bytes: capture.before_stop.total_bytes, classes_truncated: run_id === "partial" }));
     return { app_name, run_limit: 10, min_growth_bytes: 65536, more_runs: false, interpretation: "Synthetic history",
-      series: [{ source: "test_jvm", runtime, runs, signals_truncated: false,
-        signals: [{ class_name: "app.Cache", growing_runs: 2, delta_bytes_by_run: [65536, 73728, 0, null] }] },
-        { source: "go_pprof", runtime, runs: [{ ...runs[0], run_id: "go-run" }], signals: [], signals_truncated: false }] };
+      series: [{ source: "test_jvm", runtime, runs,
+        comparability: { varying_metadata: { branch: ["main", "release"] }, test_counts: { min: 6, max: 8 } },
+        signals_truncated: false,
+        signals: [{ class_name: "app.Cache", growing_runs: 2, delta_bytes_by_run: [65536, 73728, 0, null],
+          delta_instances_by_run: [512, 1024, 0, null], pattern: "inconclusive", first_growing_run: 0,
+          median_delta_bytes: 69632, max_delta_bytes: 73728, median_growth_percent: 0.84 }] },
+        { source: "go_pprof", runtime, runs: [{ ...runs[0], run_id: "go-run" }],
+          comparability: { varying_metadata: {}, test_counts: { min: 6, max: 6 } }, signals: [], signals_truncated: false }] };
   };
   const screen = mount({ metadata, run: { ...run, status: "PASSED" } });
   await screen.findByText("Flame graph");
@@ -127,19 +134,30 @@ test("memory stays inside Drill Down, refreshes on capture, and inspects a faile
   fireEvent.click(screen.getByRole("button", {name:"View shutdown dominators"}));
   assert.equal(document.activeElement, retention.getByRole("heading", {name:"Heap dominators at shutdown"}));
   const owner = retention.getByText("app.Buffers").closest("summary");
-  assert.match(owner.textContent, /128 KiB retained.*Held by app.Root.buffers/);
+  assert.match(owner.textContent, /128 KiB retained.*Next reference on path: app.Root.buffers/);
   fireEvent.click(owner);
-  assert.ok(within(retention.getByRole("list")).getByText("app.Root.buffers"));
+  assert.ok(within(retention.getAllByRole("list")[0]).getByText("app.Root.buffers"));
   assert.ok(retention.getByText("GC root: sticky class"));
-
+  // The growing class names an object and reference on its observed nearest GC-root path.
+  const keptAlive = screen.getByRole("cell", { name: "app.Buffers, via app.Root.buffers" });
+  assert.equal(keptAlive.textContent, "app.Buffers, via app.Root.buffers");
+  assert.match(retention.getByText("app.Cache", { selector: "code" }).closest("li").textContent, /72 KiB in 500 instances/);
   fireEvent.click(screen.getByRole("button", { name: "Run history" }));
   const history = within(await screen.findByRole("region", { name: "Memory history" }));
   const signal = await history.findByText(/Grew in 2 of 4 runs/);
+  // The summary states the typical growth, its share of the heap and where growth ended.
+  const summary = signal.closest("summary");
+  assert.match(summary.textContent, /Median \+68 KiB · 0\.8% of the shutdown heap · Growth pattern inconclusive: some changes were not reported/);
+  // Differences between runs are stated as facts before the signals.
+  assert.ok(history.getByText("Run context differs: branch (main, release) · 6 to 8 tests."));
   fireEvent.click(signal);
-  assert.ok(history.getByText("Not reported"));
+  // A partial capture leaves both the byte and the instance change unknown.
+  assert.equal(history.getAllByText("Not reported").length, 2);
   assert.ok(history.getByText("0 B"));
+  assert.ok(history.getByText("+1,024"));
   const failedRun = history.getAllByText("recent-failure")[0].closest("details");
-  assert.match(failedRun.querySelector("summary").textContent, /Run 2.*failed/);
+  // Each run shows the values that differ, so a row can be matched to its branch.
+  assert.match(failedRun.querySelector("summary").textContent, /Run 2.*failed · release$/);
   assert.deepEqual(historyCalls, [[run.app_name, metadata]]);
   const inspect = history.getByRole("button", { name: "Inspect memory for run recent-failure" });
   fireEvent.click(inspect);
@@ -383,12 +401,12 @@ test("package scope follows the investigation from sampled CPU into heap owners"
   const requests = [];
   api.profiles = async (_, params) => { requests.push(Object.fromEntries(params)); return report(10); };
   api.heapDiagnostics = async () => ({
-    run_id: run.id, interpretation: "", report: {
+    run_id: run.id, interpretation: "", holders: [], report: {
       ...heapCapture,
       classes: ["[Lapp/cache/Entry;", "apple.Cache", "github.com/vendor/codec.Buffer:42"].map(name =>
         ({name, delta_bytes: 1024, delta_instances: 1})),
       retention: { ...heapCapture.retention, objects: [{
-        class_name: "java.util.HashMap", retained_bytes: 1048, shallow_bytes: 24,
+        class_name: "java.util.HashMap", retained_bytes: 1048, shallow_bytes: 24, retained_classes: [],
         path_to_root: [{class_name: "app.cache.Owner", field_name:"entries"}], root_kind: null,
       }] },
     },
@@ -421,15 +439,21 @@ test("package scope follows the investigation from sampled CPU into heap owners"
 
 test("history compares runs 3 through 5 or only 3 and 5 and keeps missing dominators unknown", async () => {
   const runs = [1,2,3,4,5].map(n => ({run_id: "run-"+n, started_at: run.started_at, status:"PASSED",
-    before_stop_bytes:n*2048, baseline_bytes:1024, classes_truncated:false,
+    before_stop_bytes:n*2048, baseline_bytes:1024, classes_truncated:false, metadata:{}, total_tests:6,
     largest_retainers:n === 4 ? {} : {"app.Cache":n*1024}}));
   const queries = [];
   api.profiles = async () => report(10);
-  api.heapDiagnostics = async () => ({run_id:run.id,report:heapCapture,interpretation:""});
+  api.heapDiagnostics = async () => ({run_id:run.id,report:heapCapture,interpretation:"",holders:[]});
   api.heapTrends = async (_app, _filter, _signal, ids) => {
     queries.push(ids);
+    const signals = ids?.length === 3 ? [{
+      class_name: "app.Cache", growing_runs: 2, delta_bytes_by_run: [65536, 65536, 0],
+      delta_instances_by_run: [1, 1, 0], pattern: "stopped", first_growing_run: 0,
+      median_delta_bytes: 65536, max_delta_bytes: 65536, median_growth_percent: 1,
+    }] : [];
     return {app_name:run.app_name, interpretation:"", run_limit:10, min_growth_bytes:65536, more_runs:false,
-      series:[{source:"test_jvm",runtime:"JVM",signals:[],signals_truncated:false,runs:runs.filter(r => !ids || ids.includes(r.run_id))}]};
+      series:[{source:"test_jvm",runtime:"JVM",signals,signals_truncated:false,
+        comparability:{varying_metadata:{},test_counts:{min:6,max:6}},runs:runs.filter(r => !ids || ids.includes(r.run_id))}]};
   };
   const screen = mount();
   fireEvent.click(screen.getByRole("button", {name:"Memory",exact:true}));
@@ -440,6 +464,7 @@ test("history compares runs 3 through 5 or only 3 and 5 and keeps missing domina
   assert.deepEqual(queries.at(-1), ["run-3","run-4","run-5"]);
   const doms = within(screen.getByRole("region", {name:"Heap dominator history"}));
   assert.ok(screen.getByText("Runs 3–5"));
+  assert.ok(screen.getByText(/Last grew in run 4/));
   assert.match(doms.getByRole("row",{name:/Run 5/}).textContent,/5 KiB\+2 KiB/);
   assert.ok(doms.getByText("Outside reported objects"));
   const intermediate = screen.getByRole("switch", {name:"Include intermediate runs", checked:true});

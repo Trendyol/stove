@@ -62,6 +62,8 @@ impl PostgresBackend {
           runs::started_at,
           runs::status,
           heap_report_column(),
+          diesel::dsl::sql::<diesel::sql_types::Text>("CAST(runs.metadata AS TEXT)"),
+          runs::total_tests,
         ))
         .load(&mut *db)?,
     )
