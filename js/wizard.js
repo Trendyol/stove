@@ -109,9 +109,9 @@
         if (p.get("fw")) s.framework = p.get("fw");
         if (p.get("lang")) s.language = p.get("lang");
         if (p.get("test")) s.test = p.get("test");
-        if (p.get("sys")) s.systems = p.get("sys").split(",").filter(Boolean);
-        if (p.get("mk")) s.mocks = p.get("mk").split(",").filter(Boolean);
-        if (p.get("obs")) s.obs = p.get("obs").split(",").filter(Boolean);
+        if (p.has("sys")) s.systems = p.get("sys").split(",").filter(Boolean);
+        if (p.has("mk")) s.mocks = p.get("mk").split(",").filter(Boolean);
+        if (p.has("obs")) s.obs = p.get("obs").split(",").filter(Boolean);
         if (p.get("br")) s.bridge = p.get("br") === "1";
         if (p.get("kd")) s.keyed = p.get("kd") === "1";
         if (p.get("pkg")) s.pkg = p.get("pkg");
@@ -233,7 +233,9 @@
     testImplementation(platform("com.trendyol:stove-bom:${s.stoveVersion}"))
 
 ${depLines}
-}${test?.gradleSetup ? "\n\n" + test.gradleSetup : ""}`;
+}
+
+${fill(this.data.gradleSetup, { engine: test.engine })}`;
       },
 
       renderStoveConfig() {
@@ -241,15 +243,21 @@ ${depLines}
         const s = this.state;
         const entries = this.activeEntries();
         const runner = this.runnerEntry();
-        const test = this.data.tests[s.test];
-
         const imports = new Set([
           "com.trendyol.stove.system.Stove",
           ...(s.test === "cucumber" ? [
             "io.cucumber.java.BeforeAll",
             "io.cucumber.java.AfterAll",
             "kotlinx.coroutines.runBlocking",
+          ] : s.test === "junit" ? [
+            "com.trendyol.stove.extensions.junit.StoveJUnitExtension",
+            "kotlinx.coroutines.runBlocking",
+            "org.junit.jupiter.api.BeforeAll",
+            "org.junit.jupiter.api.AfterAll",
+            "org.junit.jupiter.api.TestInstance",
+            "org.junit.jupiter.api.extension.ExtendWith",
           ] : [
+            "com.trendyol.stove.extensions.kotest.StoveKotestExtension",
             "io.kotest.core.config.AbstractProjectConfig",
             "io.kotest.core.extensions.Extension",
           ]),
@@ -257,8 +265,7 @@ ${depLines}
         entries.forEach((e) => (e.imports || []).forEach((i) => imports.add(i)));
         (runner?.imports || []).forEach((i) => imports.add(i));
         const bridgeImport = this.bridgeImportForFramework();
-        if (bridgeImport && s.framework !== "spring-boot") imports.add(bridgeImport);
-        if (test.extensionLine) imports.add("com.trendyol.stove.extensions.kotest.StoveKotestExtension");
+        if (s.bridge && bridgeImport && s.framework !== "spring-boot") imports.add(bridgeImport);
         const importBlock = Array.from(imports).sort().map((i) => `import ${i}`).join("\n");
 
         // Provided mode: prefer e.configureProvided over e.configure when available
@@ -276,18 +283,18 @@ ${depLines}
           ? indent(dedent(fill(runner.runner, { pkg: s.pkg })), "      ")
           : "      // configure your application runner here";
 
-        const extensionsLine = test.extensionLine
-          ? `  override val extensions: List<Extension> = listOf(${test.extensionLine})`
-          : "  // JUnit: extend BaseE2ETest in your test classes";
-
-        if (s.test === "cucumber") {
+        if (s.test !== "kotest") {
+          const cucumber = s.test === "cucumber";
+          const declaration = cucumber ? "object StoveConfig" : `@ExtendWith(StoveJUnitExtension::class)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+abstract class BaseE2ETest`;
+          const annotation = cucumber ? "  @JvmStatic\n" : "";
           return `package ${s.pkg}.e2e.setup
 
 ${importBlock}
 
-object StoveConfig {
-  @JvmStatic
-  @BeforeAll
+${declaration} {
+${annotation}  @BeforeAll
   fun start(): Unit = runBlocking {
     Stove().with {
 ${systemBlocks}
@@ -296,8 +303,7 @@ ${runnerBlock}
     }.run()
   }
 
-  @JvmStatic
-  @AfterAll
+${annotation}  @AfterAll
   fun stop() = Stove.stop()
 }`;
         }
@@ -307,7 +313,7 @@ ${runnerBlock}
 ${importBlock}
 
 class StoveConfig : AbstractProjectConfig() {
-${extensionsLine}
+  override val extensions: List<Extension> = listOf(StoveKotestExtension())
 
   override suspend fun beforeProject() {
     Stove().with {
@@ -343,6 +349,11 @@ ${runnerBlock}
           (e.testImports || e.imports || []).forEach((i) => classImports.add(i));
         });
         if (s.bridge && this.bridgeSupportedInJvm()) classImports.add(this.bridgeImportForFramework());
+        if (s.test === "junit") {
+          classImports.add(`${s.pkg}.e2e.setup.BaseE2ETest`);
+          classImports.add("org.junit.jupiter.api.Test");
+          classImports.add("kotlinx.coroutines.runBlocking");
+        }
         if (test.classImport) classImports.add(test.classImport);
         const imp = Array.from(classImports).sort().map((i) => `import ${i}`).join("\n");
 
@@ -536,8 +547,8 @@ ${fill(test.sample, { body })}`;
               </label>
               <label class="sw-card" :class="{ selected: state.test === 'junit' }">
                 <input type="radio" name="test" value="junit" x-model="state.test">
-                <strong>JUnit 5</strong>
-                <p>Uses a <code>BaseE2ETest</code> pattern.</p>
+                <strong>JUnit Jupiter</strong>
+                <p>Starts and stops Stove per concrete test class. Run these classes sequentially.</p>
               </label>
               <label class="sw-card" :class="{ selected: state.test === 'cucumber' }">
                 <input type="radio" name="test" value="cucumber" x-model="state.test">
@@ -660,7 +671,7 @@ ${fill(test.sample, { body })}`;
             </div>
 
             <div class="sw-share">
-              <p>Paste these into your project.</p>
+              <p>Place Kotlin files in <code>src/test-e2e/kotlin</code>. Reuse any existing source set and task, or add the generated wiring and run <code>./gradlew e2eTest</code>.</p>
               <button class="sw-btn primary sw-share-btn"
                       @click="copy(shareUrl(), $event.currentTarget)"
                       :title="shareUrl()">
@@ -679,7 +690,7 @@ ${fill(test.sample, { body })}`;
 
             <div class="sw-output">
               <div class="sw-output-head">
-                <h4>StoveConfig.kt</h4>
+                <h4 x-text="state.test === 'junit' ? 'BaseE2ETest.kt' : 'StoveConfig.kt'"></h4>
                 <button class="sw-copy" @click="copy(renderStoveConfig(), $event.target)">copy</button>
               </div>
               <pre><code class="language-kotlin" x-html="hl(renderStoveConfig(), 'kotlin')"></code></pre>

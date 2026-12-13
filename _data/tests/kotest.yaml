@@ -1,15 +1,13 @@
-"label": |-
-  Kotest (recommended)
-"gradle":
-- |-
-  com.trendyol:stove-extensions-kotest
-"extensionLine": |-
-  StoveKotestExtension()
-"classBase": |-
-  FunSpec
-"classImport": |-
-  io.kotest.core.spec.style.FunSpec
-"sample": |-
+label: Kotest
+engine: kotest
+gradle:
+  - com.trendyol:stove-extensions-kotest
+  - io.kotest:kotest-runner-junit6:6.2.7
+  - io.kotest:kotest-assertions-core:6.2.7
+runtimeGradle:
+  - org.junit.platform:junit-platform-launcher:6.1.3
+classImport: io.kotest.core.spec.style.FunSpec
+sample: |-
   class SampleE2ETest : FunSpec({
     test("end-to-end flow works") {
       stove {

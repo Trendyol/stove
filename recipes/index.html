@@ -3586,17 +3586,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#pattern-of-a-recipe" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Pattern of a recipe
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#want-a-recipe-for-your-flow" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3676,8 +3665,8 @@
 
 
 <h1 id="recipes">Recipes<a class="headerlink" href="#recipes" title="Permanent link">&para;</a></h1>
-<p>End-to-end scenarios that combine multiple systems. Each recipe gives you the Gradle deps, <code>StoveConfig.kt</code>, and a runnable test shape for a real-world flow. Treat package names, ports, and app-specific property keys as values to adapt.</p>
-<p>Recipes complement the <a href="../">Setup Wizard</a> (which composes systems) and the <a href="../Components/">Components reference</a> (which documents each system in isolation).</p>
+<p>End-to-end scenarios that combine multiple systems. Start with the run command in each walkthrough, then adapt the linked test and setup to your application.</p>
+<p>Recipes complement the <a href="../wizard/">Setup Wizard</a> (which composes systems) and the <a href="../Components/">Components reference</a> (which documents each system in isolation).</p>
 <p>Every runnable example and recipe collects <a href="../observability/heap-diagnostics/">heap diagnostics</a> at startup and just before shutdown. The recipes use the Stove libraries from your checkout by default. Start a matching Stove Server, run a suite, then open <strong>Drill Down → This run → Memory</strong>. Choose <strong>Run history → Memory</strong> to see recurring growth across passing and failing runs. Agents can use <code>stove_heap_diagnostics</code> and <code>stove_heap_trends</code> for the same reports.</p>
 <div class="stove-tldr">
 <p><span class="stove-tldr-title">Working source on GitHub</span>
@@ -3688,7 +3677,7 @@ Recipes walk through projects in the Stove repo's <a href="https://github.com/Tr
 <ul>
 <li>
 <p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 20c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2m8-2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2m-9.8-3.2v-.1l.9-1.7h7.4c.7 0 1.4-.4 1.7-1l3.9-7-1.7-1-3.9 7h-7L4.3 2H1v2h2l3.6 7.6L5.2 14c-.1.3-.2.6-.2 1 0 1.1.9 2 2 2h12v-2H7.4c-.1 0-.2-.1-.2-.2M18 2.8l-1.4-1.4-4.8 4.8-2.6-2.6L7.8 5l4 4z"/></svg></span> <strong>Order placement flow</strong></p>
-<p>HTTP POST → Postgres write → WireMock external call → Kafka event published.</p>
+<p>HTTP order → fraud, inventory and payment checks → PostgreSQL → Kafka publication and consumption.</p>
 <p><a href="order-flow/">Walkthrough</a> · <a href="https://github.com/Trendyol/stove/tree/main/recipes/jvm/kotlin-recipes/spring-showcase">source ↗</a></p>
 </li>
 <li>
@@ -3736,17 +3725,6 @@ Recipes walk through projects in the Stove repo's <a href="https://github.com/Tr
 
 </div>
 
-<h2 id="pattern-of-a-recipe">Pattern of a recipe<a class="headerlink" href="#pattern-of-a-recipe" title="Permanent link">&para;</a></h2>
-<p>Every recipe page follows the same review shape:</p>
-<ol>
-<li><strong>What you'll test</strong>. The business flow.</li>
-<li><strong>Systems used</strong>. Links to each system's reference page.</li>
-<li><strong>Gradle dependencies</strong>. Paste-ready.</li>
-<li><strong><code>StoveConfig.kt</code></strong>. Paste-ready.</li>
-<li><strong>The test</strong>. Paste-ready.</li>
-<li><strong>Variations</strong>. Ktor / Micronaut / Quarkus / Go equivalents where relevant.</li>
-<li><strong>Common pitfalls</strong>. What tends to break and how to diagnose it.</li>
-</ol>
 <h2 id="want-a-recipe-for-your-flow">Want a recipe for your flow?<a class="headerlink" href="#want-a-recipe-for-your-flow" title="Permanent link">&para;</a></h2>
 <p>If you have a scenario that's not covered, open an issue with a brief description (systems + the assertion you want to make). Recipes are derived from real test suites, so contributions are welcome.</p>
 

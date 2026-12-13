@@ -3642,12 +3642,13 @@
 
 
 <h1 id="setup-wizard">Setup Wizard<a class="headerlink" href="#setup-wizard" title="Permanent link">&para;</a></h1>
-<p>Answer a few questions and the wizard composes a complete Stove setup for your project:</p>
+<p>Choose your runtime, test framework and systems. The wizard generates a starting point for your project.</p>
 <ul>
-<li>the <strong>Gradle dependencies</strong> to add</li>
-<li>a ready-to-paste <strong><code>StoveConfig.kt</code></strong></li>
-<li>a <strong>sample test</strong> that exercises every system you picked</li>
+<li><strong>Gradle dependencies</strong>, the <code>test-e2e</code> source set and an <code>e2eTest</code> task</li>
+<li><strong><code>StoveConfig.kt</code></strong> for Kotest or Cucumber, or <strong><code>BaseE2ETest.kt</code></strong> for JUnit Jupiter</li>
+<li>a <strong>sample test</strong> with operations for the selected systems</li>
 </ul>
+<p>Reuse existing tasks and source sets if your build already defines them. For a complete HTTP example that starts its own application, follow <a href="../getting-started/">Getting Started</a>.</p>
 <p>Choose <strong>Cucumber / Gherkin</strong> for feature files backed by suspend Kotlin steps.
 The output includes a JUnit Platform suite, Cucumber properties, run-level Stove
 hooks, and an <code>e2eTest</code> Gradle task. Lambda steps extend <code>StoveSteps({ ... })</code> and
