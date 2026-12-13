@@ -11,7 +11,7 @@ resources, runtime classpath, and project configuration.
 ## Dependencies and discovery
 
 Use versions from your project's catalog; the Stove BOM aligns Stove modules.
-The current repository uses Kotest 6.2.6 with the JUnit 6 runner.
+The current repository uses Kotest 6.2.7 with the JUnit 6 runner.
 
 ```kotlin
 dependencies {

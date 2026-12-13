@@ -101,6 +101,7 @@ class TheShowcase :
         // "Now we call our order endpoint"
         // ══════════════════════════════════════════════════════════════
 
+        // --8<-- [start:order-request]
         http {
           postAndExpectBody<OrderResponse>(
             uri = "/api/orders",
@@ -116,12 +117,14 @@ class TheShowcase :
             orderId = response.body().orderId
           }
         }
+        // --8<-- [end:order-request]
 
         // ══════════════════════════════════════════════════════════════
         // SECTION 4: Database - Verify State
         // "Let's check what's actually in the database"
         // ══════════════════════════════════════════════════════════════
 
+        // --8<-- [start:order-row]
         postgresql {
           shouldQuery<OrderRow>(
             query = "SELECT id, user_id, product_id, amount, status FROM orders WHERE user_id = '$userId'",
@@ -144,12 +147,14 @@ class TheShowcase :
             }
           }
         }
+        // --8<-- [end:order-row]
 
         // ══════════════════════════════════════════════════════════════
         // SECTION 5: Kafka - Verify Events Published
         // "And check that the right events were published"
         // ══════════════════════════════════════════════════════════════
 
+        // --8<-- [start:order-events]
         kafka {
           shouldBePublished<OrderCreatedEvent>(10.seconds) {
             actual.userId == userId && actual.productId == productId
@@ -159,6 +164,7 @@ class TheShowcase :
             actual.amount == amount && actual.success
           }
         }
+        // --8<-- [end:order-events]
 
         // ══════════════════════════════════════════════════════════════
         // SECTION 5b: Kafka - Verify Events Consumed + Side Effects

@@ -1,201 +1,93 @@
 # Recipe: Order Placement Flow
 
-Test a complete order placement: client calls `POST /orders`, app validates inventory through a third-party HTTP service, persists the order, then publishes an `OrderCreated` event to Kafka. The test covers four external surfaces: HTTP in, HTTP out, DB state, and Kafka out.
+The [Spring showcase test](https://github.com/Trendyol/stove/blob/main/recipes/jvm/kotlin-recipes/spring-showcase/src/test-e2e/kotlin/com/trendyol/stove/examples/kotlin/spring/e2e/tests/TheShowcase.kt) places an order through `POST /api/orders`. It checks the HTTP response, the PostgreSQL row and the Kafka events, then verifies that the consumer updates the user's statistics. The excerpts below come directly from that test and its setup.
 
-<a class="open-in-wizard" data-sys="http,postgresql,kafka" data-mk="wiremock" data-fw="spring-boot">Open this setup in the wizard</a> · <a href="https://github.com/Trendyol/stove/tree/main/recipes/jvm/kotlin-recipes/spring-showcase" target="_blank">Source on GitHub ↗</a>
+## Run the example
+
+From the root of a Stove checkout with JDK 25 and Docker running, execute the showcase test.
+
+```bash
+cd recipes/jvm
+./gradlew :kotlin-recipes:spring-showcase:e2eTest --tests '*TheShowcase'
+```
+
+Start [Stove Server](../Components/18-dashboard.md) first if you want the dashboard, trace history and [heap diagnostics](../observability/heap-diagnostics.md). The test uses a new user ID each time.
 
 ## Systems used
 
-| Surface | System | Why |
-|---|---|---|
-| HTTP in | [HTTP Client](../Components/05-http.md) | drive the app like a real client |
-| HTTP out | [WireMock](../Components/04-wiremock.md) | mock the inventory service |
-| Persistence | [PostgreSQL](../Components/06-postgresql.md) | verify the order row |
-| Messaging | [Kafka](../Components/02-kafka.md) | assert the `OrderCreated` event |
-
-The showcase also registers [Tracing](../Components/15-tracing.md), [Dashboard](../Components/18-dashboard.md), and [heap diagnostics](../observability/heap-diagnostics.md). The Memory view compares live objects across the whole run.
+| Operation | How the test handles it |
+|---|---|
+| Check fraud | [gRPC Mock](../Components/14-grpc-mock.md) returns a low risk score. |
+| Check inventory and charge the payment | [WireMock](../Components/04-wiremock.md) answers `GET /inventory/{productId}` and `POST /payments/charge`. |
+| Submit the order | The [HTTP client](../Components/05-http.md) expects 201 and a confirmed order. |
+| Verify storage | [PostgreSQL](../Components/06-postgresql.md) returns one order for this user. |
+| Verify messaging | [Kafka](../Components/02-kafka.md) observes `OrderCreatedEvent` and `PaymentProcessedEvent`. |
 
 ## What success looks like
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant Test as Stove test
-    participant App as Your app
-    participant WM as WireMock<br/>(inventory)
+    participant Test
+    participant App
+    participant Fraud as gRPC mock
+    participant WM as WireMock
     participant PG as PostgreSQL
     participant K as Kafka
-    Test->>App: POST /orders
-    App->>WM: GET /inventory/item-1
-    WM-->>App: 200 {inStock:true}
-    App->>PG: INSERT orders
-    App->>K: publish OrderCreated
-    App-->>Test: 201 {id, status}
-    Test->>PG: SELECT FROM orders ✓
-    Test->>K: shouldBePublished<OrderCreated> ✓
+    Test->>App: POST /api/orders
+    App->>Fraud: CheckFraud
+    Fraud-->>App: Low risk
+    App->>WM: GET /inventory/{productId}
+    WM-->>App: Available
+    App->>WM: POST /payments/charge
+    WM-->>App: Payment successful
+    App->>PG: Save confirmed order
+    App->>K: Publish order and payment events
+    App-->>Test: 201 CONFIRMED
+    Test->>PG: Check the order for this user
+    Test->>Test: Check observed Kafka events
 ```
 
 ## Gradle dependencies
 
+The [showcase build](https://github.com/Trendyol/stove/blob/main/recipes/jvm/kotlin-recipes/spring-showcase/build.gradle.kts) uses the checkout's `stoveLibs` catalog and shared test conventions. For an independent project, use the [published BOM and test task](../getting-started.md#add-the-minimum-dependencies).
+
 ```kotlin
-plugins {
-    id("com.trendyol.stove") version "$stoveVersion"
-}
-
-stove {
-    tracing {}
-    serviceName.set("order-service")
-    testTaskNames.set(listOf("e2eTest"))
-}
-
-dependencies {
-    testImplementation(platform("com.trendyol:stove-bom:$stoveVersion"))
-    testImplementation("com.trendyol:stove")
-    testImplementation("com.trendyol:stove-spring")
-    testImplementation("com.trendyol:stove-extensions-kotest")
-    testImplementation("com.trendyol:stove-http")
-    testImplementation("com.trendyol:stove-postgres")
-    testImplementation("com.trendyol:stove-kafka")
-    testImplementation("com.trendyol:stove-wiremock")
-    testImplementation("com.trendyol:stove-tracing")
-    testImplementation("com.trendyol:stove-dashboard")
-}
+--8<-- "recipes/jvm/kotlin-recipes/spring-showcase/build.gradle.kts:order-dependencies"
 ```
 
 ## `StoveConfig.kt`
 
+[StoveConfig.kt](https://github.com/Trendyol/stove/blob/main/recipes/jvm/kotlin-recipes/spring-showcase/src/test-e2e/kotlin/com/trendyol/stove/examples/kotlin/spring/e2e/setup/StoveConfig.kt) registers systems before the Spring runner. WireMock supplies the inventory and payment URLs. Both database clients point to the same PostgreSQL instance. The standalone Kafka integration passes its interceptor class to the application's producer and consumer.
+
 ```kotlin
-package com.yourcompany.orders.e2e.setup
-
-import com.trendyol.stove.system.Stove
-import com.trendyol.stove.http.HttpClientSystemOptions
-import com.trendyol.stove.http.httpClient
-import com.trendyol.stove.dashboard.*
-import com.trendyol.stove.postgres.*
-import com.trendyol.stove.kafka.*
-import com.trendyol.stove.serialization.StoveSerde
-import com.trendyol.stove.spring.*
-import io.kotest.core.config.AbstractProjectConfig
-import com.trendyol.stove.extensions.kotest.StoveKotestExtension
-import com.trendyol.stove.tracing.tracing
-import com.trendyol.stove.wiremock.*
-import io.kotest.core.extensions.Extension
-
-class StoveConfig : AbstractProjectConfig() {
-    override val extensions: List<Extension> = listOf(StoveKotestExtension())
-
-    override suspend fun beforeProject() {
-        Stove().with {
-            httpClient { HttpClientSystemOptions(baseUrl = "http://localhost:8080") }
-
-            tracing { enableSpanReceiver() }
-            dashboard { DashboardSystemOptions(appName = "order-service") }
-            heapDiagnostics()
-
-            wiremock {
-                WireMockSystemOptions(
-                    port = 0,
-                    configureExposedConfiguration = { cfg ->
-                        listOf("clients.inventory.url=${cfg.baseUrl}")
-                    }
-                )
-            }
-
-            postgresql {
-                PostgresqlOptions(
-                    databaseName = "orders",
-                    configureExposedConfiguration = { cfg ->
-                        listOf(
-                            "spring.datasource.url=${cfg.jdbcUrl}",
-                            "spring.datasource.username=${cfg.username}",
-                            "spring.datasource.password=${cfg.password}"
-                        )
-                    }
-                )
-            }
-
-            kafka {
-                KafkaSystemOptions(
-                    serde = StoveSerde.jackson.anyByteArraySerde(),
-                    configureExposedConfiguration = { cfg ->
-                        listOf(
-                            "spring.kafka.bootstrap-servers=${cfg.bootstrapServers}",
-                            "spring.kafka.producer.properties.interceptor.classes=${cfg.interceptorClass}",
-                            "spring.kafka.consumer.properties.interceptor.classes=${cfg.interceptorClass}"
-                        )
-                    }
-                )
-            }
-
-            springBoot(
-                runner = { params ->
-                    com.yourcompany.orders.run(params) {
-                        addTestDependencies {
-                            bean { StoveSerde.jackson.anyByteArraySerde() }
-                        }
-                    }
-                },
-                withParameters = listOf("server.port=8080")
-            )
-        }.run()
-    }
-
-    override suspend fun afterProject() = Stove.stop()
-}
+--8<-- "recipes/jvm/kotlin-recipes/spring-showcase/src/test-e2e/kotlin/com/trendyol/stove/examples/kotlin/spring/e2e/setup/StoveConfig.kt:order-systems"
 ```
 
 ## The test
 
+[TheShowcase.kt](https://github.com/Trendyol/stove/blob/main/recipes/jvm/kotlin-recipes/spring-showcase/src/test-e2e/kotlin/com/trendyol/stove/examples/kotlin/spring/e2e/tests/TheShowcase.kt) stubs fraud detection, inventory and payment before making this request inside `stove { }`. The response supplies the order ID for later checks.
+
 ```kotlin
-class OrderFlowE2ETest : FunSpec({
-  test("POST /orders creates row and publishes OrderCreated") {
-    val userId = "user-${UUID.randomUUID()}"
-    val itemId = "item-1"
+--8<-- "recipes/jvm/kotlin-recipes/spring-showcase/src/test-e2e/kotlin/com/trendyol/stove/examples/kotlin/spring/e2e/tests/TheShowcase.kt:order-request"
+```
 
-    stove {
-      wiremock {
-        mockGet(
-          url = "/inventory/$itemId",
-          statusCode = 200,
-          responseBody = InventoryResponse(inStock = true).some()
-        )
-      }
+Query by the unique user ID so existing orders from other tests cannot satisfy the assertion.
 
-      http {
-        postAndExpectBody<OrderResponse>(
-          uri = "/orders",
-          body = CreateOrderRequest(userId, itemId, quantity = 1).some()
-        ) { response ->
-          response.status shouldBe 201
-          response.body().orElseThrow().status shouldBe "CREATED"
-        }
-      }
+```kotlin
+--8<-- "recipes/jvm/kotlin-recipes/spring-showcase/src/test-e2e/kotlin/com/trendyol/stove/examples/kotlin/spring/e2e/tests/TheShowcase.kt:order-row"
+```
 
-      postgresql {
-        shouldQuery<OrderRow>(
-          query = "SELECT id, user_id, status FROM orders WHERE user_id = '$userId'",
-          mapper = { row -> OrderRow(row.string("id"), row.string("user_id"), row.string("status")) }
-        ) { rows ->
-          rows shouldHaveSize 1
-          rows.first().status shouldBe "CREATED"
-        }
-      }
+Check publication separately from [consumption](../Components/02-kafka.md#prove-the-application-consumed-a-message). The rest of the test checks the consumer and its effect on `user_order_statistics`.
 
-      kafka {
-        shouldBePublished<OrderCreated> {
-          actual.userId == userId && actual.itemId == itemId
-        }
-      }
-    }
-  }
-})
+```kotlin
+--8<-- "recipes/jvm/kotlin-recipes/spring-showcase/src/test-e2e/kotlin/com/trendyol/stove/examples/kotlin/spring/e2e/tests/TheShowcase.kt:order-events"
 ```
 
 ## Variations
 
 === "Ktor"
 
-    Replace the runner block and keep the same system registrations:
+    Adapt the exposed property names to your application and use a non-blocking runner.
 
     ```kotlin
     ktor(
@@ -241,13 +133,13 @@ class OrderFlowE2ETest : FunSpec({
 ## Common pitfalls
 
 !!! warning "Kafka assertion times out"
-    Default Kafka client settings are tuned for throughput, not test speed. Set `linger.ms=0`, `batch.size=1`, `auto-offset-reset=earliest`. See [Kafka test-friendly settings](../Components/02-kafka.md).
+    Check the topic, event predicate and [interceptor wiring](../Components/02-kafka.md#bridge-interceptor-required) before increasing timeouts.
 
 !!! warning "WireMock stub never matches"
-    Your app's external URL must point to WireMock. Use the `configureExposedConfiguration` lambda to inject `clients.inventory.url=${cfg.baseUrl}` and verify the app reads that property.
+    Your app's external URL must point to WireMock. Use the `configureExposedConfiguration` lambda to inject `external-apis.inventory.url=${cfg.baseUrl}` and verify the app reads that property.
 
 !!! warning "Database row not found"
-    Confirm the table name matches your migrations. If you use Flyway, register migrations in `PostgresqlOptions.migrations { register<InitialMigration>() }`.
+    Confirm the table name matches your migrations. The showcase registers `OrderExampleInitialMigration` on its PostgreSQL options.
 
 !!! tip "Diagnosing failures"
     With tracing and dashboard configured, a failure can show the call chain and timeline. See [When a test fails](../observability/when-it-fails.md).

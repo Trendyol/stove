@@ -6,44 +6,53 @@ hide:
 
 <div class="stove-hero" markdown="0">
   <div class="stove-hero-text">
-    <span class="stove-hero-kicker">End-to-end testing against the runtime</span>
-    <h1>Boot the app.<br/>Verify the flow.</h1>
-    <p>Stove starts the application under test, wires the dependencies it talks to, and lets you assert the complete flow in one Kotlin DSL. Postgres, Kafka, Redis, gRPC, WireMock, tracing, and more. JVM-first. Polyglot-ready.</p>
+    <span class="stove-hero-kicker">End-to-end testing in Kotlin</span>
+    <h1>Test your application and its dependencies together.</h1>
+    <p>Start your application, connect its databases and brokers, mock external services and verify the whole flow in one test.</p>
+    <p>Run JVM apps in the test process, launch an executable or container in any language, or test an existing deployment.</p>
     <div class="stove-hero-actions">
-      <a class="stove-btn primary" href="#setup-wizard">✨ Launch the wizard</a>
-      <a class="stove-btn" href="getting-started/">Getting started</a>
-      <a class="stove-btn" href="recipes/">Recipes</a>
+      <a class="stove-btn primary" href="getting-started/">Run your first test</a>
+      <a class="stove-btn" href="#setup-wizard">Setup wizard</a>
+      <a class="stove-btn" href="recipes/order-flow/">Full order test</a>
       <a class="stove-btn" href="https://github.com/Trendyol/stove">GitHub →</a>
     </div>
   </div>
   <div class="stove-term">
-<span class="stove-term-body"><span class="c">// boot real app + real deps, assert real behavior</span>
+<span class="stove-term-body"><span class="c">// Spring showcase excerpt</span>
 <span class="f">stove</span> {
   <span class="f">http</span> {
-    <span class="f">post</span>&lt;<span class="f">OrderResponse</span>&gt;(<span class="s">"/orders"</span>, body) {
-      <span class="f">it</span>.<span class="f">status</span> <span class="k">shouldBe</span> <span class="n">201</span>
-    }
-  }
-  <span class="f">postgresql</span> {
-    <span class="f">shouldQuery</span>&lt;<span class="f">OrderRow</span>&gt;(
-      query = <span class="s">"SELECT * FROM orders"</span>,
-      mapper = { row -> <span class="f">OrderRow</span>(row.string(<span class="s">"id"</span>)) }
-    ) {
-      <span class="f">it</span>.<span class="f">size</span> <span class="k">shouldBe</span> <span class="n">1</span>
+    <span class="f">postAndExpectBody</span>&lt;OrderResponse&gt;(
+      uri = <span class="s">"/api/orders"</span>,
+      body = CreateOrderRequest(
+        userId, productId, amount
+      ).some()
+    ) { response -&gt;
+      response.status <span class="k">shouldBe</span> <span class="n">201</span>
+      response.body().status <span class="k">shouldBe</span> <span class="s">"CONFIRMED"</span>
     }
   }
   <span class="f">kafka</span> {
-    <span class="f">shouldBePublished</span>&lt;<span class="f">OrderCreated</span>&gt; {
-      <span class="f">actual</span>.<span class="f">userId</span> == <span class="f">userId</span>
+    <span class="f">shouldBePublished</span>&lt;OrderCreatedEvent&gt;(<span class="n">10</span>.seconds) {
+      actual.userId == userId &amp;&amp;
+        actual.productId == productId
     }
   }
 }<span class="blink"></span></span></div>
 </div>
 
-<div class="stove-tldr" markdown>
-<span class="stove-tldr-title">In 30 seconds</span>
-Stove registers the systems your app depends on, then registers one AUT runner. A system is a dependency, client, mock, or observability module such as HTTP, PostgreSQL, Kafka, WireMock, tracing, or dashboard. An AUT runner starts the app through a framework, process, or container runner, or targets an already-running app with `providedApplication()`. For framework/process/container runners, Stove passes generated connection details before the app starts; provided applications must already be configured externally. When a test fails, the failure report adds a timeline and system snapshots to the stack trace.
-</div>
+## Find your task
+
+| I want to… | Start here |
+|---|---|
+| Run an existing test | [Spring order flow](recipes/order-flow.md#run-the-example) or [Ktor with Cucumber](testing-styles/cucumber.md#run-the-example) |
+| Add Stove to my project | [Getting Started](getting-started.md) · [Choose a test framework](testing-styles/index.md) |
+| Test a deployed service | [Provided application](Components/19-provided-application.md) |
+| Use a database I already run | [Provided instances](Components/11-provided-instances.md) |
+| Prove my app consumed a message | [Kafka observation and assertions](Components/02-kafka.md#prove-the-application-consumed-a-message) |
+| Stub an HTTP service and verify calls | [WireMock](Components/04-wiremock.md#reuse-a-request-for-stubbing-and-verification) |
+| Access an application bean | [Bridge](Components/10-bridge.md#setup) |
+| Investigate a failed test | [Read the failure report](observability/when-it-fails.md) |
+| Let a coding agent inspect a run | [Install the skill](agent-setup.md) · [Connect MCP](Components/21-mcp.md#connect-an-agent) |
 
 ## What you actually get
 
@@ -60,8 +69,8 @@ Stove registers the systems your app depends on, then registers one AUT runner. 
   </div>
   <div class="stove-ribbon-item">
     <div class="icon">🌐</div>
-    <strong>Polyglot AUT</strong>
-    <p>Spring, Ktor, Micronaut, and Quarkus runners, plus Go, Python, Rust, Node, and other apps through process or container mode.</p>
+    <strong>Application runners</strong>
+    <p>Run Spring, Ktor, Micronaut or Quarkus in the JVM. Launch Go, Python, Rust or Node applications as processes or containers.</p>
   </div>
   <div class="stove-ribbon-item">
     <div class="icon">🛰️</div>
@@ -88,7 +97,7 @@ The demo runs in your browser with fictional test data. Switch applications and 
 
 ## <a id="setup-wizard"></a>Setup wizard
 
-Pick runtime, framework, systems, mocks, and observability. The wizard composes version-aligned Gradle dependencies, `StoveConfig.kt`, and a sample test that exercises the selected systems. State syncs to the URL; share or bookmark presets.
+Pick runtime, framework, systems, mocks, and observability. The wizard generates Gradle wiring, lifecycle callbacks and a sample test. Adapt the application entrypoint, properties and domain types before running it. Bookmark the URL to reuse your selections.
 
 <div id="stove-wizard" markdown="0">
   <noscript>
@@ -135,7 +144,7 @@ JVM frameworks solve application startup well, but e2e suites still need the sam
 ## Building from source
 
 ```shell
-# requires JDK 17+ and Docker
+# requires JDK 25 and Docker
 ./gradlew build
 ```
 

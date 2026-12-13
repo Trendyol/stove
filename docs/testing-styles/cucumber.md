@@ -6,7 +6,7 @@ instance, scenario identity, and trace through suspensions and child coroutines.
 
 !!! info "Incubating in 0.28.0"
     The adapter is published as `com.trendyol:stove-extensions-cucumber` in 0.28.0
-    and remains incubating. The example is verified with Cucumber **8.0.4** and
+    and remains incubating. The example is verified with Cucumber **8.1.0** and
     JUnit Platform **6.1.3**.
 
 ## Run the example
@@ -51,10 +51,10 @@ For a project using published artifacts, the dependency block is:
 
 ```kotlin
 dependencies {
-  testImplementation(platform("com.trendyol:stove-bom:0.28.0"))
+  testImplementation(platform("com.trendyol:stove-bom:0.29.3"))
   testImplementation("com.trendyol:stove-extensions-cucumber")
   // Add the Stove runner and systems used by your application.
-  testImplementation("io.cucumber:cucumber-junit-platform-engine:8.0.4")
+  testImplementation("io.cucumber:cucumber-junit-platform-engine:8.1.0")
   testImplementation("org.junit.platform:junit-platform-suite:6.1.3")
   testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
 }

@@ -1,77 +1,257 @@
 # Getting Started
 
-Boot the application under test with the dependencies it actually talks to. These five steps show the minimum wiring,
-where Stove takes over the runtime lifecycle, and how to verify the setup before adding more systems.
+Run a Ktor application in the test JVM, send `GET /hello`, and check the response. Stove starts and stops the application. This example needs no Docker, external service, or Stove Server.
 
-Terminology used below: **AUT** means application under test; a **system** is a Stove module registered in
-`Stove().with { ... }`, such as HTTP, PostgreSQL, Kafka, WireMock, tracing, or dashboard; an **AUT runner** registers
-how Stove starts or targets the app; **provided** means Stove connects to existing infrastructure instead of starting a
-Testcontainer; **bridge** means optional DI-container access for supported JVM frameworks.
-
-<div class="stove-tldr" markdown>
-<span class="stove-tldr-title">If you'd rather click</span>
-The [Setup Wizard](wizard.md) generates the dependency block, `StoveConfig.kt`, and a runnable sample test from your selections. This page is the manual path and explains the lifecycle behind the generated code.
-</div>
+**Already have an application?** Choose [Spring Boot](frameworks/spring-boot.md), [Ktor](frameworks/ktor.md), [Micronaut](frameworks/micronaut.md), [Quarkus](frameworks/quarkus.md), [a separate process](other-languages/index.md), [a container](Components/22-container.md), or [an existing deployment](Components/19-provided-application.md). The [setup wizard](wizard.md) generates a starting point for your stack.
 
 ## Prerequisites
 
-<div class="stove-ribbon" markdown="0">
-  <div class="stove-ribbon-item">
-    <div class="icon">☕</div>
-    <strong>JDK 17+</strong>
-    <p>Required for Stove and all starters.</p>
-  </div>
-  <div class="stove-ribbon-item">
-    <div class="icon">🐳</div>
-    <strong>Docker</strong>
-    <p>For Testcontainers (default). Skip if you use <a href="../Components/11-provided-instances/">Provided Instances</a>.</p>
-  </div>
-  <div class="stove-ribbon-item">
-    <div class="icon">📦</div>
-    <strong>Gradle (recommended)</strong>
-    <p>Examples use Gradle Kotlin DSL. Maven works for deps; the <code>stove</code> plugin needs Gradle.</p>
-  </div>
-  <div class="stove-ribbon-item">
-    <div class="icon">🧪</div>
-    <strong>Kotest, JUnit Jupiter, or Cucumber</strong>
-    <p>Choose a <a href="../testing-styles/">testing style</a>. Cucumber support is incubating.</p>
-  </div>
-</div>
+Use a Kotlin/JVM project with a Gradle wrapper. The walkthrough uses JDK 25 and Gradle 9.9.3. Stove supports consumers on JDK 17+ subject to the requirements of your stack. Start in a directory with a `settings.gradle.kts` containing `rootProject.name = "greeting"`.
 
-!!! tip "IDE setup"
-    IntelliJ IDEA + the Kotest plugin = run buttons on every `test {}` block. Worth installing on day one.
-
-For framework-specific discovery and lifecycle setup, see [Testing Styles](testing-styles/index.md). The quick start below shows Kotest and Jupiter; the [Cucumber guide](testing-styles/cucumber.md) walks through feature files and suspend steps.
+Pick **Kotest** or **JUnit Jupiter** and follow the same tab throughout. For Gherkin, follow the [runnable Cucumber example](testing-styles/cucumber.md#run-the-example).
 
 ## The five steps
 
-<ol class="stove-timeline" markdown="block">
-<li markdown="block">
-
-<span class="stove-step-tag">deps</span>
 ### Add the minimum dependencies
 
-Start with the smallest set that proves the wiring works: BOM + core + one AUT runner + one test extension + `stove-http`. Add database, messaging, mocks, and observability modules only when the app actually uses them.
+Use this `build.gradle.kts` in the sample project. It creates a dedicated [test source set](best-practices.md#use-dedicated-source-set-for-e2e-tests) and the `e2eTest` task. In an existing project, reuse its test task, Kotlin version and aligned dependencies. The Stove BOM manages the Stove modules.
 
-!!! tip "Gradle recommended"
-    All examples use Gradle (Kotlin DSL). Maven works for Stove dependencies; the **`stove`** Gradle plugin is the easiest path to OTel tracing and is the recommended setup for observability.
+=== "Kotest"
+
+    ```kotlin
+    plugins { kotlin("jvm") version "2.5.0" }
+
+    repositories { mavenCentral() }
+
+    dependencies {
+        implementation("io.ktor:ktor-server-cio:3.6.2")
+        testImplementation(platform("com.trendyol:stove-bom:0.29.3"))
+
+        testImplementation("com.trendyol:stove")
+        testImplementation("com.trendyol:stove-http")
+        testImplementation("com.trendyol:stove-ktor")
+        testImplementation("com.trendyol:stove-extensions-kotest")
+        testImplementation("io.kotest:kotest-runner-junit6:6.2.7")
+        testImplementation("io.kotest:kotest-assertions-core:6.2.7")
+        testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
+    }
+
+    val e2eSourceSet = sourceSets.create("test-e2e") {
+        compileClasspath += sourceSets.main.get().output
+        runtimeClasspath += sourceSets.main.get().output
+    }
+    configurations[e2eSourceSet.implementationConfigurationName]
+        .extendsFrom(configurations.testImplementation.get())
+    configurations[e2eSourceSet.runtimeOnlyConfigurationName]
+        .extendsFrom(configurations.testRuntimeOnly.get())
+
+    tasks.register<Test>("e2eTest") {
+        testClassesDirs = e2eSourceSet.output.classesDirs
+        classpath = e2eSourceSet.runtimeClasspath
+        useJUnitPlatform { includeEngines("kotest") }
+    }
+    ```
+
+=== "JUnit Jupiter"
+
+    ```kotlin
+    plugins { kotlin("jvm") version "2.5.0" }
+
+    repositories { mavenCentral() }
+
+    dependencies {
+        implementation("io.ktor:ktor-server-cio:3.6.2")
+        testImplementation(platform("com.trendyol:stove-bom:0.29.3"))
+
+        testImplementation("com.trendyol:stove")
+        testImplementation("com.trendyol:stove-http")
+        testImplementation("com.trendyol:stove-ktor")
+        testImplementation("com.trendyol:stove-extensions-junit")
+        testImplementation("org.junit.jupiter:junit-jupiter-api:6.1.3")
+        testImplementation("io.kotest:kotest-assertions-core:6.2.7")
+        testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:6.1.3")
+        testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
+    }
+
+    val e2eSourceSet = sourceSets.create("test-e2e") {
+        compileClasspath += sourceSets.main.get().output
+        runtimeClasspath += sourceSets.main.get().output
+    }
+    configurations[e2eSourceSet.implementationConfigurationName]
+        .extendsFrom(configurations.testImplementation.get())
+    configurations[e2eSourceSet.runtimeOnlyConfigurationName]
+        .extendsFrom(configurations.testRuntimeOnly.get())
+
+    tasks.register<Test>("e2eTest") {
+        testClassesDirs = e2eSourceSet.output.classesDirs
+        classpath = e2eSourceSet.runtimeClasspath
+        useJUnitPlatform { includeEngines("junit-jupiter") }
+    }
+    ```
+
+### Expose a reusable entrypoint
+
+Create [`src/main/kotlin/example/Greeting.kt`](https://github.com/Trendyol/stove/blob/main/scripts/tests/Greeting.kt). Stove passes the configured port to the runner. Starting Ktor with `wait = false` lets the test proceed while the server listens.
 
 ```kotlin
-val stoveVersion = "<stove-version>"
-
-dependencies {
-    testImplementation(platform("com.trendyol:stove-bom:$stoveVersion"))
-    testImplementation("com.trendyol:stove")
-    testImplementation("com.trendyol:stove-spring")            // or -ktor / -micronaut / -quarkus
-    testImplementation("com.trendyol:stove-extensions-kotest") // or -extensions-junit
-    testImplementation("com.trendyol:stove-http")
-}
+--8<-- "scripts/tests/Greeting.kt"
 ```
 
-!!! info "Version alignment"
-    Keep the BOM, every `com.trendyol:stove-*`, and `stove-server` (if you use the dashboard) on the same version. Check [Releases](https://github.com/Trendyol/stove/releases).
+<a id="step-3-create-test-configuration"></a>
+<a id="configure-stove-once-per-suite"></a>
+### Configure startup and teardown
 
-Systems are á-la-carte. Each dependency adds one DSL block and, when needed, one options object for container/provided runtime configuration:
+Register systems before the application runner. Here the only system is the HTTP client. The reporting extension records test activity. The lifecycle callbacks own startup and teardown.
+
+=== "Kotest"
+
+    Kotest starts Stove once per project. For discovery, create `src/test-e2e/resources/kotest.properties`.
+
+    ```properties
+    kotest.framework.config.fqn=example.e2e.setup.StoveConfig
+    ```
+
+    Create `src/test-e2e/kotlin/example/e2e/setup/StoveConfig.kt`.
+
+    ```kotlin
+    package example.e2e.setup
+
+    import com.trendyol.stove.extensions.kotest.StoveKotestExtension
+    import com.trendyol.stove.http.HttpClientSystemOptions
+    import com.trendyol.stove.http.httpClient
+    import com.trendyol.stove.ktor.ktor
+    import com.trendyol.stove.system.Stove
+    import io.kotest.core.config.AbstractProjectConfig
+    import io.kotest.core.extensions.Extension
+
+    class StoveConfig : AbstractProjectConfig() {
+      override val extensions: List<Extension> = listOf(StoveKotestExtension())
+
+      override suspend fun beforeProject() {
+        Stove().with {
+          httpClient {
+            HttpClientSystemOptions(baseUrl = "http://localhost:8080")
+          }
+
+          ktor(
+            runner = { params -> example.run(params, wait = false) },
+            withParameters = listOf("server.port=8080")
+          )
+        }.run()
+      }
+
+      override suspend fun afterProject() = Stove.stop()
+    }
+    ```
+
+=== "JUnit Jupiter"
+
+    Jupiter runs these callbacks once per concrete subclass. Keep classes that share Stove sequential, or use your existing suite-wide lifecycle. Create `src/test-e2e/kotlin/example/e2e/setup/BaseE2ETest.kt`.
+
+    ```kotlin
+    package example.e2e.setup
+
+    import com.trendyol.stove.extensions.junit.StoveJUnitExtension
+    import com.trendyol.stove.http.HttpClientSystemOptions
+    import com.trendyol.stove.http.httpClient
+    import com.trendyol.stove.ktor.ktor
+    import com.trendyol.stove.system.Stove
+    import kotlinx.coroutines.runBlocking
+    import org.junit.jupiter.api.AfterAll
+    import org.junit.jupiter.api.BeforeAll
+    import org.junit.jupiter.api.TestInstance
+    import org.junit.jupiter.api.extension.ExtendWith
+
+    @ExtendWith(StoveJUnitExtension::class)
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    abstract class BaseE2ETest {
+      @BeforeAll
+      fun start(): Unit = runBlocking {
+        Stove().with {
+          httpClient {
+            HttpClientSystemOptions(baseUrl = "http://localhost:8080")
+          }
+
+          ktor(
+            runner = { params -> example.run(params, wait = false) },
+            withParameters = listOf("server.port=8080")
+          )
+        }.run()
+      }
+
+      @AfterAll
+      fun stop() = Stove.stop()
+    }
+    ```
+
+### Write the first assertion
+
+Create `src/test-e2e/kotlin/example/e2e/tests/SampleE2ETest.kt`.
+
+=== "Kotest"
+
+    ```kotlin
+    package example.e2e.tests
+
+    import com.trendyol.stove.http.http
+    import com.trendyol.stove.system.stove
+    import io.kotest.core.spec.style.FunSpec
+    import io.kotest.matchers.shouldBe
+    import io.kotest.matchers.string.shouldContain
+
+    class SampleE2ETest : FunSpec({
+      test("end-to-end flow works") {
+        stove {
+          http {
+            get<String>("/hello") { body ->
+              body shouldContain "hello"
+            }
+          }
+        }
+      }
+    })
+    ```
+
+=== "JUnit Jupiter"
+
+    ```kotlin
+    package example.e2e.tests
+
+    import com.trendyol.stove.http.http
+    import com.trendyol.stove.system.stove
+    import example.e2e.setup.BaseE2ETest
+    import io.kotest.matchers.shouldBe
+    import io.kotest.matchers.string.shouldContain
+    import kotlinx.coroutines.runBlocking
+    import org.junit.jupiter.api.Test
+
+    class SampleE2ETest : BaseE2ETest() {
+      @Test
+      fun `end-to-end flow works`(): Unit = runBlocking {
+        stove {
+          http {
+            get<String>("/hello") { body ->
+              body shouldContain "hello"
+            }
+          }
+        }
+      }
+    }
+    ```
+
+Run the test with port 8080 free.
+
+```bash
+./gradlew e2eTest
+```
+
+Expect one passing test in `build/reports/tests/e2eTest/index.html`. If Gradle finds no tests, check the [test engine and discovery settings](testing-styles/index.md) and the resource paths above.
+
+### Add the systems your app actually uses
+
+Use `configureExposedConfiguration` for runtime values such as a container port or a mock URL. Use `withParameters` for static settings like `server.port=8080`. An [already running application](Components/19-provided-application.md) needs its configuration supplied externally.
+
+Add only the modules your test needs. Choose one Kafka integration per classpath.
 
 | Module | Use for |
 |---|---|
@@ -80,6 +260,10 @@ Systems are á-la-carte. Each dependency adds one DSL block and, when needed, on
 | `stove-wiremock`, `stove-grpc-mock` | external surface mocks |
 | `stove-grpc` | gRPC client |
 | `stove-tracing`, `stove-dashboard` | observability |
+
+Docker is required for Testcontainers. To reuse existing infrastructure, see [provided instances](Components/11-provided-instances.md). The [Spring order walkthrough](recipes/order-flow.md) shows the runner, dependency wiring, and assertions together.
+
+## Optional Gradle plugin
 
 The unified Gradle plugin is available from 0.29.0. Applying it alone attaches no agents and generates no code. Choose any combination in one Gradle `stove { ... }` block:
 
@@ -95,7 +279,7 @@ The unified Gradle plugin is available from 0.29.0. Applying it alone attaches n
     `stove-tracing` is wired by the **`com.trendyol.stove`** Gradle plugin. For in-process JVM applications launched by Stove, it attaches the OpenTelemetry Java agent to your test JVM, starts an OTLP gRPC receiver, and exposes the endpoint to your AUT without application-code changes.
 
     ```kotlin
-    plugins { id("com.trendyol.stove") version "$stoveVersion" }
+    plugins { id("com.trendyol.stove") version "0.29.3" }
 
     stove {
         tracing {}
@@ -105,299 +289,6 @@ The unified Gradle plugin is available from 0.29.0. Applying it alone attaches n
     ```
 
     Failures then come with a full call chain inside your app. See [Tracing](Components/15-tracing.md) and [When a test fails](observability/when-it-fails.md).
-
-</li>
-<li markdown="block">
-
-<span class="stove-step-tag">app</span>
-### Expose a reusable entrypoint
-
-Stove boots your app from tests. Extract startup into a reusable `run(args)` function so production `main` and the Stove runner execute the same startup path.
-
-=== "Spring Boot"
-
-    ```kotlin
-    @SpringBootApplication
-    class MyApplication
-
-    fun main(args: Array<String>) = run(args)
-
-    fun run(
-        args: Array<String>,
-        init: SpringApplication.() -> Unit = {}
-    ): ConfigurableApplicationContext =
-        runApplication<MyApplication>(*args, init = init)
-    ```
-
-=== "Ktor (Koin)"
-
-    ```kotlin
-    object MyApp {
-        @JvmStatic fun main(args: Array<String>) = run(args)
-
-        fun run(
-            args: Array<String>,
-            wait: Boolean = true,
-            testModules: List<Module> = emptyList()
-        ): Application = embeddedServer(Netty, port = args.getPort()) {
-            install(Koin) { modules(appModule, *testModules.toTypedArray()) }
-            configureRouting()
-        }.start(wait = wait).application
-    }
-    ```
-
-=== "Ktor (Ktor-DI)"
-
-    ```kotlin
-    object MyApp {
-        @JvmStatic fun main(args: Array<String>) = run(args)
-
-        fun run(
-            args: Array<String>,
-            wait: Boolean = true,
-            testDependencies: (DependencyRegistrar.() -> Unit)? = null
-        ): Application = embeddedServer(Netty, port = args.getPort()) {
-            install(DI) {
-                dependencies {
-                    provide<MyService> { MyServiceImpl() }
-                    testDependencies?.invoke(this)
-                }
-            }
-            configureRouting()
-        }.start(wait = wait).application
-    }
-    ```
-
-=== "Micronaut"
-
-    ```kotlin
-    fun main(args: Array<String>) = run(args)
-
-    fun run(
-        args: Array<String>,
-        init: ApplicationContext.() -> Unit = {}
-    ): ApplicationContext = ApplicationContext.builder()
-        .args(*args)
-        .build()
-        .also(init)
-        .start()
-        .also { ctx ->
-            ctx.findBean(EmbeddedApplication::class.java).ifPresent { app ->
-                if (!app.isRunning) app.start()
-            }
-        }
-    ```
-
-=== "Quarkus"
-
-    ```kotlin
-    @QuarkusMain
-    object QuarkusMainApp {
-        @JvmStatic fun main(args: Array<String>) { Quarkus.run(*args) }
-    }
-    ```
-
-    Stove detects Quarkus startup automatically, including applications without HTTP. See the [Quarkus guide](frameworks/quarkus.md) for full details.
-
-</li>
-<li markdown="block">
-
-<span class="stove-step-tag">config</span>
-<a id="step-3-create-test-configuration"></a>
-### Configure Stove once per suite
-
-Put e2e tests in a dedicated `src/test-e2e/` source set ([why](best-practices.md#use-dedicated-source-set-for-e2e-tests)). `AbstractProjectConfig.beforeProject()` runs once for the entire suite. Register the systems your app talks to, then register one AUT runner last, and tear Stove down in `afterProject()`.
-
-At runtime, `Stove().with { ... }.run()` starts registered systems, collects their exposed configuration, starts the application under test with those properties/arguments, and leaves the suite ready for test bodies to call `stove { ... }`. `Stove.stop()` in `afterProject()` tears down the application and systems.
-
-!!! note "System-derived config vs static runner parameters"
-    Use `configureExposedConfiguration` for values Stove only knows at runtime: container host/port, generated credentials, WireMock base URL, Kafka bootstrap servers, and interceptor classes. Use `withParameters` for static application settings such as `server.port=8080` or logging levels. This applies to framework/process/container runners. A `providedApplication()` target is already running, so Stove cannot inject environment variables, CLI args, or application properties into it; configure that app externally before the suite starts.
-
-!!! info "Kotest 6.x discovery"
-    `AbstractProjectConfig` is **not** auto-scanned in Kotest 6.x. Add `src/test-e2e/resources/kotest.properties`:
-    ```properties
-    kotest.framework.config.fqn=com.myapp.e2e.TestConfig
-    ```
-
-=== "Kotest"
-
-    ```kotlin hl_lines="9 11 12 14"
-    class TestConfig : AbstractProjectConfig() {
-        override val extensions: List<Extension> = listOf(StoveKotestExtension())
-
-        override suspend fun beforeProject() {
-            Stove().with {
-                httpClient {
-                    HttpClientSystemOptions(baseUrl = "http://localhost:8080")
-                }
-
-                // Swap springBoot for ktor / micronaut / quarkus
-                springBoot(
-                    runner = { params -> com.myapp.run(params) },
-                    withParameters = listOf("server.port=8080", "logging.level.root=warn")
-                )
-            }.run()
-        }
-
-        override suspend fun afterProject() = Stove.stop()
-    }
-    ```
-
-=== "JUnit"
-
-    ```kotlin
-    @ExtendWith(StoveJUnitExtension::class)
-    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-    abstract class BaseE2ETest {
-        companion object {
-            @JvmStatic @BeforeAll
-            fun setup() = runBlocking {
-                Stove().with {
-                    httpClient { HttpClientSystemOptions(baseUrl = "http://localhost:8080") }
-                    springBoot(
-                        runner = { params -> com.myapp.run(params) },
-                        withParameters = listOf("server.port=8080")
-                    )
-                }.run()
-            }
-
-            @JvmStatic @AfterAll
-            fun teardown() = runBlocking { Stove.stop() }
-        }
-    }
-    ```
-
-</li>
-<li markdown="block">
-
-<span class="stove-step-tag">first test</span>
-### Write the first assertion
-
-The DSL is `stove { http { ... } }`. The block uses the HTTP system registered during suite startup, sends the request to the application under test, and gives you the decoded response for assertions.
-
-=== "Kotest"
-
-    ```kotlin
-    class MyFirstE2ETest : FunSpec({
-      test("GET /hello returns greeting") {
-        stove {
-          http {
-            get<String>("/hello") { body ->
-              body shouldBe "Hello, World!"
-            }
-          }
-        }
-      }
-    })
-    ```
-
-=== "JUnit"
-
-    ```kotlin
-    class MyFirstE2ETest : BaseE2ETest() {
-      @Test
-      fun `GET hello returns greeting`() = runBlocking {
-        stove {
-          http {
-            get<String>("/hello") { body -> body shouldBe "Hello, World!" }
-          }
-        }
-      }
-    }
-    ```
-
-Run it:
-
-```bash
-./gradlew e2eTest                                # all e2e tests
-./gradlew e2eTest --tests "com.myapp.e2e.*Test"  # filter
-```
-
-</li>
-<li markdown="block">
-
-<span class="stove-step-tag">grow</span>
-### Add the systems your app actually uses
-
-The same `.with { }` block composes more systems. Each system can expose runtime values such as host, port, credentials, or interceptor classes; the runner receives those values before the app boots. Below: HTTP in, Kafka events, Couchbase persistence, WireMock for outbound calls, and `bridge()` for DI access on supported JVM frameworks.
-
-```kotlin hl_lines="3 8 16 21 29 32"
-Stove().with {
-    httpClient { HttpClientSystemOptions(baseUrl = "http://localhost:8080") }
-
-    kafka {
-        KafkaSystemOptions { cfg -> listOf(
-            "kafka.bootstrapServers=${cfg.bootstrapServers}",
-            "kafka.interceptorClasses=${cfg.interceptorClass}"
-        ) }
-    }
-
-    couchbase {
-        CouchbaseSystemOptions(
-            defaultBucket = "myBucket",
-            configureExposedConfiguration = { cfg -> listOf(
-                "couchbase.hosts=${cfg.hostsWithPort}",
-                "couchbase.username=${cfg.username}",
-                "couchbase.password=${cfg.password}"
-            ) }
-        )
-    }
-
-    wiremock {
-        WireMockSystemOptions(
-            port = 0,
-            configureExposedConfiguration = { cfg ->
-                listOf("external.service.url=${cfg.baseUrl}")
-            }
-        )
-    }
-    bridge()  // DI access for setup + verification
-
-    springBoot(
-        runner = { params -> com.myapp.run(params) },
-        withParameters = listOf("server.port=8080")
-    )
-}.run()
-```
-
-Then assert across systems in one test:
-
-```kotlin hl_lines="4 11 18 24"
-test("creating an order persists, calls payment, and publishes event") {
-  stove {
-    val orderId = UUID.randomUUID().toString()
-
-    wiremock { mockPost("/payments", 200, PaymentResult(true).some()) }
-
-    http {
-      postAndExpectBody<OrderResponse>(
-        uri = "/orders",
-        body = CreateOrderRequest(orderId, listOf("item1", "item2"), 99.99).some()
-      ) { it.status shouldBe 201 }
-    }
-
-    couchbase {
-      shouldGet<Order>("orders", orderId) { order ->
-        order.status shouldBe "CREATED"
-        order.amount shouldBe 99.99
-      }
-    }
-
-    kafka {
-      shouldBePublished<OrderCreatedEvent> {
-        actual.orderId == orderId && actual.amount == 99.99
-      }
-    }
-
-    using<OrderService> { getOrder(orderId).status shouldBe "CREATED" }
-  }
-}
-```
-
-<span data-rn="highlight" data-rn-color="#00968855" data-rn-duration="800">One DSL, every surface that matters.</span>
-
-</li>
-</ol>
 
 ## Do this, not that
 
@@ -445,7 +336,7 @@ kafka { shouldBePublished<E>(...) }
 
 <div class="stove-pair" markdown="0">
   <div class="stove-do">
-Configure Stove **once** per suite so containers, clients, and the application are reused for all tests in that suite.
+Reuse Stove across tests. Kotest can own it at project level, while the Jupiter example starts it per class.
 
 ```kotlin
 override suspend fun beforeProject() = Stove().with { ... }.run()
@@ -493,7 +384,7 @@ kafka {                                  // per component
 | Slow startup | `keepDependenciesRunning()` during local development |
 | Serialization errors | Align `StoveSerde` with your app's mapper |
 | Tests collide | Generate unique IDs per test |
-| Kafka assertion times out | Use [test-friendly Kafka settings](Components/02-kafka.md) |
+| Kafka assertion times out | Check [Kafka observation and matching](Components/02-kafka.md#prove-the-application-consumed-a-message) |
 
 Deeper [troubleshooting guide](troubleshooting.md) and [best practices](best-practices.md).
 

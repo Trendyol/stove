@@ -63,6 +63,7 @@ class StoveConfig : AbstractProjectConfig() {
           )
         }
 
+        // --8<-- [start:order-systems]
         wiremock {
           WireMockSystemOptions(
             port = 0, // Dynamic port allocation for CI compatibility
@@ -112,6 +113,7 @@ class StoveConfig : AbstractProjectConfig() {
             }
           )
         }
+        // --8<-- [end:order-systems]
 
         // db-scheduler system for testing scheduled tasks
         dbScheduler()

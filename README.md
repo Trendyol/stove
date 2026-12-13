@@ -41,27 +41,30 @@ That same approach works across Spring Boot, Ktor, Micronaut, and Quarkus, and e
 
 ## What a Stove test looks like
 
-Call your application, then check its database and messages in the same test:
+This abbreviated [Spring showcase test](recipes/jvm/kotlin-recipes/spring-showcase/src/test-e2e/kotlin/com/trendyol/stove/examples/kotlin/spring/e2e/tests/TheShowcase.kt) submits an order after stubbing fraud, inventory and payment. The [walkthrough](https://trendyol.github.io/stove/recipes/order-flow/) covers setup and the remaining checks.
 
 ```kotlin
 stove {
   http {
-    postAndExpectBodilessResponse("/orders", body = CreateOrderRequest(userId, productId).some()) {
-      it.status shouldBe 201
+    postAndExpectBody<OrderResponse>(
+      uri = "/api/orders",
+      body = CreateOrderRequest(userId, productId, amount).some()
+    ) { response ->
+      response.status shouldBe 201
+      response.body().status shouldBe "CONFIRMED"
     }
   }
 
   postgresql {
-    shouldQuery<Order>("SELECT status FROM orders WHERE user_id = '$userId'", mapper = { row ->
-      Order(row.string("status"))
-    }) {
-      it.single().status shouldBe "CONFIRMED"
-    }
+    shouldQuery<String>(
+      query = "SELECT status FROM orders WHERE user_id = '$userId'",
+      mapper = { row -> row.string("status") }
+    ) { it.single() shouldBe "CONFIRMED" }
   }
 
   kafka {
-    shouldBePublished<OrderCreatedEvent> {
-      actual.userId == userId
+    shouldBePublished<OrderCreatedEvent>(10.seconds) {
+      actual.userId == userId && actual.productId == productId
     }
   }
 }
@@ -79,11 +82,11 @@ Tests are written in **Kotlin**, even when the application is Java, Scala, Go, P
 
 ### Add Stove to your application
 
-The example below targets **0.29.0**. See the [release notes](docs/release-notes/0.29.0.md) for changes and migration steps, and [GitHub Releases](https://github.com/Trendyol/stove/releases) for published versions. Keep the libraries, Gradle plugin, and Stove Server on the same version.
+The example below targets **0.29.3**. See the [0.29 release notes](docs/release-notes/0.29.0.md) for changes and migration steps, and [GitHub Releases](https://github.com/Trendyol/stove/releases) for published versions. Keep the libraries, Gradle plugin, and Stove Server on the same version.
 
 ```kotlin
 // build.gradle.kts
-val stoveVersion = "0.29.0"
+val stoveVersion = "0.29.3"
 
 dependencies {
   testImplementation(platform("com.trendyol:stove-bom:$stoveVersion"))
@@ -96,7 +99,7 @@ dependencies {
 }
 ```
 
-Keep the BOM, every `com.trendyol:stove-*`, and `stove-server` (if you use the dashboard) on the same version. The [Getting Started guide](https://trendyol.github.io/stove/getting-started/) walks through a complete setup with Kotest or JUnit. Choose how you want to run your app:
+This block assumes an existing test engine and task. The [Getting Started guide](https://trendyol.github.io/stove/getting-started/) walks through a complete setup with Kotest or JUnit. Choose how you want to run your app:
 
 | Application | Setup guide |
 |-------------|-------------|
@@ -119,25 +122,24 @@ The first run downloads dependencies and container images. See the [Stove config
 
 ## When a test fails
 
-Stove keeps the evidence from a failed test together in the console report: operations, inputs, outputs, and system snapshots. With [tracing](https://trendyol.github.io/stove/Components/15-tracing/) enabled, you can follow the request into your application:
+Stove keeps the evidence from a failed test together in the console report: operations, inputs, outputs, and system snapshots. With [tracing](https://trendyol.github.io/stove/Components/15-tracing/) enabled, you can follow a failed request into your application. A payment timeout might look like this.
 
 ```text
 EXECUTION TRACE (Call Chain)
-✓ POST /orders
-  ✓ OrderController.create
-    ✓ OrderService.placeOrder
-      ✓ SELECT inventory
+✗ POST /api/orders
+  ✗ OrderController.createOrder
+    ✗ OrderService.createOrder
+      ✓ GET /inventory/macbook-pro-16
       ✗ POST /payments/charge — PaymentTimeoutException
-      ✓ orders.created publish
 ```
 
 Here, the payment call is where the investigation starts. From there, inspect the mock response, the database state, or the surrounding trace. [When a Test Fails](https://trendyol.github.io/stove/observability/when-it-fails/) walks through that process.
 
 ## Dashboard and Stove Server
 
-**[Try the interactive demo →](https://trendyol.github.io/stove/dashboard-demo/)** (no install, everything stays in your browser)
+The checkout test expected `CONFIRMED`, but PostgreSQL still showed `PAYMENT_PENDING` after four attempts. **[Try the interactive demo →](https://trendyol.github.io/stove/dashboard-demo/)** to follow the trace and inspect the payment mock. It runs entirely in your browser.
 
-Browse sample applications and historical runs, inspect a failing checkout, follow its trace, compare expected and actual values, and open Kafka, OIDC, and database snapshots. The demo uses the same dashboard as Stove Server. You can replay a test, try the SQL workbench, change retention, and reset the sample data.
+[![Open the Stove dashboard demo showing the failed checkout timeline and order status comparison](docs/assets/stove-dashboard.webp)](https://trendyol.github.io/stove/dashboard-demo/)
 
 For your own tests, **Stove Server** collects this evidence and keeps it available after the run. It is a separate, optional binary — not part of the `com.trendyol:stove-*` libraries — distributed via [Homebrew](https://github.com/Trendyol/homebrew-trendyol-tap) and [Docker](https://github.com/Trendyol/stove/pkgs/container/stove-server), and only needed if you want the dashboard, tracing storage, and MCP tools. Use it locally while developing or share a server with your team and CI jobs; see the [Dashboard guide](https://trendyol.github.io/stove/Components/18-dashboard/) for installation.
 

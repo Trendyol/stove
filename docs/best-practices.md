@@ -33,7 +33,7 @@ sourceSets {
         runtimeClasspath += sourceSets.main.get().output
     }
     configurations["testE2eImplementation"].extendsFrom(configurations.testImplementation.get())
-    configurations["testE2eRuntimeOnly"].extendsFrom(configurations.runtimeOnly.get())
+    configurations["testE2eRuntimeOnly"].extendsFrom(configurations.testRuntimeOnly.get())
 }
 
 tasks.register<Test>("e2eTest") {

@@ -36,6 +36,10 @@ For options-based `enableChaos()` and managed database chaos, use
 [the chaos testing guide](chaos-testing.md). Existing zero-argument setup callbacks are preserved. These changes
 are available in `0.28.0`; verify the resolved artifact before adopting them.
 
+## WebFlux connection closes after startup
+
+For `unexpected end of stream` with server-side `NoSuchMethodError` on `DefaultHeaders.containsAny`, run `dependencyInsight --dependency io.netty` on the executing test's runtime configuration. A Spring Boot 3.5.16 / Stove 0.29.3 test mixed 4.1 `netty-codec` and 4.2 `netty-codec-http`. Align the Netty modules through the project's dependency management and rerun the request. See `docs/troubleshooting.md#mixed-netty-versions` for the verified example.
+
 ## Known runtime pitfalls (0.25.x)
 
 Stove 0.25+ compiles against kotlinx-coroutines 1.11 and Ktor 3.5. Two failure signatures to recognize (full details in [0.25.0 release notes](https://github.com/Trendyol/stove/blob/main/docs/release-notes/0.25.0.md)):

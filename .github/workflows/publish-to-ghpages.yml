@@ -3,9 +3,14 @@ name: Publish MkDocs to GitHub Pages
 on:
   push:
     branches: [ main ]
-    paths:
+    paths: &docs-paths
       - 'docs/**'
-      # The Cucumber guide includes these source files directly.
+      - 'README.md'
+      - '.agents/skills/**'
+      - 'scripts/tests/Greeting.kt'
+      - 'scripts/tests/docs-links.py'
+      - 'scripts/tests/wizard*.cjs'
+      - 'recipes/jvm/kotlin-recipes/spring-showcase/**'
       - 'examples/cucumber-example/**'
       - 'hooks/**'
       - 'mkdocs.yml'
@@ -13,11 +18,16 @@ on:
       - 'gradle.properties'
       - 'requirements-docs.txt'
       - '.github/workflows/publish-to-ghpages.yml'
+  pull_request:
+    paths: *docs-paths
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    if: github.repository == 'Trendyol/stove'
+    if: github.event_name == 'pull_request' || github.repository == 'Trendyol/stove'
 
     steps:
       - name: Checkout Repository
@@ -40,19 +50,38 @@ jobs:
           cache: 'npm'
           cache-dependency-path: server/stove-server/spa/package-lock.json
 
+      - name: Build site and check links
+        run: |
+          mkdocs build --strict
+          python scripts/tests/docs-links.py
+          node --test scripts/tests/wizard.test.cjs
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Run generated Kotest, Jupiter and Cucumber suites
+        run: |
+          node scripts/tests/wizard-smoke.cjs
+          ./gradlew -p build/wizard e2eTest --no-parallel
+          for style in kotest junit cucumber; do
+            grep -q 'tests="1" skipped="0" failures="0" errors="0"' build/wizard/$style/build/test-results/e2eTest/TEST-*.xml
+          done
+
       - name: Build interactive dashboard demo
+        if: github.event_name == 'push'
         working-directory: server/stove-server/spa
         run: |
           npm ci
           npm run build:demo
 
-      - name: Build Site
-        run: mkdocs build --strict
-
       - name: Include dashboard demo
+        if: github.event_name == 'push'
         run: cp -R server/stove-server/spa/dist-demo site/dashboard-demo
 
       - name: Deploy to GitHub Pages
+        if: github.event_name == 'push'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.BOT_REPO_TOKEN }}

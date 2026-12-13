@@ -101,6 +101,8 @@ Full bean registration details: [Kafka](../Components/02-kafka.md), [Bridge](../
 
 ## Common pitfalls
 
+If WebFlux starts but the HTTP connection closes and the server reports `DefaultHeaders.containsAny`, check for [mixed Netty versions](../troubleshooting.md#mixed-netty-versions).
+
 !!! warning "Custom `ObjectMapper`?"
     Pass the same instance to Stove's serde. Otherwise dates and enums silently drift. See [Best Practices · Serialization](../best-practices.md#serialization).
 

@@ -6,11 +6,13 @@ hide:
 
 # Setup Wizard
 
-Answer a few questions and the wizard composes a complete Stove setup for your project:
+Choose your runtime, test framework and systems. The wizard generates a starting point for your project.
 
-- the **Gradle dependencies** to add
-- a ready-to-paste **`StoveConfig.kt`**
-- a **sample test** that exercises every system you picked
+- **Gradle dependencies**, the `test-e2e` source set and an `e2eTest` task
+- **`StoveConfig.kt`** for Kotest or Cucumber, or **`BaseE2ETest.kt`** for JUnit Jupiter
+- a **sample test** with operations for the selected systems
+
+Reuse existing tasks and source sets if your build already defines them. For a complete HTTP example that starts its own application, follow [Getting Started](getting-started.md).
 
 Choose **Cucumber / Gherkin** for feature files backed by suspend Kotlin steps.
 The output includes a JUnit Platform suite, Cucumber properties, run-level Stove

@@ -44,6 +44,7 @@ dependencies {
 }
 
 dependencies {
+  // --8<-- [start:order-dependencies]
   // Stove Testing
   testImplementation(stoveLibs.stove)
   testImplementation(stoveLibs.stoveDashboard)
@@ -56,6 +57,7 @@ dependencies {
   testImplementation(stoveLibs.stoveGrpc)      // For testing our gRPC server
   testImplementation(stoveLibs.stoveGrpcMock)  // For mocking external gRPC services
   testImplementation(stoveLibs.stoveExtensionsKotest)
+  // --8<-- [end:order-dependencies]
 
   // Ktor client for streaming tests
   testImplementation(libs.ktor.client.websockets)

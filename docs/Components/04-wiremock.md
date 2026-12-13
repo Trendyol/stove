@@ -245,6 +245,8 @@ Request blocks support `header`, `query`, `contentTypeJson`, `jsonEqualTo`, `jso
 
 ### Reuse a request for stubbing and verification
 
+`shouldHaveBeenCalled` checks the calls recorded so far. For asynchronous work, first await a [Kafka observation](02-kafka.md#prove-the-application-consumed-a-message) or an HTTP result that guarantees the outbound call has happened. Then verify the request count.
+
 ```kotlin
 test("calls the payment service") {
   stove {

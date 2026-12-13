@@ -1,30 +1,21 @@
 // Run after `mkdocs build --strict`: node --test scripts/tests/wizard.test.cjs
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { resolve } = require('node:path');
 const { test } = require('node:test');
-const vm = require('node:vm');
+const wizard = require('./wizard.cjs');
 
-const root = resolve(__dirname, '../..');
-const data = JSON.parse(readFileSync(resolve(root, 'docs/assets/data/setup.json'), 'utf8'));
-
-function wizard(search = '') {
-  const host = { dataset: {} };
-  const context = {
-    window: {}, URLSearchParams,
-    location: { search, origin: 'https://stove.test', pathname: '/wizard/' },
-    document: {
-      readyState: 'complete',
-      getElementById: () => host,
-      querySelectorAll: () => [],
-    },
-  };
-  vm.runInNewContext(readFileSync(resolve(root, 'docs/js/wizard.js'), 'utf8'), context);
-  const app = context.window.wizardApp();
-  app.data = data;
-  app.loadFromUrl();
-  return app;
-}
+test('JUnit starts Stove per class and imports its generated base class', () => {
+  const app = wizard('?test=junit&pkg=example&sys=sys.http&mk=&obs=&br=0');
+  const config = app.renderStoveConfig();
+  const sample = app.renderSampleTest();
+  assert.match(config, /@ExtendWith\(StoveJUnitExtension::class\)/);
+  assert.match(config, /abstract class BaseE2ETest/);
+  assert.match(config, /@BeforeAll\s+fun start\(\): Unit = runBlocking/);
+  assert.match(config, /@AfterAll\s+fun stop\(\) = Stove.stop\(\)/);
+  assert.doesNotMatch(config, /AbstractProjectConfig|kotest|wiremock|dashboard/);
+  assert.match(sample, /import example.e2e.setup.BaseE2ETest/);
+  assert.match(app.renderGradle(), /includeEngines\("junit-jupiter"\)/);
+  assert.equal(wizard(new URL(app.shareUrl()).search).renderStoveConfig(), config);
+});
 
 test('Cucumber glue, feature, suite and task agree on discovery', () => {
   const app = wizard('?test=cucumber&pkg=org.example.inventory');
@@ -89,4 +80,21 @@ test('shared links restore Cucumber and selected systems', () => {
   assert.equal(restored.renderSampleTest(), app.renderSampleTest());
   assert.equal(restored.renderCucumberFile('properties'), app.renderCucumberFile('properties'));
   assert.equal(restored.step, 6);
+});
+
+test('the first test guide uses the same setup, discovery and assertions as the smoke suites', () => {
+  const { readFileSync } = require('node:fs');
+  const guide = readFileSync(require.resolve('../../docs/getting-started.md'), 'utf8');
+  for (const [style, label] of [['kotest', 'Kotest'], ['junit', 'JUnit Jupiter']]) {
+    const snippets = guide.split(`=== "${label}"`).slice(1)
+      .map(section => section.split(/^(?:=== |#)/m)[0].replace(/^    /gm, ''))
+      .join('\n');
+    const app = wizard(`?fw=ktor&test=${style}&pkg=example&sys=sys.http&mk=&obs=&br=0`);
+    for (const block of [app.renderStoveConfig(), app.renderSampleTest(), app.renderKotestProps()]) {
+      if (block) assert.ok(snippets.includes(block), `Update the ${style} guide for ${block}`);
+    }
+    app.state.stoveVersion = snippets.match(/stove-bom:([^"]+)/)[1];
+    const setup = app.renderGradle().replace(/^dependencies \{\n/, '');
+    assert.ok(snippets.includes(setup), `Update the ${style} dependencies and task`);
+  }
 });

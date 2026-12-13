@@ -1,8 +1,8 @@
 # Recipes
 
-End-to-end scenarios that combine multiple systems. Each recipe gives you the Gradle deps, `StoveConfig.kt`, and a runnable test shape for a real-world flow. Treat package names, ports, and app-specific property keys as values to adapt.
+End-to-end scenarios that combine multiple systems. Start with the run command in each walkthrough, then adapt the linked test and setup to your application.
 
-Recipes complement the [Setup Wizard](../index.md) (which composes systems) and the [Components reference](../Components/index.md) (which documents each system in isolation).
+Recipes complement the [Setup Wizard](../wizard.md) (which composes systems) and the [Components reference](../Components/index.md) (which documents each system in isolation).
 
 Every runnable example and recipe collects [heap diagnostics](../observability/heap-diagnostics.md) at startup and just before shutdown. The recipes use the Stove libraries from your checkout by default. Start a matching Stove Server, run a suite, then open **Drill Down → This run → Memory**. Choose **Run history → Memory** to see recurring growth across passing and failing runs. Agents can use `stove_heap_diagnostics` and `stove_heap_trends` for the same reports.
 
@@ -17,7 +17,7 @@ Recipes walk through projects in the Stove repo's <a href="https://github.com/Tr
 
 -   :material-cart-check: **Order placement flow**
 
-    HTTP POST → Postgres write → WireMock external call → Kafka event published.
+    HTTP order → fraud, inventory and payment checks → PostgreSQL → Kafka publication and consumption.
 
     [Walkthrough](order-flow.md) · [source ↗](https://github.com/Trendyol/stove/tree/main/recipes/jvm/kotlin-recipes/spring-showcase)
 
@@ -68,18 +68,6 @@ Don't see your scenario? Jump straight to the working projects.
   </div>
 
 </div>
-
-## Pattern of a recipe
-
-Every recipe page follows the same review shape:
-
-1. **What you'll test**. The business flow.
-2. **Systems used**. Links to each system's reference page.
-3. **Gradle dependencies**. Paste-ready.
-4. **`StoveConfig.kt`**. Paste-ready.
-5. **The test**. Paste-ready.
-6. **Variations**. Ktor / Micronaut / Quarkus / Go equivalents where relevant.
-7. **Common pitfalls**. What tends to break and how to diagnose it.
 
 ## Want a recipe for your flow?
 

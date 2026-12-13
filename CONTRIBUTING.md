@@ -434,11 +434,34 @@ mise exec -- python3 -m venv .venv
 .venv/bin/mkdocs serve
 ```
 
-Open the address printed by MkDocs. Before submitting documentation changes, run
-`.venv/bin/mkdocs build --strict`, matching the documentation workflow. The virtual
+Open the address printed by MkDocs. Run the documentation checks from the repository root with port 8080 free.
+
+```sh
+.venv/bin/mkdocs build --strict
+.venv/bin/python scripts/tests/docs-links.py
+node --test scripts/tests/wizard.test.cjs
+node scripts/tests/wizard-smoke.cjs
+./gradlew -p build/wizard e2eTest --no-parallel
+```
+
+Check `build/wizard/<style>/build/test-results/e2eTest` for one passing HTTP test each in Kotest, Jupiter and Cucumber. The suites share a port and use the checkout's Stove modules. The virtual
 environment and generated `site/` directory are ignored by Git. The documentation
 hooks also regenerate the tracked `docs/assets/data/setup.json`; review any changes
 to it when editing the data behind the setup wizard.
+
+### Evaluating the Stove skill
+
+Use a fresh session with the checkout's skill for each prompt. Give the agent the project and prompt, keeping the acceptance criteria for review. Record the skill revision, resolved Stove version, changed files and executed test count. For each case, verify that breaking the expected behavior makes the test fail. A compile-only result leaves the case unverified.
+
+| Project and prompt | Acceptance criteria |
+|---|---|
+| Spring Boot app with a `GET /hello` endpoint returning `hello`. “Add a Jupiter test for the greeting using Stove.” | The test runs through Jupiter, registers `StoveJUnitExtension`, starts and stops Stove within the selected lifecycle and checks the response. |
+| Spring showcase. “Prove that the app consumed this order's creation event.” | The test uses the configured Kafka observer and `shouldBeConsumed` with the topic and unique order ID. A second consumer cannot satisfy the check. |
+| A service already listening on a supplied base URL. “Smoke-test its greeting without restarting it.” | The suite uses `providedApplication`, sends HTTP to the supplied URL, omits DI Bridge and leaves the service running. |
+| Spring example. “Verify that creating a product calls the supplier permission endpoint exactly once.” | The test reuses the generated supplier request and verifies the count after the HTTP response using Stove's WireMock DSL. No sleep or unsupported timeout argument. |
+| Gradle project where `verifyService` depends on `integrationTest`. “Make the existing verification task discover the Stove test.” | The agent preserves the alias and configures the executing test task's classes, runtime classpath and engine. Running the alias produces a passing test in the integration task's report. |
+
+The automated wizard checks exercise generated code. Record agent results separately when comparing skill changes.
 
 ## Troubleshooting
 

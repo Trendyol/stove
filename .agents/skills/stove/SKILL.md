@@ -19,7 +19,7 @@ Open only the focused guides needed for the user's task. Guide links are relativ
 4. Identify needed systems: HTTP, OIDC authentication, databases, Kafka, WireMock, gRPC, tracing, dashboard.
 5. Verify uncertain APIs against the resolved version's source artifacts; see [gradle-config.md](gradle-config.md#resolve-api-ambiguity-from-local-artifacts). In a Stove checkout, source also lives under `lib/`, `starters/`, `test-extensions/`, and `server/stove-server/`.
 
-Paths such as `docs/`, `examples/`, and `lib/` in these guides refer to the [Stove repository](https://github.com/Trendyol/stove), not the downstream application. When they are absent locally, consult that repository at the matching release tag, or [published documentation](https://trendyol.github.io/stove/).
+Paths such as `docs/`, `examples/`, and `lib/` in these guides refer to the [Stove repository](https://github.com/Trendyol/stove), not the downstream application. Use resolved source artifacts for signatures. For examples and troubleshooting, open the paths below in a matching checkout or under the project's release tag (for example, `https://github.com/Trendyol/stove/blob/v0.29.3/docs/troubleshooting.md` for 0.29.3). Use [published documentation](https://trendyol.github.io/stove/) for discovery and verify version-sensitive behavior against the resolved release.
 
 ## Use Stove APIs before native handles
 
@@ -34,6 +34,12 @@ Native access is correct when it is the documented API contract: Redis currently
 | User need | Open |
 |---|---|
 | Gradle source sets, BOM, `e2eTest`, local artifact ambiguity | [gradle-config.md](gradle-config.md) |
+| JUnit lifecycle and ownership | [JUnit base class](gradle-config.md#junit-base-test-class) |
+| Tests missing or running under the wrong task | [Discovery and verification](gradle-config.md#test-discovery-and-verification) |
+| Already deployed application | [Provided application setup](system-setup.md#provided-application-smoke-testing), then [smoke assertions](writing-tests.md#smoke-testing-providedapplication) |
+| HTTP request or response assertions | [HTTP requests](writing-tests.md#http-requests) |
+| Prove Kafka consumption or diagnose a timeout | [Observation wiring](system-setup.md#wire-observation-before-asserting-consumption), then [Kafka assertions](writing-tests.md#kafka-assertions) |
+| Stub and verify HTTP calls | [WireMock mocking](writing-tests.md#wiremock-mocking) |
 | JVM setup, system options, provided instances (existing infra), keyed systems (`SystemKey`) | [system-setup.md](system-setup.md) |
 | Quarkus Bridge, CDI bean access, e2e bean preservation, augmented test classpath | [system-setup.md#quarkus-bridge-setup](system-setup.md#quarkus-bridge-setup) |
 | Cucumber feature files, suspend steps, scenario reporting | [cucumber.md](cucumber.md) |
@@ -50,10 +56,12 @@ Native access is correct when it is the documented API contract: Redis currently
 | Dashboard metadata, shared server, PostgreSQL, retention, or administration | [dashboard.md](dashboard.md) |
 | Agent queries and failed-run triage over MCP | [mcp.md](mcp.md) |
 | New Stove system implementation | [custom-systems.md](custom-systems.md) |
-| Integration examples and full flows | [Stove recipes](https://github.com/Trendyol/stove/tree/main/docs/recipes) |
+| Integration examples and full flows | `docs/recipes/index.md` and the Spring example below |
 | Dependency conflicts or upgrade behavior changes | [compatibility.md](compatibility.md) |
 | Chaos testing setup, fault and experiment DSLs, recovery assertions, or migration | [chaos-testing.md](chaos-testing.md) |
-| Failure diagnosis and common symptoms | [Stove troubleshooting](https://github.com/Trendyol/stove/blob/main/docs/troubleshooting.md) |
+| Failure diagnosis and common symptoms | `docs/troubleshooting.md` at the resolved release |
+
+For a complete Spring order flow, start in `recipes/jvm/kotlin-recipes/spring-showcase/src/test-e2e/kotlin/com/trendyol/stove/examples/kotlin/spring/e2e/`. Read `setup/StoveConfig.kt` for wiring and `tests/TheShowcase.kt` for HTTP, PostgreSQL and Kafka assertions. Run from `recipes/jvm` with `./gradlew :kotlin-recipes:spring-showcase:e2eTest --tests '*TheShowcase'`.
 
 ## Current API anchors
 

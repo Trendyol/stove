@@ -17,6 +17,7 @@ system saw the last successful operation.
 | Docker not found / not running | [Docker](#docker) |
 | Port conflicts | [Docker](#docker) |
 | Container slow / OOM | [Containers + memory](#containers-memory) |
+| WebFlux closes the connection with `DefaultHeaders.containsAny` in the server log | [Mixed Netty versions](#mixed-netty-versions) |
 | App fails to start | [App startup](#app-startup) |
 | Test bean isn't being applied | [App startup](#app-startup) |
 | `Timed out waiting for condition` | [Assertion timeouts](#assertion-timeouts) |
@@ -142,6 +143,24 @@ addTestDependencies {
 
 For Ktor, see the [Ktor guide · Bridge auto-detection](frameworks/ktor.md#bridge-automatic-di-detection).
 
+### Mixed Netty versions
+
+If the HTTP client reports `unexpected end of stream` after Spring WebFlux starts, check the **server log**. A `NoSuchMethodError` for `io.netty.handler.codec.DefaultHeaders.containsAny` can indicate incompatible Netty modules. Inspect the actual test runtime configuration.
+
+```bash
+./gradlew dependencyInsight --configuration testE2eRuntimeClasspath --dependency io.netty
+```
+
+With Spring Boot 3.5.16 and Stove 0.29.3, a sample resolved `netty-codec` 4.1.135.Final alongside `netty-codec-http` and `netty-codec-base` 4.2.17.Final. Aligning the test dependencies to the latter version made the request pass.
+
+```kotlin
+dependencies {
+    testImplementation(platform("io.netty:netty-bom:4.2.17.Final"))
+}
+```
+
+Use the version compatible with your stack and check your dependency management first. Rerun the failing request after confirming the resolved versions.
+
 ## Assertion timeouts
 
 ```
@@ -209,54 +228,10 @@ shouldBePublished<Event>(...) timed out
 shouldBeConsumed<Event>(...) timed out
 ```
 
-Walk through the [Kafka flow widget](Components/02-kafka.md#asserting-published) on the Kafka page; it shows visually where messages pass through the bridge.
-
-Checklist:
-
-1. **Bridge interceptor registered** in your AUT:
-
-    ```kotlin hl_lines="3"
-    addTestDependencies {
-      bean<TestSystemKafkaInterceptor<*, *>>(isPrimary = true)
-    }
-    ```
-
-2. **App reads `kafka.interceptorClasses` from properties:**
-
-    ```kotlin hl_lines="6"
-    kafka {
-      KafkaSystemOptions { cfg ->
-        listOf(
-          "kafka.bootstrapServers=${cfg.bootstrapServers}",
-          "kafka.interceptorClasses=${cfg.interceptorClass}"
-        )
-      }
-    }
-    ```
-
-3. **Topic names match production exactly.** Verify with:
-
-    ```kotlin
-    kafka {
-      shouldBePublished<Event> {
-        println("topic=${metadata.topic} payload=$actual")
-        true
-      }
-    }
-    ```
-
-4. **Consumer starts from `earliest`** so it doesn't miss a message published before the listener attached:
-
-    ```kotlin
-    springBoot(withParameters = listOf(
-      "spring.kafka.consumer.auto-offset-reset=earliest",
-      "kafka.autoCreateTopics=true"
-    ))
-    ```
-
-5. **Test-friendly client settings.** Default producer/consumer settings are tuned for production throughput. See [Kafka · test-friendly settings](Components/02-kafka.md#test-friendly-settings).
-
-For non-JVM apps (Go, Python, ...), make sure the [`stove-kafka` bridge](other-languages/go.md) is wired into your producer/consumer.
+1. Identify the Kafka module. For [standalone clients](Components/02-kafka.md#standalone-setup), check that the app installs the exposed interceptor class on the actual producer and consumer. For [Spring Kafka](Components/02-kafka.md#spring-integration), check that the listener factory uses the registered interceptor.
+2. Check the selected system key, topic and serializer. Match a unique message ID in the [consumption assertion](Components/02-kafka.md#prove-the-application-consumed-a-message). Inspect matching failures and retries.
+3. Check that the consumer starts in time. For a new consumer group with no committed offset, review [offset reset and client settings](Components/02-kafka.md#test-friendly-settings).
+4. For a process or container, verify that observations reach the test JVM. [Go has a supplied bridge](other-languages/go.md). A deployed app without observation cannot report consumption to Stove.
 
 ## WireMock not matching
 
@@ -293,12 +268,12 @@ And your app must read each URL **from a property**, not hardcode it:
 @Value("\${payment.service.url}") val paymentUrl: String
 ```
 
-Debug what WireMock actually received:
+Inspect [calls matching the expected method and path](Components/04-wiremock.md#reuse-a-request-for-stubbing-and-verification) in this test.
 
 ```kotlin
 wiremock {
-  WireMock.getAllServeEvents().forEach { e ->
-    println("${e.request.method} ${e.request.url}")
+  callsFor(RequestMethod.POST, path("/payments/charge")).forEach { call ->
+    println("${call.method} ${call.url}")
   }
 }
 ```

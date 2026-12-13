@@ -11,6 +11,8 @@ Real Kafka in a container or an existing cluster. Publish from tests, read direc
 <strong>Standalone</strong> (<code>stove-kafka</code>). Plain Kafka client, works with any framework. <strong>Spring integration</strong> (<code>stove-spring-kafka</code>). Extra assertions for Spring's Kafka listeners. Assertions such as <code>shouldBePublished</code> and <code>shouldBeConsumed</code> rely on the Stove Kafka bridge being wired into your app's producer/consumer path so Stove can observe what the AUT publishes and consumes.
 </div>
 
+Choose exactly one Kafka integration. Both define overlapping classes. To check application consumption, follow [observation and matching](#prove-the-application-consumed-a-message).
+
 ## Bridge interceptor (required)
 
 Stove can only assert app-side Kafka activity it can observe. For JVM Kafka clients, put the bridge interceptor on your app's producer and consumer interceptor lists. For non-JVM apps, use the language-specific bridge or report equivalent producer/consumer events yourself.
@@ -19,41 +21,31 @@ Stove can only assert app-side Kafka activity it can observe. For JVM Kafka clie
 // expose Stove's interceptor class via property
 "kafka.interceptorClasses=${cfg.interceptorClass}"
 // or hardcode (less flexible):
-"kafka.interceptorClasses=com.trendyol.stove.standalone.kafka.intercepting.StoveKafkaBridge"
+"kafka.interceptorClasses=com.trendyol.stove.kafka.intercepting.StoveKafkaBridge"
 ```
 
 The `kafka.interceptorClasses` *prefix* is whatever your app reads. Mirror your app's property names; Stove does not rewrite application configuration keys for you.
 
 ## Standalone setup
 
-```kotlin
-Stove().with {
-  kafka {
-    KafkaSystemOptions(
-      serde = StoveSerde.jackson.anyByteArraySerde(),
-      configureExposedConfiguration = { cfg ->
-        listOf(
-          "kafka.bootstrapServers=${cfg.bootstrapServers}",
-          "kafka.interceptorClasses=${cfg.interceptorClass}"
-        )
-      }
-    )
-  }
-}.run()
-```
-
-Custom serde:
+Register this system inside `Stove().with { }` before the application runner. Map the example keys to your application's Kafka properties and pass the interceptor to both clients. Forward `stove.kafka.bridge.id` and `stove.kafka.bridge.port` unchanged when routing observations for [multiple Kafka systems](20-multiple-systems.md).
 
 ```kotlin
-val mapper = ObjectMapper().apply { /* your app's config */ }
-
 kafka {
   KafkaSystemOptions(
-    serde = StoveSerde.jackson.anyByteArraySerde(mapper),
-    /* ... */
+    serde = StoveSerde.jackson.anyByteArraySerde(),
+    configureExposedConfiguration = { cfg ->
+      listOf(
+        "kafka.bootstrapServers=${cfg.bootstrapServers}",
+        "kafka.producer.interceptor.classes=${cfg.interceptorClass}",
+        "kafka.consumer.interceptor.classes=${cfg.interceptorClass}"
+      )
+    }
   )
 }
 ```
+
+To reuse an existing Jackson mapper, pass it to `StoveSerde.jackson.anyByteArraySerde(mapper)`. The [Spring showcase](../recipes/order-flow.md#stoveconfigkt) demonstrates standalone Kafka with Spring Boot.
 
 ## Spring integration
 
@@ -65,7 +57,7 @@ dependencies {
 }
 ```
 
-Register the interceptor bean for the AUT:
+Register the interceptor bean and attach it to each listener factory under test. The following examples show the bean registration.
 
 === "Spring Boot 2.x / 3.x"
 
@@ -104,7 +96,7 @@ batch.size=1
 
 # consumer
 auto.commit.interval.ms=100
-auto-offset-reset=earliest
+auto.offset.reset=earliest
 ```
 
 Plus broker-level auto-topic-create (handy for parameterized topic names). Wire these via the AUT's Kafka config, not via Stove options.
@@ -142,21 +134,30 @@ How it works under the hood:
 
 <div class="stove-flow" data-scenario="shouldBePublished"></div>
 
-### Asserting consumed (Spring integration)
+<a id="asserting-consumed-spring-integration"></a>
+### Prove the application consumed a message
+
+Use `shouldBeConsumed` with either Kafka integration. Give `incomingOrder` a fresh ID per test. Import `kotlin.time.Duration.Companion.seconds` for the timeout.
+
+1. For [standalone JVM clients](#standalone-setup), configure the interceptor on the actual consumer. For [Spring Kafka](#spring-integration), attach the registered interceptor to each relevant listener factory. DI `bridge()` alone cannot observe records.
+2. For [Go](../other-languages/go.md), install the Stove Kafka bridge. Other processes need to report observations through the observer protocol.
+3. Match the topic and unique ID. The assertion waits for a matching observation within the specified time.
 
 ```kotlin
 stove {
   kafka {
     publish("orders.input", incomingOrder)
 
-    shouldBeConsumed<OrderInputEvent> {
-      actual.id == incomingOrder.id
+    shouldBeConsumed<OrderInputEvent>(atLeastIn = 10.seconds) {
+      metadata.topic == "orders.input" && actual.id == incomingOrder.id
     }
   }
 }
 ```
 
-How `shouldBeConsumed` flows across test, broker, app, and bridge:
+If it times out, check the system key, topic, serialization, predicate and interceptor wiring. Standalone waits for an observed commit. Spring records listener outcomes. A Go hook may run before processing completes, so check the business effect separately when it matters.
+
+For an uninstrumented deployment, a [test consumer](#inflight-consumer-standalone) can establish that the broker received a record. Proving that the application consumed it requires application-side observation.
 
 <div class="stove-flow" data-scenario="shouldBeConsumed"></div>
 
