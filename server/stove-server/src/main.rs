@@ -14,8 +14,7 @@ use stove::proto;
 use stove::skills;
 use stove::storage;
 
-#[tokio::main]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
   let config = match config::Config::parse() {
     Ok(config) => config,
     Err(error) => {
@@ -24,7 +23,7 @@ async fn main() -> ExitCode {
     }
   };
   initialize_logging(config.log_format);
-  match run(config).await {
+  match run(config) {
     Ok(()) => ExitCode::SUCCESS,
     Err(error) => {
       tracing::error!(error = %format!("{error:#}"), "Stove server failed");
@@ -33,9 +32,10 @@ async fn main() -> ExitCode {
   }
 }
 
-async fn run(config: config::Config) -> anyhow::Result<()> {
+fn run(config: config::Config) -> anyhow::Result<()> {
+  let runtime = tokio::runtime::Runtime::new()?;
   // Handle a `skills` subcommand if requested. Returns true when handled.
-  if skills::handle_skills_command(&config).await? {
+  if runtime.block_on(skills::handle_skills_command(&config))? {
     return Ok(());
   }
 
@@ -50,6 +50,16 @@ async fn run(config: config::Config) -> anyhow::Result<()> {
     return Ok(());
   }
 
+  // The synchronous PostgreSQL pool must outlive all Tokio tasks and close outside the runtime.
+  let result = runtime.block_on(serve(config, repository.clone()));
+  drop(runtime);
+  result
+}
+
+async fn serve(
+  config: config::Config,
+  repository: Arc<storage::repository::Repository>,
+) -> anyhow::Result<()> {
   // Suggest or apply Stove agent skills update before serving.
   // Network/IO errors are swallowed inside; never blocks startup.
   skills::maybe_update_skills(&config).await;

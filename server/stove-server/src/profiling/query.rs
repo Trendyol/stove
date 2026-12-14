@@ -4,8 +4,7 @@ use crate::{
   storage::repository::Repository,
 };
 use serde::{Deserialize, Serialize};
-use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use utoipa::{IntoParams, ToSchema};
 
@@ -87,14 +86,21 @@ pub(super) const MIN_SAMPLE_RECORDS: usize = 20;
 pub(super) type SeriesKey = (String, String, String);
 pub(super) type MethodValues = BTreeMap<(String, String), i64>;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Detail {
+  Stacks,
+  Methods,
+}
+
 pub(super) struct Aggregate {
+  pub methods: MethodValues,
   pub total: i64,
   pub records: usize,
   from: i64,
   until: i64,
   rates: BTreeSet<i64>,
   ids: BTreeSet<String>,
-  stacks: BTreeMap<Vec<Arc<Frame>>, i64>,
+  stacks: HashMap<Vec<Arc<Frame>>, i64>,
 }
 impl Aggregate {
   fn new(chunk: &StoredChunk) -> Self {
@@ -105,37 +111,50 @@ impl Aggregate {
       until: chunk.until_ms,
       rates: BTreeSet::new(),
       ids: BTreeSet::new(),
-      stacks: BTreeMap::new(),
+      stacks: HashMap::new(),
+      methods: MethodValues::new(),
     }
   }
 
-  fn record(&mut self, sample: Sample, frame_table: &[Arc<Frame>]) -> Result<()> {
-    let frames = if sample.frame_ids.is_empty() {
-      sample.frames.into_iter().map(Arc::new).collect()
-    } else {
-      if !sample.frames.is_empty() {
-        return Err(invalid(
-          "Profile sample mixes inline frames and frame references",
-        ));
-      }
-      sample
-        .frame_ids
-        .into_iter()
-        .map(|id| {
-          frame_table
-            .get(id)
-            .cloned()
-            .ok_or_else(|| invalid("Invalid profile frame reference"))
-        })
-        .collect::<Result<Vec<_>>>()?
-    };
+  fn record(&mut self, sample: Sample, frame_table: &[Arc<Frame>], detail: Detail) -> Result<()> {
+    if !sample.frame_ids.is_empty() && !sample.frames.is_empty() {
+      return Err(invalid(
+        "Profile sample mixes inline frames and frame references",
+      ));
+    }
+    if sample.frame_ids.iter().any(|&id| id >= frame_table.len()) {
+      return Err(invalid("Invalid profile frame reference"));
+    }
     add(&mut self.total, sample.value)?;
     self.records = self
       .records
       .checked_add(sample.count.get())
       .ok_or_else(|| invalid("Profile record count overflow"))?;
-    add(self.stacks.entry(frames).or_default(), sample.value)?;
-    Ok(())
+    if detail == Detail::Methods {
+      // Trends group leaves by method and file across source lines and callers.
+      let key = if let Some(&id) = sample.frame_ids.last() {
+        let leaf = &frame_table[id];
+        (leaf.name.clone(), leaf.file.clone())
+      } else {
+        let leaf = sample
+          .frames
+          .into_iter()
+          .next_back()
+          .expect("empty samples filtered");
+        (leaf.name, leaf.file)
+      };
+      return add(self.methods.entry(key).or_default(), sample.value);
+    }
+    let frames = if sample.frame_ids.is_empty() {
+      sample.frames.into_iter().map(Arc::new).collect()
+    } else {
+      sample
+        .frame_ids
+        .into_iter()
+        .map(|id| Arc::clone(&frame_table[id]))
+        .collect()
+    };
+    add(self.stacks.entry(frames).or_default(), sample.value)
   }
 
   fn include_chunk(&mut self, chunk: &StoredChunk, sample_rate: Option<i64>) {
@@ -145,20 +164,6 @@ impl Aggregate {
     }
     self.from = self.from.min(chunk.from_ms);
     self.until = self.until.max(chunk.until_ms);
-  }
-
-  pub(super) fn self_values_by_method(&self) -> MethodValues {
-    let mut methods = BTreeMap::new();
-    for (frames, &value) in &self.stacks {
-      if let Some(frame) = frames.last() {
-        // Every positive stack contributes once, so a method's sum is bounded by total.
-        *methods.entry((&frame.name, &frame.file)).or_default() += value;
-      }
-    }
-    methods
-      .into_iter()
-      .map(|((name, file), value)| ((name.clone(), file.clone()), value))
-      .collect()
   }
 }
 
@@ -227,6 +232,15 @@ impl QueryBudget {
 }
 
 pub fn report(repo: &Repository, run_id: &str, query: &ProfileQuery) -> Result<ProfileReport> {
+  build_report(repo, run_id, query, true)
+}
+
+pub(crate) fn build_report(
+  repo: &Repository,
+  run_id: &str,
+  query: &ProfileQuery,
+  include_stacks: bool,
+) -> Result<ProfileReport> {
   if query
     .from_ms
     .zip(query.until_ms)
@@ -249,10 +263,16 @@ pub fn report(repo: &Repository, run_id: &str, query: &ProfileQuery) -> Result<P
   let run = repo
     .get_run(run_id)?
     .ok_or_else(|| AppError::NotFound(format!("Run {run_id} not found")))?;
-  let (groups, truncated) = aggregate(repo, run_id, query, &mut QueryBudget::default())?;
+  let (groups, truncated) = aggregate(
+    repo,
+    run_id,
+    query,
+    &mut QueryBudget::default(),
+    Detail::Stacks,
+  )?;
   let series = groups
     .into_iter()
-    .map(|(key, group)| finish(key, group, &prefixes, exclude))
+    .map(|(key, group)| finish(key, group, &prefixes, exclude, include_stacks))
     .collect::<Result<Vec<_>>>()?;
   Ok(ProfileReport {
     run_id: run_id.into(),
@@ -274,54 +294,57 @@ pub(super) fn aggregate(
   run_id: &str,
   query: &ProfileQuery,
   budget: &mut QueryBudget,
+  detail: Detail,
 ) -> Result<(BTreeMap<SeriesKey, Aggregate>, bool)> {
-  let chunks = repo.profile_chunk_ids(run_id, query)?;
+  let (batches, mut truncated) = repo.profile_batches(run_id, query, budget.chunks)?;
   let mut groups = BTreeMap::new();
   let mut snapshots = SnapshotSelection::default();
-  let mut truncated = chunks.len() > budget.chunks;
-  for id in chunks.into_iter().take(budget.chunks) {
-    budget.chunks -= 1;
-    let Some(chunk) = repo.profile_chunk(&id)? else {
-      truncated = true;
-      continue;
-    };
-    let Some(bytes) = decompress_bounded(&chunk.payload, budget.bytes)? else {
-      budget.bytes = 0;
-      truncated = true;
-      break;
-    };
-    budget.bytes -= bytes.len();
-    let recording: Recording = serde_json::from_slice(&bytes)?;
-    let latest_jvm = snapshots.latest_jvm_recording(&chunk, &recording);
-    let frame_table: Vec<_> = recording.frame_table.into_iter().map(Arc::new).collect();
-    for p in recording.profiles {
-      if query.metric.as_ref().is_some_and(|v| v != &p.metric) {
-        continue;
-      }
-      if !snapshots.includes(&chunk, &p.metric, &p.unit, latest_jvm) {
-        continue;
-      }
-      let mut samples = p
-        .samples
-        .into_iter()
-        .filter(|s| query.includes_sample(s))
-        .peekable();
-      if samples.peek().is_none() {
-        continue;
-      }
-      // Only Go's CPU collector uses the SDK's sample rate as an actual frequency.
-      let has_frequency =
-        !p.metric.starts_with("go:") || matches!(p.metric.as_str(), "go:cpu" | "go:samples");
-      let rate = (has_frequency && recording.sample_rate > 0).then_some(recording.sample_rate);
-      let key = (chunk.service.clone(), p.metric, p.unit);
-      if groups.len() >= limits::MAX_SERIES && !groups.contains_key(&key) {
-        truncated = true;
-        continue;
-      }
-      let g = groups.entry(key).or_insert_with(|| Aggregate::new(&chunk));
-      g.include_chunk(&chunk, rate);
-      for sample in samples {
-        g.record(sample, &frame_table)?;
+  let mut buffer = Vec::new();
+  for ids in batches {
+    let chunks = repo.profile_batch(run_id, &ids)?;
+    // Retention may have removed chunks between the index and payload reads.
+    truncated |= chunks.len() != ids.len();
+    budget.chunks -= ids.len();
+    for chunk in chunks {
+      let Some(bytes) = decompress_bounded(&chunk.payload, budget.bytes, &mut buffer)? else {
+        budget.bytes = 0;
+        return Ok((groups, true));
+      };
+      budget.bytes -= bytes.len();
+      let recording: Recording = serde_json::from_slice(bytes)?;
+      let latest_jvm = snapshots.latest_jvm_recording(&chunk, &recording);
+      let frame_table: Vec<_> = recording.frame_table.into_iter().map(Arc::new).collect();
+      for p in recording.profiles {
+        if query.metric.as_ref().is_some_and(|v| v != &p.metric) {
+          continue;
+        }
+        if !snapshots.includes(&chunk, &p.metric, &p.unit, latest_jvm) {
+          continue;
+        }
+        let mut samples = p
+          .samples
+          .into_iter()
+          .filter(|s| query.includes_sample(s))
+          .peekable();
+        if samples.peek().is_none() {
+          continue;
+        }
+        // Only Go's CPU collector uses the SDK's sample rate as an actual frequency.
+        let has_frequency =
+          !p.metric.starts_with("go:") || matches!(p.metric.as_str(), "go:cpu" | "go:samples");
+        let rate = (has_frequency && recording.sample_rate > 0).then_some(recording.sample_rate);
+        let key = (chunk.service.clone(), p.metric, p.unit);
+        if groups.len() >= limits::MAX_SERIES && !groups.contains_key(&key) {
+          truncated = true;
+          continue;
+        }
+        let g = groups.entry(key).or_insert_with(|| Aggregate::new(&chunk));
+        if detail == Detail::Stacks {
+          g.include_chunk(&chunk, rate);
+        }
+        for sample in samples {
+          g.record(sample, &frame_table, detail)?;
+        }
       }
     }
   }
@@ -355,11 +378,29 @@ fn matches_package(name: &str, prefixes: &[&str]) -> bool {
     })
 }
 
+#[derive(Default)]
+struct FrameTotals {
+  self_value: i64,
+  inclusive_value: i64,
+  last_stack: Option<usize>,
+}
+
+// Break ties by frame or stack so the cutoff is deterministic.
+fn rank_top<K: Ord, V>(items: &mut [(K, V)], limit: usize, value: impl Fn(&V) -> i64) {
+  let compare = |a: &(K, V), b: &(K, V)| value(&b.1).cmp(&value(&a.1)).then_with(|| a.0.cmp(&b.0));
+  if items.len() > limit {
+    items.select_nth_unstable_by(limit, compare);
+  }
+  let n = limit.min(items.len());
+  items[..n].sort_unstable_by(compare);
+}
+
 fn finish(
   (service, metric, unit): SeriesKey,
   g: Aggregate,
   prefixes: &[&str],
   exclude: bool,
+  include_stacks: bool,
 ) -> Result<Series> {
   // JFR often stores JVM packages with slash separators; Go module paths keep their slashes.
   let jvm = !metric.starts_with("go:");
@@ -368,29 +409,36 @@ fn finish(
       || (jvm && name.contains('/') && matches_package(&name.replace('/', "."), prefixes));
     matched != exclude
   };
-  let mut methods: BTreeMap<&Frame, (i64, i64)> = BTreeMap::new();
-  for (frames, value) in &g.stacks {
-    for frame in frames.iter().collect::<BTreeSet<_>>() {
-      add(&mut methods.entry(frame).or_default().1, *value)?;
-    }
-    if let Some(frame) = frames.last() {
-      add(&mut methods.entry(frame).or_default().0, *value)?;
+  let mut methods: BTreeMap<&Frame, FrameTotals> = BTreeMap::new();
+  for (index, (frames, &value)) in g.stacks.iter().enumerate() {
+    // Visit the leaf first. Recursive calls contribute inclusive cost only once per stack.
+    for (depth, frame) in frames.iter().rev().enumerate() {
+      let totals = methods.entry(frame).or_default();
+      if totals.last_stack == Some(index) {
+        continue;
+      }
+      totals.last_stack = Some(index);
+      add(&mut totals.inclusive_value, value)?;
+      if depth == 0 {
+        add(&mut totals.self_value, value)?;
+      }
     }
   }
   let mut ranked: Vec<_> = methods
     .into_iter()
     .filter(|(frame, _)| matches(&frame.name))
     .collect();
-  // A stable sort keeps the map's frame order for tied values.
-  ranked.sort_by_key(|(_, (self_value, _))| Reverse(*self_value));
+  rank_top(&mut ranked, limits::MAX_HOTSPOTS, |totals| {
+    totals.self_value
+  });
   let hotspots: Vec<_> = ranked
     .into_iter()
     .take(limits::MAX_HOTSPOTS)
-    .map(|(frame, (self_value, inclusive_value))| Hotspot {
+    .map(|(frame, totals)| Hotspot {
       frame: frame.clone(),
-      self_value,
-      inclusive_value,
-      self_percent: sampled_share(self_value, g.total),
+      self_value: totals.self_value,
+      inclusive_value: totals.inclusive_value,
+      self_percent: sampled_share(totals.self_value, g.total),
     })
     .collect();
   let mut findings = Vec::new();
@@ -426,9 +474,14 @@ fn finish(
     .into_iter()
     .filter(|(frames, _)| frames.last().is_some_and(|leaf| matches(&leaf.name)))
     .collect();
-  stacks.sort_by_key(|(_, value)| Reverse(*value));
+  rank_top(&mut stacks, limits::MAX_STACKS, |value| *value);
   let omitted_stack_value = stacks.iter().skip(limits::MAX_STACKS).map(|s| s.1).sum();
-  stacks.truncate(limits::MAX_STACKS);
+  // MCP reports the same omitted value as REST but needs no owned flame graph frames.
+  stacks.truncate(if include_stacks {
+    limits::MAX_STACKS
+  } else {
+    0
+  });
   let stacks = stacks
     .into_iter()
     .map(|(frames, value)| Stack {

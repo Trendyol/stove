@@ -186,8 +186,11 @@ async fn shared_frames_preserve_deep_allocation_stacks_and_label_filters() {
     .await;
   assert_eq!(filtered["series"][0]["total"], 512_000);
 
+  let history = server.get_json("/apps/app/profile-trends").await;
+  assert_eq!(history["series"][0]["runs"][0]["total"], 512_000_000);
   let mut malformed: Value = serde_json::from_slice(&c.payload).unwrap();
-  malformed["profiles"][0]["samples"][0]["frame_ids"] = json!([128]);
+  // Trend queries must validate callers even though only the leaf contributes.
+  malformed["profiles"][0]["samples"][0]["frame_ids"] = json!([128, 0]);
   c.id = "invalid-reference".into();
   c.payload = serde_json::to_vec(&malformed).unwrap();
   server.repo.save_profile(&c).unwrap();
@@ -196,6 +199,15 @@ async fn shared_frames_preserve_deep_allocation_stacks_and_label_filters() {
     .unwrap()
     .to_string();
   assert!(error.contains("Invalid profile frame reference"), "{error}");
+  let response = server.get("/apps/app/profile-trends").await;
+  assert_eq!(response.status(), 400);
+  assert!(
+    response
+      .text()
+      .await
+      .unwrap()
+      .contains("Invalid profile frame reference")
+  );
 }
 
 #[tokio::test]
@@ -811,6 +823,19 @@ async fn package_focus_precedes_display_limits_and_preserves_stack_context_and_t
     "com/apple/Library.method199"
   );
   assert_eq!(outside["omitted_stack_value"], 10);
+  let response = tool(
+    &server,
+    "stove_profiles",
+    json!({"run_id":"packages","metric":"cpu:cpu","exclude_package_prefixes":"com.app"}),
+  )
+  .await;
+  let summary = &response["result"]["structuredContent"]["series"][0];
+  assert_eq!(summary["stacks"], json!([]));
+  assert_eq!(
+    summary["omitted_stack_value"],
+    outside["omitted_stack_value"]
+  );
+  assert_eq!(summary["hotspots"], outside["hotspots"]);
   assert_eq!(
     server
       .get(&format!(

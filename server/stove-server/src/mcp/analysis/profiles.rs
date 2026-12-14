@@ -1,7 +1,7 @@
 use super::Analyzer;
 use crate::mcp::profile_response::MAX_BYTES as MAX_SUMMARY_BYTES;
 use crate::profiling::trends::{ProfileTrendsQuery, trends};
-use crate::profiling::{ProfileQuery, ProfileReport};
+use crate::profiling::{ProfileQuery, build_report};
 use serde_json::{Value, json};
 
 const MAX_SUMMARY_SERIES: usize = 8;
@@ -55,12 +55,8 @@ impl Analyzer {
     run_id: &str,
     query: &ProfileQuery,
   ) -> Result<Value, String> {
-    let mut report: ProfileReport =
-      crate::profiling::report(&self.repository, run_id, query).map_err(|e| e.to_string())?;
-    // Flame graph stack payloads are available through REST; MCP stays a compact evidence index.
-    for series in &mut report.series {
-      series.stacks.clear();
-    }
+    let mut report =
+      build_report(&self.repository, run_id, query, false).map_err(|e| e.to_string())?;
     // Bound method text and source indexes as well as stack data for agent contexts.
     if report.series.len() > MAX_SUMMARY_SERIES {
       report.series.truncate(MAX_SUMMARY_SERIES);

@@ -220,8 +220,10 @@ impl ProfileUpload {
       rate,
       format,
     } = self;
-    let data = decompress(data)?;
-    let metadata = decompress(metadata)?;
+    let mut data_buffer = Vec::new();
+    let mut metadata_buffer = Vec::new();
+    let data = decompress(data, &mut data_buffer)?;
+    let metadata = decompress(metadata, &mut metadata_buffer)?;
     let mut hash = Sha256::new();
     // Length-delimited identity prevents ambiguous concatenations; retries are idempotent.
     for item in [
@@ -231,8 +233,8 @@ impl ProfileUpload {
       q.from.to_string().as_bytes(),
       q.until.to_string().as_bytes(),
       rate.to_string().as_bytes(),
-      data.as_slice(),
-      metadata.as_slice(),
+      data,
+      metadata,
     ] {
       hash.update((item.len() as u64).to_le_bytes());
       hash.update(item);
@@ -243,9 +245,11 @@ impl ProfileUpload {
     // digest 0.11 dropped LowerHex on the SHA-256 output; keep the same lowercase encoding.
     let id = encode_hex(hash.finalize());
     let recording = match format {
-      UploadFormat::GoPprof => super::bridge::convert_pprof(&data, &metadata, rate)?,
-      UploadFormat::Jfr => super::bridge::convert(&data, &metadata, q.from, q.until, rate)?,
+      UploadFormat::GoPprof => super::bridge::convert_pprof(data, metadata, rate)?,
+      UploadFormat::Jfr => super::bridge::convert(data, metadata, q.from, q.until, rate)?,
     };
+    drop(data_buffer);
+    drop(metadata_buffer);
     let encoded = serde_json::to_vec(&recording)?;
     if encoded.len() > limits::MAX_DECODED_BYTES {
       return Err(invalid("Normalized profile exceeds 32 MiB"));

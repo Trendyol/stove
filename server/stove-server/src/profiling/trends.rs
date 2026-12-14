@@ -1,7 +1,8 @@
 use super::{
   ProfileQuery, invalid, limits,
   query::{
-    HOTSPOT_PERCENT, MIN_SAMPLE_RECORDS, MethodValues, QueryBudget, aggregate, sampled_share,
+    Detail, HOTSPOT_PERCENT, MIN_SAMPLE_RECORDS, MethodValues, QueryBudget, aggregate,
+    sampled_share,
   },
 };
 use crate::{
@@ -109,7 +110,8 @@ pub(crate) fn trends(repo: &Repository, query: ProfileTrendsQuery) -> Result<Pro
       report.truncated = true;
       break;
     }
-    let (profiles, truncated) = aggregate(repo, &run.id, &query_profile, &mut budget)?;
+    let (profiles, truncated) =
+      aggregate(repo, &run.id, &query_profile, &mut budget, Detail::Methods)?;
     if truncated {
       report.truncated = true;
       continue;
@@ -126,7 +128,7 @@ pub(crate) fn trends(repo: &Repository, query: ProfileTrendsQuery) -> Result<Pro
           total: profile.total,
           sample_records: profile.records,
         },
-        profile.self_values_by_method(),
+        profile.methods,
       ));
     }
   }

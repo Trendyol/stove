@@ -53,11 +53,12 @@ impl PostgresBackend {
       Ok(())
     })
   }
-  pub fn profile_chunk(&self, id: &str) -> Result<Option<StoredChunk>> {
+  pub fn profile_batch(&self, run_id: &str, ids: &[String]) -> Result<Vec<StoredChunk>> {
     let mut connection = self.checkout_read()?;
     let conn = &mut *connection;
     let rows = profiles::table
-      .filter(profiles::id.eq(id))
+      .filter(profiles::run_id.eq(run_id))
+      .filter(profiles::id.eq_any(ids))
       .select((
         profiles::id,
         profiles::run_id,
@@ -67,15 +68,14 @@ impl PostgresBackend {
         profiles::until_ms,
         profiles::payload,
       ))
-      .first::<StoredChunk>(conn)
-      .optional()?;
+      .load::<StoredChunk>(conn)?;
     Ok(rows)
   }
   pub fn profile_chunk_ids(
     &self,
     run_id: &str,
     query: &crate::profiling::ProfileQuery,
-  ) -> Result<Vec<String>> {
+  ) -> Result<Vec<ProfileId>> {
     use diesel::sql_types::{BigInt, Nullable, Text};
     let mut connection = self.checkout_read()?;
     let conn = &mut *connection;
@@ -90,10 +90,7 @@ impl PostgresBackend {
           i64::try_from(crate::profiling::limits::MAX_QUERY_CHUNKS + 1)
             .expect("query limit fits i64"),
         )
-        .load::<ProfileId>(conn)?
-        .into_iter()
-        .map(|row| row.id)
-        .collect(),
+        .load::<ProfileId>(conn)?,
     )
   }
 }

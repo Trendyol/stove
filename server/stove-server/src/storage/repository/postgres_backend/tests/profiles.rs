@@ -29,8 +29,8 @@ fn postgres_profile_stream_retention_filters_and_purge() {
   assert_eq!(chunks.len(), 512);
   assert_eq!(chunks[0].id, "a-299");
   assert_eq!(chunks[1].id, "b-299");
-  let ids = repo
-    .profile_chunk_ids(
+  let (ids, truncated) = repo
+    .profile_batches(
       "profiles",
       &ProfileQuery {
         service: Some("b".into()),
@@ -39,9 +39,11 @@ fn postgres_profile_stream_retention_filters_and_purge() {
         until_ms: Some(600),
         ..Default::default()
       },
+      4096,
     )
     .unwrap();
-  assert_eq!(ids, vec!["b-299"]);
+  assert!(!truncated);
+  assert_eq!(ids, [["b-299"]]);
   repo.purge_runs(&["profiles".into()], true).unwrap();
   assert!(repo.profile_chunks("profiles").unwrap().is_empty());
   assert!(repo.save_profile(&chunks[0]).is_err());
@@ -59,21 +61,21 @@ fn postgres_profile_index_is_bounded_and_filters_precede_the_row_limit() {
   let mut client = connect_driver(&database.url).unwrap();
   client.execute("INSERT INTO profiles (id,run_id,service,instance,from_ms,until_ms,payload,byte_size)
     SELECT 'chunk-' || i, 'many', 'service-' || i, 'one', 0, 1, $1, 1 FROM generate_series(1,10000) i", &[&vec![1_u8]]).unwrap();
-  assert_eq!(
-    repo
-      .profile_chunk_ids("many", &ProfileQuery::default())
-      .unwrap()
-      .len(),
-    4097
-  );
-  let ids = repo
-    .profile_chunk_ids(
+  let (groups, truncated) = repo
+    .profile_batches("many", &ProfileQuery::default(), 4096)
+    .unwrap();
+  assert!(truncated);
+  assert_eq!(groups.iter().map(Vec::len).sum::<usize>(), 4096);
+  let (ids, truncated) = repo
+    .profile_batches(
       "many",
       &ProfileQuery {
         service: Some("service-9999".into()),
         ..Default::default()
       },
+      4096,
     )
     .unwrap();
-  assert_eq!(ids, vec!["chunk-9999"]);
+  assert!(!truncated);
+  assert_eq!(ids, [["chunk-9999"]]);
 }

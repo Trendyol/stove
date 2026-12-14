@@ -5,6 +5,7 @@ pub(crate) mod limits;
 mod query;
 pub(crate) mod trends;
 pub use http::routes;
+pub(crate) use query::build_report;
 pub use query::{ProfileQuery, ProfileReport, report};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -19,7 +20,7 @@ pub struct StoredChunk {
   pub until_ms: i64,
   pub payload: Vec<u8>,
 }
-#[derive(Clone, Debug, Deserialize, Serialize, ToSchema, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Frame {
   pub name: String,
   pub file: String,
@@ -55,25 +56,26 @@ pub struct Recording {
 pub(crate) fn invalid(message: impl Into<String>) -> crate::error::AppError {
   crate::error::AppError::InvalidEvent(message.into())
 }
-pub(crate) fn decompress(bytes: &[u8]) -> crate::error::Result<Vec<u8>> {
-  decompress_bounded(bytes, limits::MAX_DECODED_BYTES)?
+fn decompress<'a>(bytes: &'a [u8], buffer: &'a mut Vec<u8>) -> crate::error::Result<&'a [u8]> {
+  decompress_bounded(bytes, limits::MAX_DECODED_BYTES, buffer)?
     .ok_or_else(|| invalid("Decompressed profile exceeds 32 MiB"))
 }
-pub(crate) fn decompress_bounded(
-  bytes: &[u8],
+fn decompress_bounded<'a>(
+  bytes: &'a [u8],
   limit: usize,
-) -> crate::error::Result<Option<Vec<u8>>> {
+  buffer: &'a mut Vec<u8>,
+) -> crate::error::Result<Option<&'a [u8]>> {
   use std::io::Read;
   let limit = limit.min(limits::MAX_DECODED_BYTES);
   if bytes.starts_with(&[0x1f, 0x8b]) {
-    let mut out = Vec::new();
-    flate2::read::GzDecoder::new(bytes)
+    buffer.clear();
+    flate2::bufread::GzDecoder::new(bytes)
       .take(limit as u64 + 1)
-      .read_to_end(&mut out)
+      .read_to_end(buffer)
       .map_err(|_| invalid("Invalid gzip profile"))?;
-    Ok((out.len() <= limit).then_some(out))
+    Ok((buffer.len() <= limit).then_some(buffer.as_slice()))
   } else {
-    Ok((bytes.len() <= limit).then(|| bytes.to_vec()))
+    Ok((bytes.len() <= limit).then_some(bytes))
   }
 }
 

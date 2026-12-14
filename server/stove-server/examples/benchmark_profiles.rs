@@ -45,10 +45,19 @@ unsafe impl GlobalAlloc for Allocator {
   }
 }
 
-fn seed(leaves: usize) -> anyhow::Result<Repository> {
+fn seed(leaves: usize, memory: bool) -> anyhow::Result<Repository> {
   let repo = Repository::connect_sqlite(":memory:", &Default::default())?;
   repo.save_run_start("bench", "checkout", "2026-01-01T00:00:00Z", &[])?;
   let mut frames = vec![json!({"name":"runtime.Thread.run","file":"Thread.java","line":1})];
+  let (metric, unit) = if memory {
+    for i in 1..32 {
+      frames.push(json!({"name":format!("vendor.Call{i}"), "file":"Call.java", "line":i}));
+    }
+    ("memory:alloc_in_new_tlab_bytes", "bytes")
+  } else {
+    ("cpu:cpu", "nanoseconds")
+  };
+  let callers: Vec<_> = (0..frames.len()).collect();
   let mut samples = Vec::with_capacity(leaves);
   for i in 1..=leaves {
     let package = if i % 8 == 0 {
@@ -60,13 +69,15 @@ fn seed(leaves: usize) -> anyhow::Result<Repository> {
       "name": format!("{package}.Processor{i:04}.process"),
       "file": format!("src/main/java/checkout/Processor{i:04}.java"), "line": 42
     }));
-    samples.push(json!({"frame_ids":[0,i],"value":1 + i % 23,"labels":{}}));
+    let mut ids = callers.clone();
+    ids.push(frames.len() - 1);
+    samples.push(json!({"frame_ids":ids,"value":1 + i % 23,"labels":{}}));
   }
   let mut gzip = GzEncoder::new(Vec::new(), Compression::fast());
   serde_json::to_writer(
     &mut gzip,
     &json!({"frame_table":frames, "sample_rate":100,
-    "profiles":[{"metric":"cpu:cpu","unit":"nanoseconds","samples":samples}]}),
+    "profiles":[{"metric":metric,"unit":unit,"samples":samples}]}),
   )?;
   repo.save_profile(&StoredChunk {
     id: "cpu".into(),
@@ -81,8 +92,13 @@ fn seed(leaves: usize) -> anyhow::Result<Repository> {
 }
 
 fn main() -> anyhow::Result<()> {
-  for (leaves, prefix) in [(16, None), (4096, None), (4096, Some("app.checkout"))] {
-    let repo = seed(leaves)?;
+  for (leaves, prefix, memory) in [
+    (16, None, false),
+    (4096, None, false),
+    (4096, Some("app.checkout"), false),
+    (4096, None, true),
+  ] {
+    let repo = seed(leaves, memory)?;
     let query = ProfileQuery {
       package_prefixes: prefix.map(str::to_owned),
       ..Default::default()
@@ -93,6 +109,7 @@ fn main() -> anyhow::Result<()> {
     let visible = if prefix.is_some() { leaves / 8 } else { leaves };
     assert_eq!(result.series[0].stacks.len(), visible.min(200));
     let digest = STANDARD.encode(Sha256::digest(serde_json::to_vec(&result)?));
+    let metric = result.series[0].metric.clone();
     drop(result);
     for _ in 0..5 {
       drop(run()?);
@@ -114,7 +131,7 @@ fn main() -> anyhow::Result<()> {
     }
     println!(
       "{}",
-      json!({"leaves":leaves, "prefix":prefix, "sha256":digest, "samples":measurements})
+      json!({"metric":metric,"leaves":leaves, "prefix":prefix, "sha256":digest, "samples":measurements})
     );
   }
   Ok(())
