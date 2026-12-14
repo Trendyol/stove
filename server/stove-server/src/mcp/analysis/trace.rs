@@ -1,17 +1,11 @@
 //! `stove_trace` tool — span-centric view, by trace id or test selector.
 
-use serde_json::Value;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::Analyzer;
-use super::common::correlated_test_for_trace;
-use super::common::display_error;
-use super::common::fallback_message;
-use super::common::test_json;
+use super::common::{correlated_test_for_trace, display_error, fallback_message, test_json};
 use super::trace_summary::{TraceDetail, summarize};
-use crate::mcp::args::Budget;
-use crate::mcp::args::TraceArgs;
-use crate::mcp::args::parse;
+use crate::mcp::args::{Budget, TraceArgs, parse};
 
 impl Analyzer {
   pub(super) fn trace(&self, arguments: Value) -> Result<Value, String> {
@@ -25,13 +19,8 @@ impl Analyzer {
       let test = run
         .as_ref()
         .and_then(|run| correlated_test_for_trace(&self.repository, run, trace_id));
-      let entries = test.as_ref().map_or_else(Vec::new, |test| {
-        self
-          .repository
-          .get_entries(&test.run_id, &test.id)
-          .unwrap_or_default()
-      });
-      (run, test, entries, spans)
+      // Entries only rank competing traces or supply IDs when a test has no spans.
+      (run, test, Vec::new(), spans)
     } else {
       let run_id = args
         .run_id
@@ -54,14 +43,23 @@ impl Analyzer {
     };
 
     let view = args.view.unwrap_or_default();
-    let structured = json!({
+    let run_id = run.as_ref().map(|run| run.id.as_str());
+    let test_id = test.as_ref().map(|test| test.id.as_str());
+    let trace = summarize(
+      &spans,
+      &entries,
+      run_id.unwrap_or_default(),
+      test_id.unwrap_or_default(),
+      budget,
+      TraceDetail::View(view),
+    );
+    Ok(json!({
       "app_name": run.as_ref().map(|run| run.app_name.as_str()),
-      "run_id": run.as_ref().map(|run| run.id.as_str()),
+      "run_id": run_id,
       "test": test.as_ref().map(test_json),
       "view": view.as_str(),
-      "trace": summarize(&spans, &entries, run.as_ref().map_or("", |run| &run.id), test.as_ref().map_or("", |test| &test.id), budget, TraceDetail::View(view)),
+      "trace": trace,
       "fallback": fallback_message(),
-    });
-    Ok(structured)
+    }))
   }
 }

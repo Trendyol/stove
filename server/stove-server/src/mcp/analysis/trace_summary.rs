@@ -1,7 +1,7 @@
 //! Shared trace selection and rendering for trace tools and failure summaries.
 
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::common::{exact_test_tool_call, is_failed_status};
 use super::evidence::{clip_string, span_preview};
@@ -25,43 +25,39 @@ pub(super) fn summarize(
   budget: Budget,
   detail: TraceDetail,
 ) -> Value {
-  if spans.is_empty() {
-    let trace_ids = trace_ids_from_entries(entries);
-    let mut result = json!({
-      "trace_status": "uncorrelated",
-      "trace_ids": trace_ids,
-      "total_spans": 0,
-      "omitted_spans": 0,
-      "failed_spans": 0,
-      "exception_spans": 0,
-      "message": "No spans were correlated to this test. Fall back to timeline entries and logs if trace evidence is needed.",
-    });
-    if matches!(detail, TraceDetail::Diagnosis) {
-      result["trace_ids"] = json!(trace_ids.iter().take(1).collect::<Vec<_>>());
-      result["omitted_traces"] = json!(trace_ids.len().saturating_sub(1));
-    }
-    return result;
+  let mut trace_ids = ranked_trace_ids(spans, entries);
+  let diagnosis = matches!(detail, TraceDetail::Diagnosis);
+  let total_traces = trace_ids.len();
+  if diagnosis {
+    trace_ids.truncate(1);
   }
-
-  let ranked_trace_ids = ranked_trace_ids(spans, entries);
   let mut result = json!({
-    "trace_status": "correlated",
-    "trace_ids": ranked_trace_ids,
+    "trace_ids": trace_ids,
     "total_spans": spans.len(),
     "failed_spans": spans.iter().filter(|span| is_failed_span(span)).count(),
     "exception_spans": spans.iter().filter(|span| span.exception_type.is_some()).count(),
   });
-  if matches!(detail, TraceDetail::Diagnosis) {
-    result["trace_ids"] = json!(ranked_trace_ids.iter().take(1).collect::<Vec<_>>());
-    result["omitted_traces"] = json!(ranked_trace_ids.len().saturating_sub(1));
+  if diagnosis {
+    result["omitted_traces"] = json!(total_traces - trace_ids.len());
+  }
+  if spans.is_empty() {
+    result["trace_status"] = json!("uncorrelated");
+    result["omitted_spans"] = json!(0);
+    result["message"] =
+      json!("No matching spans were found. Check the test timeline and logs for more context.");
+    return result;
+  }
+
+  result["trace_status"] = json!("correlated");
+  if diagnosis {
     result["selection"] = json!(
-      "One trace, preferring errors, then failed-entry correlation, then span count. Path retains the target and nearest ancestors; missing parents or omitted spans can leave gaps. Correlation is not proof of causation."
+      "Stove prioritizes traces with errors, then those linked to failed entries, then those with more spans. The path shows the selected span and its nearest ancestors. Missing or omitted spans can leave gaps. A match alone does not establish the cause."
     );
   }
   if !run_id.is_empty() && !test_id.is_empty() {
     result["trace_tool_call"] = exact_test_tool_call(ToolName::Trace, run_id, test_id);
   }
-  let selected = select_spans(spans, &ranked_trace_ids, budget.trace_spans, detail);
+  let selected = select_spans(spans, &trace_ids, budget.trace_spans, detail);
   let returned: HashSet<_> = selected
     .iter()
     .flat_map(|(_, spans)| spans.iter().map(|span| span.id))
@@ -91,7 +87,7 @@ pub(super) fn summarize(
 
 fn select_spans<'a>(
   spans: &'a [Span],
-  ranked_trace_ids: &[String],
+  ranked_trace_ids: &[&str],
   max_spans: usize,
   detail: TraceDetail,
 ) -> Vec<(&'static str, Vec<&'a Span>)> {
@@ -119,11 +115,10 @@ fn select_spans<'a>(
   }
 }
 
-fn tree_spans<'a>(
-  spans: &'a [Span],
-  ranked_trace_ids: &[String],
-  max_spans: usize,
-) -> Vec<&'a Span> {
+fn tree_spans<'a>(spans: &'a [Span], ranked_trace_ids: &[&str], max_spans: usize) -> Vec<&'a Span> {
+  if ranked_trace_ids.len() == 1 {
+    return spans.iter().take(max_spans).collect();
+  }
   // Parent IDs preserve the tree without recursive output or duplicated subtrees.
   let mut by_trace: HashMap<&str, Vec<&Span>> = HashMap::new();
   for span in spans {
@@ -131,40 +126,52 @@ fn tree_spans<'a>(
   }
   ranked_trace_ids
     .iter()
-    .flat_map(|trace_id| by_trace.remove(trace_id.as_str()).unwrap_or_default())
+    .flat_map(|trace_id| by_trace.remove(*trace_id).unwrap_or_default())
     .take(max_spans)
     .collect()
 }
 
-fn trace_ids_from_entries(entries: &[Entry]) -> Vec<String> {
-  entries
-    .iter()
-    .filter_map(|entry| entry.trace_id.clone())
-    .filter(|trace_id| !trace_id.is_empty())
-    .collect::<BTreeSet<_>>()
-    .into_iter()
-    .collect()
+// Field order defines priority. Break ties by trace ID for deterministic output.
+#[derive(Default, Eq, Ord, PartialEq, PartialOrd)]
+struct TraceScore {
+  failed_span: bool,
+  failed_entry: bool,
+  span_count: usize,
 }
 
-fn ranked_trace_ids(spans: &[Span], entries: &[Entry]) -> Vec<String> {
-  let failed_entry_traces: HashSet<String> = entries
+fn ranked_trace_ids<'a>(spans: &'a [Span], entries: &'a [Entry]) -> Vec<&'a str> {
+  let Some(first) = spans.first() else {
+    return entries
+      .iter()
+      .filter_map(|entry| entry.trace_id.as_deref())
+      .filter(|id| !id.is_empty())
+      .collect::<BTreeSet<_>>()
+      .into_iter()
+      .collect();
+  };
+  if spans.iter().all(|span| span.trace_id == first.trace_id) {
+    return vec![&first.trace_id];
+  }
+
+  let mut scores: HashMap<&str, TraceScore> = HashMap::new();
+  for span in spans {
+    let score = scores.entry(&span.trace_id).or_default();
+    score.failed_span |= is_failed_span(span);
+    score.span_count += 1;
+  }
+  for entry in entries
     .iter()
     .filter(|entry| is_failed_status(&entry.result))
-    .filter_map(|entry| entry.trace_id.clone())
-    .filter(|trace_id| !trace_id.is_empty())
-    .collect();
-
-  // Failure evidence outranks volume: a large healthy trace must not hide an error.
-  let mut scores: BTreeMap<String, (bool, bool, usize)> = BTreeMap::new();
-  for span in spans {
-    let score = scores.entry(span.trace_id.clone()).or_default();
-    score.0 |= is_failed_span(span);
-    score.1 |= failed_entry_traces.contains(&span.trace_id);
-    score.2 += 1;
+  {
+    if let Some(id) = entry.trace_id.as_deref().filter(|id| !id.is_empty())
+      && let Some(score) = scores.get_mut(id)
+    {
+      score.failed_entry = true;
+    }
   }
 
   let mut ranked: Vec<_> = scores.into_iter().collect();
-  ranked.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
+  ranked.sort_unstable_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(right.0)));
   ranked.into_iter().map(|(trace_id, _)| trace_id).collect()
 }
 
@@ -173,33 +180,24 @@ fn critical_path_for_trace<'a>(
   trace_id: &str,
   max_spans: usize,
 ) -> Vec<&'a Span> {
-  let trace_spans: Vec<&Span> = spans
-    .iter()
-    .filter(|span| span.trace_id == trace_id)
-    .collect();
+  let trace_spans = spans.iter().filter(|span| span.trace_id == trace_id);
   let target = trace_spans
-    .iter()
+    .clone()
     .find(|span| is_failed_span(span))
     .or_else(|| {
       trace_spans
-        .iter()
-        .max_by_key(|span| span.end_time_nanos - span.start_time_nanos)
+        .clone()
+        .max_by_key(|span| i128::from(span.end_time_nanos) - i128::from(span.start_time_nanos))
     });
-
-  let Some(target) = target else {
-    return Vec::new();
-  };
-
-  let by_span_id: HashMap<&str, &Span> = trace_spans
-    .iter()
-    .map(|span| (span.span_id.as_str(), *span))
+  let by_span_id: HashMap<_, _> = trace_spans
+    .map(|span| (span.span_id.as_str(), span))
     .collect();
   let mut path = Vec::new();
-  let mut current = Some(*target);
+  let mut current = target;
   let mut seen = HashSet::new();
   while path.len() < max_spans {
     let Some(span) = current else { break };
-    if !seen.insert(span.span_id.clone()) {
+    if !seen.insert(span.span_id.as_str()) {
       break;
     }
     path.push(span);

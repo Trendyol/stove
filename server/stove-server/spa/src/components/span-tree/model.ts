@@ -6,6 +6,7 @@ export const spanKey = (span: Pick<Span, "trace_id" | "span_id">) =>
 interface SpanNode {
   span: Span;
   children: SpanNode[];
+  visited: boolean;
 }
 
 export interface SpanTreeRowModel {
@@ -15,13 +16,10 @@ export interface SpanTreeRowModel {
   collapsed: boolean;
 }
 
-export function buildSpanTreeRows(
-  spans: readonly Span[],
-  collapsedSpanIds: ReadonlySet<string>,
-): SpanTreeRowModel[] {
+export function buildSpanTree(spans: readonly Span[]): SpanTreeRowModel[] {
   const nodes = new Map<string, SpanNode>();
   for (const span of spans) {
-    nodes.set(spanKey(span), { span, children: [] });
+    nodes.set(spanKey(span), { span, children: [], visited: false });
   }
 
   const roots: SpanNode[] = [];
@@ -36,40 +34,45 @@ export function buildSpanTreeRows(
   }
 
   roots.sort(compareNodes);
-  for (const node of nodes.values()) node.children.sort(compareNodes);
-
   const rows: SpanTreeRowModel[] = [];
-  const visited = new Set<string>();
-  const append = (node: SpanNode, depth: number) => {
-    if (visited.has(spanKey(node.span))) return;
-    visited.add(spanKey(node.span));
-    const collapsed = collapsedSpanIds.has(spanKey(node.span));
-    rows.push({
-      span: node.span,
-      depth,
-      hasChildren: node.children.length > 0,
-      collapsed,
-    });
-    if (collapsed) {
-      for (const child of node.children) markVisited(child, visited);
-      return;
+  const stack: { node: SpanNode; depth: number }[] = [];
+  function append(root: SpanNode) {
+    stack.push({ node: root, depth: 0 });
+    while (stack.length) {
+      const { node, depth } = stack.pop()!;
+      if (node.visited) continue;
+      node.visited = true;
+      const { span, children } = node;
+      rows.push({ span, depth, hasChildren: children.length > 0, collapsed: false });
+      if (children.length > 1) children.sort(compareNodes);
+      for (let i = children.length - 1; i >= 0; i--) {
+        stack.push({ node: children[i], depth: depth + 1 });
+      }
     }
-    for (const child of node.children) append(child, depth + 1);
-  };
+  }
 
-  for (const root of roots) append(root, 0);
-  // Malformed cyclic traces have no natural root. Keep them inspectable without
-  // allowing the tree traversal to recurse forever.
+  for (const root of roots) append(root);
+  // A cycle has no root. Start at its first unvisited span so it stays inspectable.
   for (const node of nodes.values()) {
-    if (!visited.has(spanKey(node.span))) append(node, 0);
+    if (!node.visited) append(node);
   }
   return rows;
 }
 
-function markVisited(node: SpanNode, visited: Set<string>) {
-  if (visited.has(spanKey(node.span))) return;
-  visited.add(spanKey(node.span));
-  for (const child of node.children) markVisited(child, visited);
+export function visibleSpanRows(
+  rows: SpanTreeRowModel[],
+  collapsedSpanIds: ReadonlySet<string>,
+): SpanTreeRowModel[] {
+  if (!collapsedSpanIds.size) return rows;
+  const visible: SpanTreeRowModel[] = [];
+  let collapsedDepth = Infinity;
+  for (const row of rows) {
+    if (row.depth > collapsedDepth) continue;
+    const collapsed = collapsedSpanIds.has(spanKey(row.span));
+    collapsedDepth = collapsed ? row.depth : Infinity;
+    visible.push(collapsed ? { ...row, collapsed } : row);
+  }
+  return visible;
 }
 
 function compareNodes(left: SpanNode, right: SpanNode): number {

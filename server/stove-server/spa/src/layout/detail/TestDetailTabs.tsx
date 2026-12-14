@@ -170,6 +170,10 @@ function TraceTab({
 }) {
   const query = useTestTabQuery(scope, dashboardQueries.spans);
   const spans = query.data;
+  const visibleSpans = useMemo(
+    () => (traceId ? spans.filter((span) => span.trace_id === traceId) : spans),
+    [spans, traceId],
+  );
   useTabSummary("trace", spans.length, false, onSummary);
   return (
     <TabQueryBoundary queries={[query]} loading="Loading traces…" failure="Failed to load traces">
@@ -181,15 +185,12 @@ function TraceTab({
           </button>
         </div>
       )}
-      {traceId && !spans.some((span) => span.trace_id === traceId) ? (
+      {traceId && visibleSpans.length === 0 ? (
         <div className="stove-empty-state m-4" role="status">
           No spans were recorded for this trace.
         </div>
       ) : (
-        <SpanTree
-          spans={traceId ? spans.filter((span) => span.trace_id === traceId) : spans}
-          traceId={traceId}
-        />
+        <SpanTree spans={visibleSpans} traceId={traceId} />
       )}
     </TabQueryBoundary>
   );

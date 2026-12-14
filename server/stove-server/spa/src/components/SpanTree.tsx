@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo } from "react";
 import type { Span } from "../api/types";
 import { useEvidenceNavigation } from "../hooks/useEvidenceNavigation";
-import { getResultTone, isFailed } from "../utils/result";
+import { getResultTone } from "../utils/result";
 import { useRememberedState, useRevealTarget } from "./evidence/EvidenceViewMemory";
-import { buildSpanTreeRows, spanKey } from "./span-tree/model";
+import { buildSpanTree, spanKey, visibleSpanRows } from "./span-tree/model";
 import { SpanInspector } from "./span-tree/SpanInspector";
 import { SpanTreeRow } from "./span-tree/SpanTreeRow";
 import { VirtualList } from "./VirtualList";
@@ -30,18 +30,19 @@ export function SpanTree({ spans, traceId }: SpanTreeProps) {
     navigation?.focus?.kind === "span" ? String(navigation.focus.id) : undefined,
     useCallback(() => setCollapsedSpanIds(new Set()), []),
   );
-  const rows = useMemo(() => buildSpanTreeRows(spans, collapsedSpanIds), [collapsedSpanIds, spans]);
-  const totalFailed = useMemo(() => spans.filter((span) => isFailed(span.status)).length, [spans]);
-  const totalNeutral = useMemo(
-    () => spans.filter((span) => getResultTone(span.status) === "neutral").length,
-    [spans],
-  );
+  const tree = useMemo(() => buildSpanTree(spans), [spans]);
+  const rows = useMemo(() => visibleSpanRows(tree, collapsedSpanIds), [collapsedSpanIds, tree]);
+  const { failed, neutral } = useMemo(() => {
+    const totals = { failed: 0, neutral: 0, success: 0 };
+    for (const span of spans) totals[getResultTone(span.status)]++;
+    return totals;
+  }, [spans]);
+
+  const focus = navigation?.focus;
   let selectedSpan: Span | undefined;
-  if (navigation) {
-    selectedSpan = spans.find(
-      (span) => navigation.focus?.kind === "span" && span.id === navigation.focus.id,
-    );
-  } else if (selection.kind === "span") {
+  if (focus?.kind === "span") {
+    selectedSpan = spans.find((span) => span.id === focus.id);
+  } else if (!navigation && selection.kind === "span") {
     selectedSpan = spans.find((span) => spanKey(span) === selection.spanId);
   }
 
@@ -81,7 +82,7 @@ export function SpanTree({ spans, traceId }: SpanTreeProps) {
         className="span-tree-list"
         ariaLabel="Recorded trace spans"
         items={rows}
-        getKey={(row) => `${row.span.trace_id}:${row.span.span_id}`}
+        getKey={(row) => spanKey(row.span)}
         getItemSize={44}
         scrollToKey={selectedSpan ? spanKey(selectedSpan) : undefined}
         windowThreshold={120}
@@ -96,8 +97,8 @@ export function SpanTree({ spans, traceId }: SpanTreeProps) {
       />
       <footer className="span-tree-summary">
         <span>{spans.length} spans</span>
-        {totalFailed > 0 && <span className="text-[var(--stove-red)]">{totalFailed} failed</span>}
-        {totalNeutral > 0 && <span>{totalNeutral} unset</span>}
+        {failed > 0 && <span className="text-[var(--stove-red)]">{failed} failed</span>}
+        {neutral > 0 && <span>{neutral} unset</span>}
         {rows[0] && <span>root: {rows[0].span.operation_name}</span>}
       </footer>
       <SpanInspector span={selectedSpan} onClose={closeInspector} />

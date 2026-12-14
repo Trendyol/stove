@@ -793,6 +793,36 @@ async fn failure_surveys_honor_field_budgets() {
 }
 
 #[tokio::test]
+async fn trace_ranking_prefers_failed_entries_then_volume_then_id() {
+  let server = TestServer::start().await;
+  server.seed_run("run", "checkout");
+  server.seed_test("run", "test", "payment", "CheckoutSpec");
+  for id in ["b", "a", "busy", "failed"] {
+    let status = if id == "failed" { "FAILED" } else { "PASSED" };
+    server.seed_entry_full("run", "test", "HTTP", id, status, "", "", "", "", "", id);
+  }
+  let args = json!({"run_id": "run", "test_id": "test", "view": "tree"});
+  let response = mcp_tool(&server, "stove_trace", args.clone()).await;
+  let trace = &response["result"]["structuredContent"]["trace"];
+  assert_eq!(trace["trace_status"], "uncorrelated");
+  assert_eq!(trace["trace_ids"], json!(["a", "b", "busy", "failed"]));
+
+  for id in ["b", "a", "busy", "failed"] {
+    server.seed_span("run", id, "root", "", "request", "checkout");
+  }
+  server.seed_span("run", "busy", "child", "root", "query", "checkout");
+  let response = mcp_tool(&server, "stove_trace", args).await;
+  let trace = &response["result"]["structuredContent"]["trace"];
+  assert_eq!(trace["trace_ids"], json!(["failed", "busy", "a", "b"]));
+  assert_eq!(trace["spans"][0]["trace_id"], "failed");
+
+  let response = mcp_tool(&server, "stove_trace", json!({"trace_id":"busy"})).await;
+  let result = &response["result"]["structuredContent"];
+  assert_eq!(result["test"]["test_id"], "test");
+  assert_eq!(result["trace"]["trace_ids"], json!(["busy"]));
+}
+
+#[tokio::test]
 async fn trace_views_select_evidence_and_keep_the_failure_when_capped() {
   let server = TestServer::start().await;
   server.seed_run("run-1", "checkout-api");
