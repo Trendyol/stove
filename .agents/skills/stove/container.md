@@ -138,7 +138,7 @@ containerApp(
 
 | Variant | Use case | Default readiness |
 |---------|----------|-------------------|
-| `ContainerTarget.Server(hostPort, internalPort, portEnvVar, bindHostPort)` | HTTP / gRPC / TCP servers | HTTP GET `http://localhost:$hostPort/health` |
+| `ContainerTarget.Server(hostPort, internalPort, portEnvVar, bindHostPort)` | HTTP / gRPC / TCP servers | HTTP GET `/health` on the host port |
 | `ContainerTarget.Worker()` | Kafka consumers, batch jobs | 2-second fixed delay |
 
 ## Step 5: Networking strategies
@@ -188,7 +188,7 @@ The app must bind to a container-accessible interface such as `0.0.0.0`, not jus
 
 **Test JVM in a container** — when a Compose or CI runner shares the application
 network, its HTTP client and readiness probes can use the AUT alias/internal
-port. Set the readiness URL explicitly; the default `localhost` URL refers to
+port. Set the readiness URL explicitly because `localhost` refers to
 the runner itself. Verify the addresses exposed to Stove's database/broker
 clients are also reachable from that runner.
 
@@ -210,12 +210,23 @@ configureContainer = { withNetworkMode("host") }
 
 **Kafka** — configure a listener/advertised listener reachable from the AUT and preserve one reachable from the test JVM. Replacing only the bootstrap hostname cannot fix unreachable addresses returned in broker metadata. Check the selected Kafka image and Testcontainers version's listener configuration.
 
-Default readiness probes run from the test JVM at `http://localhost:$hostPort/health`. For a remote Docker host, supply a reachable readiness URL and HTTP client base URL.
+Readiness probes run from the test JVM. For a remote Docker host, check that
+the readiness URL and HTTP client use the same reachable address.
 
 ### Docker-assigned host ports
 
-For concurrent host-JVM suites, Docker-assigned ports can avoid fixed-port
-collisions. In the current runner, `bindHostPort = false` skips Stove's port
+Keep image-specific body checks, consumer readiness and port variables.
+Switching a worker to a server injects `PORT` or the configured variable.
+`Server(8080)` fixes the host port.
+
+**Only when supported by both resolved modules (absent in 0.29.3)**, use
+`val app = ContainerTarget.Server(internalPort = 8080)` with
+`httpClient(baseUrl = app::baseUrl)` and `containerApp(image, target = app)`.
+Use one target per running app. Keep port binding enabled for relative probes
+such as `ReadinessStrategy.HttpGet("/ready")`.
+
+On 0.29.3 and earlier, Docker-assigned ports can avoid fixed-port
+collisions. With a fixed-port server, `bindHostPort = false` skips Stove's port
 exposure and binding; it does not select host networking or update the default
 readiness URL. For bridge networking, explicitly expose the application port in
 `configureContainer` with `withExposedPorts(internalPort)` and retain that
@@ -227,7 +238,7 @@ startup, making it a suitable place to construct and check the actual health
 URL. A custom Testcontainers wait strategy runs during `container.start()` and
 must also use a valid container/mapped endpoint.
 
-The HTTP client is configured before the AUT is running. Do not interpolate
+On versions that configure HTTP eagerly, do not interpolate
 `getMappedPort` into an eagerly constructed `baseUrl` or call it directly in
 `configureClient`. For ordinary HTTP requests, a supported Ktor `defaultRequest`
 callback can resolve the host and port at request time, after startup. Check

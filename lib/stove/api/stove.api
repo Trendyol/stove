@@ -925,6 +925,7 @@ public final class com/trendyol/stove/messaging/kafka/KafkaAssertionReportingKt 
 public final class com/trendyol/stove/messaging/kafka/KafkaAssertions {
 	public fun <init> (Lcom/trendyol/stove/messaging/kafka/KafkaMessageStore;Lcom/trendyol/stove/serialization/StoveSerde;Lkotlin/jvm/functions/Function1;ZZ)V
 	public synthetic fun <init> (Lcom/trendyol/stove/messaging/kafka/KafkaMessageStore;Lcom/trendyol/stove/serialization/StoveSerde;Lkotlin/jvm/functions/Function1;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun waitUntilConsumed-gRj5Bb8 (JLkotlin/reflect/KClass;ILkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun waitUntilConsumed-rnQQ1Ag (JLkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun waitUntilFailed-rnQQ1Ag (JLkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun waitUntilPublished-rnQQ1Ag (JLkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

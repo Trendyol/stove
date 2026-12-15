@@ -22,6 +22,7 @@ import io.ktor.util.reflect.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import java.nio.charset.Charset
+import java.util.function.Supplier
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -157,6 +158,21 @@ fun WithDsl.httpClient(configure: @StoveDsl () -> HttpClientSystemOptions): Stov
  */
 fun WithDsl.httpClient(key: SystemKey, configure: @StoveDsl () -> HttpClientSystemOptions): Stove =
   this.stove.withHttpClient(key, configure())
+
+/**
+ * Connects to a URL supplied by a running application, e.g. `httpClient(baseUrl = app::baseUrl)`.
+ * Resolves the URL once after application startup or on earlier explicit access.
+ * A Supplier keeps existing positional httpClient(key, { options }) calls unambiguous.
+ */
+fun WithDsl.httpClient(
+  key: SystemKey? = null,
+  baseUrl: Supplier<String>,
+  configure: @StoveDsl (String) -> HttpClientSystemOptions = { HttpClientSystemOptions(it) }
+): Stove {
+  val system = HttpSystem(stove, lazy { configure(baseUrl.get()) }, key?.let(::keyDisplayName))
+  if (key == null) stove.getOrRegister(system) else stove.getOrRegister(key, system)
+  return stove
+}
 
 /**
  * Executes HTTP assertions within the validation DSL.
@@ -338,14 +354,30 @@ suspend fun ValidationDsl.http(
  */
 @Suppress("TooManyFunctions")
 @HttpDsl
-class HttpSystem(
+class HttpSystem internal constructor(
   override val stove: Stove,
-  @PublishedApi internal val options: HttpClientSystemOptions,
+  configuration: Lazy<HttpClientSystemOptions>,
   private val keyName: String? = null
 ) : PluggedSystem,
+  AfterRunAware,
   Reports {
+  constructor(stove: Stove, options: HttpClientSystemOptions, keyName: String? = null) :
+    this(stove, lazyOf(options), keyName) {
+    val _ = client.value
+  }
+
   @PublishedApi
-  internal val ktorHttpClient: io.ktor.client.HttpClient = options.createClient(options.baseUrl)
+  internal val options: HttpClientSystemOptions by configuration
+
+  private val client = lazy { options.createClient(options.baseUrl) }
+
+  override suspend fun afterRun() {
+    // Resolve runtime endpoints here so configuration errors still fail suite startup.
+    val _ = client.value
+  }
+
+  @PublishedApi
+  internal val ktorHttpClient: io.ktor.client.HttpClient get() = client.value
 
   override val reportSystemName: String = "HTTP" + (keyName?.let { " [$it]" } ?: "")
 
@@ -1000,7 +1032,7 @@ class HttpSystem(
   // endregion
 
   override fun close() {
-    ktorHttpClient.close()
+    if (client.isInitialized()) ktorHttpClient.close()
   }
 
   companion object {

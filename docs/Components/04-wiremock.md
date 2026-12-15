@@ -274,6 +274,22 @@ test("calls the payment service") {
 
 The same request specification also works with `shouldNotHaveBeenCalled`.
 
+### Asynchronous callbacks
+
+A `202 Accepted` response can arrive while payment processing is still running. Put the wait in your application's test DSL. For example, a project-defined `awaitPaymentProcessing(orderId)` can wait for the job to reach a terminal state after all callback attempts have finished.
+
+```kotlin
+stove {
+  awaitPaymentProcessing(orderId) // Project helper, defined by the payment workflow.
+  wiremock {
+    shouldHaveBeenCalled(paid, exactly(1))
+    shouldNotHaveBeenCalled(refused)
+  }
+}
+```
+
+Reuse the order-specific request specifications from the stubs. Both assertions check the journal once. If the job can still retry, an empty journal only proves that no matching call has arrived yet.
+
 ### Managed access to native WireMock
 
 Use `rawStub` when WireMock exposes a feature that the structured DSL does not:

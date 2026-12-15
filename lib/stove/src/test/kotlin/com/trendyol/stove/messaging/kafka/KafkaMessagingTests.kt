@@ -106,6 +106,18 @@ class KafkaMessagingTests :
       }
     }
 
+    test("a repeated observation at the same position counts once, even with a different observation ID") {
+      val store = KafkaMessageStore<DefaultKafkaRecord>()
+      val assertions = KafkaAssertions(store, serde)
+      repeat(2) { store.recordConsumed(record(offset = 3)) }
+      store.recordConsumed(record(offset = null))
+      shouldThrow<AssertionError> {
+        assertions.waitUntilConsumed(100.milliseconds, CommonEvent::class, times = 2) { true }
+      }.message shouldContain "found 1"
+      store.recordConsumed(record(partition = 1, offset = 3))
+      assertions.waitUntilConsumed(1.seconds, CommonEvent::class, times = 2) { true }
+    }
+
     test("a matching failure terminates a consumed assertion immediately") {
       val store = KafkaMessageStore<DefaultKafkaRecord>()
       val assertions = KafkaAssertions(store, serde)
@@ -113,7 +125,7 @@ class KafkaMessagingTests :
 
       val failure = shouldThrow<AssertionError> {
         withTimeout(500.milliseconds) {
-          assertions.waitUntilConsumed(30.seconds, CommonEvent::class) {
+          assertions.waitUntilConsumed(30.seconds, CommonEvent::class, times = 2) {
             it.message.isSome { event -> event.name == "failed" }
           }
         }

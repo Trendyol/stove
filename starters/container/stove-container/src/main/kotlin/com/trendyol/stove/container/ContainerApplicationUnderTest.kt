@@ -84,7 +84,7 @@ internal class ContainerApplicationUnderTest(
     attachContainerLogs(container)
 
     runningContainer = Some(container)
-    awaitReadiness()
+    awaitReadiness(container)
     return ContainerApplicationContext(container)
   }
 
@@ -105,12 +105,13 @@ internal class ContainerApplicationUnderTest(
     }
   }
 
-  private suspend fun awaitReadiness() {
+  private suspend fun awaitReadiness(container: GenericContainer<*>) {
     try {
-      ReadinessChecker.check(target.readiness)
+      val readiness = if (target is ContainerTarget.Server) target.bind(container) else target.readiness
+      ReadinessChecker.check(readiness)
       logger.info("Container application is ready")
-    } catch (failure: IllegalStateException) {
-      stop()
+    } catch (failure: Throwable) {
+      runCatching { stop() }.onFailure(failure::addSuppressed)
       throw failure
     }
   }
@@ -118,6 +119,7 @@ internal class ContainerApplicationUnderTest(
   override suspend fun stop() {
     val container = runningContainer.getOrNull() ?: return
     ContainerShutdown.stop(container, gracefulShutdownTimeout) {
+      if (target is ContainerTarget.Server) target.clear(container)
       runningContainer = None
     }
   }
@@ -149,6 +151,7 @@ internal class ContainerApplicationUnderTest(
     if (!server.bindHostPort) return
 
     container.withExposedPorts(server.internalPort)
+    if (server.hostPort == 0) return
     container.withCreateContainerCmdModifier { command ->
       val hostConfig = command.hostConfig ?: HostConfig.newHostConfig()
       command.withHostConfig(
