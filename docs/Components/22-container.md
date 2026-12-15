@@ -65,9 +65,30 @@ Stove().with {
 | Variant | Use |
 |---|---|
 | `ContainerTarget.Server(hostPort, internalPort, portEnvVar, bindHostPort = true)` | App listens on a port; readiness probe required |
+| `ContainerTarget.Server(internalPort = 8080)` | Docker assigns the host port (experimental) |
 | `ContainerTarget.Worker()` | No port; readiness via `Probe` or `FixedDelay` |
 
-`ContainerTarget.Worker(readiness = ...)` accepts no port because workers do not expose a listening socket. Use a stable `hostPort` when tests call the AUT through `localhost`. Use `hostPort = 0` only when tests can discover the mapped port and readiness does not depend on a fixed localhost URL.
+`Worker` leaves port configuration to the image and any custom setup. With `Server`, a single positional argument such as `Server(8080)` still requests a fixed host port.
+
+### Docker-assigned HTTP port
+
+**Requires the container and HTTP overloads added after 0.29.3.** Specify only the internal port to let Docker choose a free host port. Create one server target per running application. Use the ordinary HTTP client with the same target.
+
+```kotlin
+val app = ContainerTarget.Server(
+  internalPort = 8080,
+  readiness = ReadinessStrategy.HttpGet("/ready")
+)
+
+Stove().with {
+  httpClient(baseUrl = app::baseUrl)
+  containerApp(image = "my-app:local", target = app)
+}.run()
+```
+
+With managed port binding, both fixed and Docker-assigned servers resolve `/health` and `app.baseUrl` against the Docker host and host port. Pass `app::baseUrl` so the client reads the address after startup. An absolute readiness URL stays unchanged. With `bindHostPort = false`, supply an absolute HTTP probe and manage the client address yourself.
+
+As with fixed ports, `Server` sets `PORT` (or `portEnvVar`) to the internal port. Check the image contract before changing a worker setup. Keep any required body or consumer readiness checks. Clients inside Docker should use a network alias and the internal port.
 
 ## Readiness
 

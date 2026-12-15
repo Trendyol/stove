@@ -27,31 +27,46 @@ class KafkaAssertions<R : KafkaRecord>(
     atLeastIn: Duration,
     clazz: KClass<T>,
     condition: (ParsedMessage<T>) -> Boolean
+  ) = waitUntilConsumed(atLeastIn, clazz, 1, condition)
+
+  suspend fun <T : Any> waitUntilConsumed(
+    atLeastIn: Duration,
+    clazz: KClass<T>,
+    times: Int,
+    condition: (ParsedMessage<T>) -> Boolean
   ) {
     val testId = TraceContext.current()?.testId
-    val matching = awaitRecords(
+    awaitRecords(
       within = atLeastIn,
       subject = "While expecting consuming of ${clazz.java.simpleName}",
       testId = testId,
+      count = times,
       query = {
-        store.consumedMessages().scoped(testId).map(ConsumptionOutcome<R>::Consumed) +
+        val consumed = store.consumedMessages().scoped(testId)
+        val records = if (times == 1) {
+          consumed
+        } else {
+          consumed
+            .filter { it.partition != null && it.offset != null }
+            .distinctBy { Triple(it.topic, it.partition, it.offset) }
+        }
+        records.map(ConsumptionOutcome<R>::Consumed) +
           store.failedMessages().scoped(testId).map(ConsumptionOutcome<R>::Failed) +
           store.retriedMessages().scoped(testId).map(ConsumptionOutcome<R>::Retried)
       }
     ) { outcome ->
-      matches(outcome.record, clazz, condition) &&
-        (outcome !is ConsumptionOutcome.Consumed || !requireConsumedCommit || store.isCommitted(outcome.record))
-    }
+      if (!matches(outcome.record, clazz, condition)) return@awaitRecords false
+      when (outcome) {
+        is ConsumptionOutcome.Consumed -> !requireConsumedCommit || store.isCommitted(outcome.record)
 
-    matching.filterIsInstance<ConsumptionOutcome.Failed<R>>().firstOrNull()?.let {
-      throw AssertionError(
-        "Message was expected to be consumed successfully, but failed: ${it.record} \n ${dumpMessages(testId)}"
-      )
-    }
-    matching.filterIsInstance<ConsumptionOutcome.Retried<R>>().firstOrNull()?.let {
-      throw AssertionError(
-        "Message was expected to be consumed successfully, but was retried: ${it.record} \n ${dumpMessages(testId)}"
-      )
+        is ConsumptionOutcome.Failed -> throw AssertionError(
+          "Message was expected to be consumed successfully, but failed: ${outcome.record} \n ${dumpMessages(testId)}"
+        )
+
+        is ConsumptionOutcome.Retried -> throw AssertionError(
+          "Message was expected to be consumed successfully, but was retried: ${outcome.record} \n ${dumpMessages(testId)}"
+        )
+      }
     }
   }
 

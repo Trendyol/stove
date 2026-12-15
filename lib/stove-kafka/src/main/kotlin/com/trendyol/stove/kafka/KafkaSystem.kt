@@ -205,30 +205,6 @@ class KafkaSystem(
     )
   }
 
-  private fun ConsumedMessage.toReportMap(): Map<String, Any> = mapOf(
-    "id" to id,
-    "topic" to topic,
-    "key" to key,
-    "partition" to partition,
-    "offset" to offset,
-    "headers" to headers,
-    "message" to String(message.toByteArray())
-  )
-
-  private fun PublishedMessage.toReportMap(): Map<String, Any> = mapOf(
-    "id" to id,
-    "topic" to topic,
-    "key" to key,
-    "headers" to headers,
-    "message" to String(message.toByteArray())
-  )
-
-  private fun CommittedMessage.toReportMap(): Map<String, Any> = mapOf<String, Any>(
-    "topic" to topic,
-    "partition" to partition,
-    "offset" to offset
-  )
-
   private lateinit var exposedConfiguration: KafkaExposedConfiguration
   private lateinit var adminClient: Admin
   private lateinit var kafkaPublisher: KafkaProducer<String, Any>
@@ -447,13 +423,20 @@ class KafkaSystem(
   suspend inline fun <reified T : Any> shouldBeConsumed(
     atLeastIn: Duration = 5.seconds,
     crossinline condition: ObservedMessage<T>.() -> Boolean
+  ): KafkaSystem = shouldBeConsumed(atLeastIn, times = 1, condition)
+
+  /** Wait for at least [times] distinct matching records, counting each topic, partition and offset once. */
+  suspend inline fun <reified T : Any> shouldBeConsumed(
+    atLeastIn: Duration = 5.seconds,
+    times: Int,
+    crossinline condition: ObservedMessage<T>.() -> Boolean
   ): KafkaSystem = assertKafkaMessage(
     assertionName = "shouldBeConsumed",
     typeName = T::class.simpleName ?: "Unknown",
     timeout = atLeastIn,
-    expected = "Message matching condition within $atLeastIn"
+    expected = "At least $times matching record(s) consumed within $atLeastIn"
   ) { onMatch ->
-    shouldBeConsumedInternal(T::class, atLeastIn) { parsed ->
+    shouldBeConsumedInternal(T::class, atLeastIn, times) { parsed ->
       parsed.message.isSome { o ->
         val result = condition(ObservedMessage(o, parsed.metadata))
         if (result) onMatch(o)
@@ -640,6 +623,14 @@ class KafkaSystem(
     atLeastIn: Duration,
     condition: (message: ParsedMessage<T>) -> Boolean
   ): Unit = assertions.waitUntilConsumed(atLeastIn, clazz, condition)
+
+  @PublishedApi
+  internal suspend fun <T : Any> shouldBeConsumedInternal(
+    clazz: KClass<T>,
+    atLeastIn: Duration,
+    times: Int,
+    condition: (message: ParsedMessage<T>) -> Boolean
+  ): Unit = assertions.waitUntilConsumed(atLeastIn, clazz, times, condition)
 
   @PublishedApi
   internal suspend fun <T : Any> shouldBeFailedInternal(
@@ -851,3 +842,27 @@ class KafkaSystem(
     private const val MAX_MESSAGE_SIZE = 1024 * 1024 * 1024
   }
 }
+
+private fun ConsumedMessage.toReportMap(): Map<String, Any> = mapOf(
+  "id" to id,
+  "topic" to topic,
+  "key" to key,
+  "partition" to partition,
+  "offset" to offset,
+  "headers" to headers,
+  "message" to String(message.toByteArray())
+)
+
+private fun PublishedMessage.toReportMap(): Map<String, Any> = mapOf(
+  "id" to id,
+  "topic" to topic,
+  "key" to key,
+  "headers" to headers,
+  "message" to String(message.toByteArray())
+)
+
+private fun CommittedMessage.toReportMap(): Map<String, Any> = mapOf<String, Any>(
+  "topic" to topic,
+  "partition" to partition,
+  "offset" to offset
+)

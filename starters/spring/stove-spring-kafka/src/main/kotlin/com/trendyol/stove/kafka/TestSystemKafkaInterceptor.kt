@@ -66,8 +66,9 @@ class TestSystemKafkaInterceptor<K : Any, V : Any>(
   internal suspend fun <T : Any> waitUntilConsumed(
     atLeastIn: Duration,
     clazz: KClass<T>,
+    times: Int,
     condition: (ParsedMessage<T>) -> Boolean
-  ): Unit = assertions.waitUntilConsumed(atLeastIn, clazz, condition)
+  ): Unit = assertions.waitUntilConsumed(atLeastIn, clazz, times, condition)
 
   internal suspend fun <T : Any> waitUntilFailed(
     atLeastIn: Duration,
