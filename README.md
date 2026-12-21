@@ -7,6 +7,13 @@
 <p align="center">
   End-to-end tests in Kotlin for JVM and non-JVM applications.<br/>
   Run your application with its dependencies, test complete use cases, and see what happened when they fail.
+  <br><br/>
+  <a href="https://trendshift.io/repositories/27995?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-27995" target="_blank" rel="noopener noreferrer">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/trendshift/repositories/27995/daily?language=Kotlin&amp;theme=dark"/>
+    <img src="https://trendshift.io/api/badge/trendshift/repositories/27995/daily?language=Kotlin" alt="Trendyol%2Fstove | Trendshift" width="250" height="55"/>
+  </picture>
+</a>
 </p>
 
 <p align="center">
@@ -16,6 +23,7 @@
   <a href="https://central.sonatype.com/service/rest/repository/browse/maven-snapshots/com/trendyol/"><img src="https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fcentral.sonatype.com%2Frepository%2Fmaven-snapshots%2Fcom%2Ftrendyol%2Fstove%2Fmaven-metadata.xml&query=%2F%2Fmetadata%2Fversioning%2Flatest&label=SNAPSHOT%20%26%20stove-server-next%20%28homebrew%29&color=orange" alt="Snapshot"/></a>
   <a href="https://codecov.io/gh/Trendyol/stove"><img src="https://codecov.io/gh/Trendyol/stove/graph/badge.svg?token=HcKBT3chO7" alt="codecov"/></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/Trendyol/stove"><img src="https://img.shields.io/ossf-scorecard/github.com/Trendyol/stove?label=openssf%20scorecard&style=flat" alt="OpenSSF Scorecard"/></a>
+  
 </p>
 
 <p align="center">
