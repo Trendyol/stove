@@ -438,6 +438,16 @@ scenario also requires business completion; it does not replace an explicitly
 requested consumption assertion. Tests concerned only with a business outcome
 do not need an extra consumption assertion.
 
+For an idempotency test, keep the business key and deduplication inputs fixed.
+A repeated predicate can match the first delivery twice. Match the topic and a
+test-unique ID. Use a per-send header only if it preserves business semantics.
+If the resolved integration has a count overload (absent in 0.29.3),
+`shouldBeConsumed<Event>(times = 2) { ... }` requires **at least** two distinct
+topic, partition and offset combinations. Replaying one offset counts once.
+Removing the second send should break this check. State any remaining evidence
+gap. Await workflow completion in the project's DSL and verify the single
+business effect separately. Never repeat the send inside a polling loop.
+
 If `shouldBeConsumed` cannot see the message, diagnose the existing integration:
 
 - Confirm the selected Kafka module, system key, topic, predicate, and serde.
@@ -523,12 +533,21 @@ kafka {
         createTopics(listOf(NewTopic("audit", 3, 1))).all().get()
     }
 }
+```
 
-// Inflight consumer (stove-kafka standalone only) — a real
-// KafkaConsumer inside the test, reading straight from the broker. Needs NO
-// bridge/interceptor in the AUT, so it works against .provided() clusters
-// (staging/pre-prod) as well as containers. This checks broker records,
-// not AUT consumption; use shouldBeConsumed for the latter when instrumented.
+### Direct broker reads
+
+The standalone `consumer` reads one topic without application instrumentation.
+Use a unique key from the action under test. This proves broker output only.
+For application consumption, follow [Kafka assertions](#kafka-assertions).
+
+The default reads history. Starting at `latest` after the action can miss fast
+output. For a strict boundary across topics, use a project helper to capture
+end offsets before the action. The consumer callback does not signal readiness
+after assignment. Let the project's workflow DSL await completion through the
+last possible retry. Without a completion signal, report only what was observed.
+
+```kotlin
 kafka {
     val seen = mutableListOf<ConsumerRecord<String, String>>()
     consumer<String, String>(
@@ -731,7 +750,19 @@ wiremock {
 }
 ```
 
-Mock verification is point-in-time by design — there is no `within`/timeout parameter. Run it after the anchor assertion (Kafka `atLeastIn`, awaited HTTP call) has absorbed any async wait. `validate()` fails on unmatched requests scoped fail-open to the current test (untagged traffic counts for every test), and failures include near-miss diffs against the closest stubs.
+### Asynchronous callbacks
+
+Keep the wait in the project's DSL for the asynchronous operation. Reuse a
+domain helper or expose one such as `awaitPaymentProcessing(orderId)` that
+waits for a correlated completion signal. Check that the signal comes after
+the callback and any retries. A `202` response alone only proves acceptance.
+
+Verify the original request specification once on the same mock server.
+Do not spread timeouts across assertions, retry the action or wrap the whole
+verification chain in polling. If no signal establishes completion, explain
+the gap. A zero count only covers calls recorded so far.
+
+`validate()` fails on unmatched requests scoped fail-open to the current test (untagged traffic counts for every test), and failures include near-miss diffs against the closest stubs.
 
 ## gRPC Mock
 

@@ -40,8 +40,10 @@ These are search starting points; confirm signatures in the project's resolved v
 | Cassandra execution or queries | `shouldExecute` and `shouldQuery`, including their `BoundStatement` overloads |
 | MongoDB, Elasticsearch, or Couchbase document operations | `save` / `saveToDefaultCollection`, `shouldGet`, `shouldQuery`, `shouldDelete`, and `shouldNotExist` as supported by that system |
 | Prove the AUT consumed a Kafka message | `shouldBeConsumed<T>(atLeastIn = ...)`; repair observation wiring instead of implementing another consumption detector |
+| Duplicate Kafka inputs | [Distinguish the deliveries](writing-tests.md#kafka-assertions) and verify the single business effect separately |
 | Kafka publishing, failures, or retries | `publish`, `shouldBePublished`, `shouldBeFailed`, and standalone `shouldBeRetried` |
-| Inspect observed Kafka records or read broker contents | `peek*` and standalone `consumer`; broker reads do not prove AUT consumption. See [Kafka assertions](writing-tests.md#kafka-assertions) |
+| Inspect observed Kafka records | [Kafka assertions](writing-tests.md#kafka-assertions) and `peek*` |
+| Read broker contents | Standalone [direct broker reads](writing-tests.md#direct-broker-reads) |
 | gRPC calls or mocks | `channel<T>`, `wireClient<T>`, and the gRPC Mock DSL |
 
 For example, request counts and captured bodies are not reasons to call WireMock `server().verify(...)` or `server().findAll(...)`: Stove exposes verification and `callsFor`. An HTTP response header or NDJSON assertion does not require `client()`.

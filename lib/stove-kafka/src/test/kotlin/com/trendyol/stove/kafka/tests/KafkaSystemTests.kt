@@ -27,6 +27,22 @@ class KafkaSystemTests :
     blockingTest = true
     val randomString = { UUID.randomUUID().toString() }
 
+    test("duplicate payloads require a separate committed delivery") {
+      stove {
+        kafka {
+          val id = randomString()
+          val topic = KafkaTestShared.product.topic
+          publish(topic, ProductCreated(id), key = id.some())
+          shouldBeConsumed<ProductCreated>(30.seconds) { metadata.topic == topic && actual.productId == id }
+          shouldThrow<AssertionError> {
+            shouldBeConsumed<ProductCreated>(300.milliseconds, times = 2) { metadata.topic == topic && actual.productId == id }
+          }
+          publish(topic, ProductCreated(id), key = id.some())
+          shouldBeConsumed<ProductCreated>(30.seconds, times = 2) { metadata.topic == topic && actual.productId == id }
+        }
+      }
+    }
+
     test("migration should create test topics") {
       stove {
         kafka {

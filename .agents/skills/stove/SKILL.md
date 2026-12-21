@@ -38,8 +38,9 @@ Native access is correct when it is the documented API contract: Redis currently
 | Tests missing or running under the wrong task | [Discovery and verification](gradle-config.md#test-discovery-and-verification) |
 | Already deployed application | [Provided application setup](system-setup.md#provided-application-smoke-testing), then [smoke assertions](writing-tests.md#smoke-testing-providedapplication) |
 | HTTP request or response assertions | [HTTP requests](writing-tests.md#http-requests) |
-| Prove Kafka consumption or diagnose a timeout | [Observation wiring](system-setup.md#wire-observation-before-asserting-consumption), then [Kafka assertions](writing-tests.md#kafka-assertions) |
-| Stub and verify HTTP calls | [WireMock mocking](writing-tests.md#wiremock-mocking) |
+| Prove Kafka consumption, test duplicates or diagnose a consumption timeout | [Observation wiring](system-setup.md#wire-observation-before-asserting-consumption), then [Kafka assertions](writing-tests.md#kafka-assertions) |
+| Inspect records on the Kafka broker | [Direct broker reads](writing-tests.md#direct-broker-reads) |
+| Stub HTTP calls or verify asynchronous callbacks | [WireMock mocking](writing-tests.md#wiremock-mocking) |
 | JVM setup, system options, provided instances (existing infra), keyed systems (`SystemKey`) | [system-setup.md](system-setup.md) |
 | Quarkus Bridge, CDI bean access, e2e bean preservation, augmented test classpath | [system-setup.md#quarkus-bridge-setup](system-setup.md#quarkus-bridge-setup) |
 | Cucumber feature files, suspend steps, scenario reporting | [cucumber.md](cucumber.md) |
@@ -156,6 +157,6 @@ In test code, `DashboardIngestion.Grpc(host, port)` defaults to `localhost:4041`
 - Every custom Gradle `Test` task needs test classes, runtime classpath, and the test engine configured; see [gradle-config.md](gradle-config.md).
 - Container AUTs need addresses reachable from inside the container. Host-mapped database, broker, and tracing endpoints are not automatically valid there; see [container.md](container.md#step-5-networking-strategies).
 - Ktor runners must not block: the app's `run` must start the engine with `wait = false` (a blocking main hangs the suite).
-- Mock verifications (`wiremock`/`grpcMock` `shouldHaveBeenCalled`) are point-in-time — do not invent a `within`/timeout parameter. Await async flows with the Kafka `atLeastIn` or HTTP assertion first, then verify the mock.
+- Keep WireMock and gRPC mock verification point-in-time. Let the application’s [workflow DSL](writing-tests.md#asynchronous-callbacks) own the wait for asynchronous work.
 - WireMock (0.26+): prefer the structured `request` / `respond` / `behaviour` DSL for new examples. String verb functions match URL paths; use reusable `RequestSpec`s across stubbing, verification, and `callsFor`, and use `rawStub` before unmanaged `server()` access. No compiler opt-in is required; Stove APIs may evolve in minor releases and release notes provide migration guidance.
 - gRPC Mock (0.26+): among matching stubs the last registered wins; mixing RPC types for one method fails fast; bidi stubs reject `requestMatcher`. Prefer `MethodDescriptor` overloads and `RequestMatcher.message<T> { ... }` over name strings and byte matchers.

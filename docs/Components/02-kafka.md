@@ -161,6 +161,25 @@ For an uninstrumented deployment, a [test consumer](#inflight-consumer-standalon
 
 <div class="stove-flow" data-scenario="shouldBeConsumed"></div>
 
+### Duplicate inputs
+
+**Unreleased in 0.29.3.** Check that the resolved Kafka integration supports the count overload. A second assertion with the same predicate can match the first record again. Give each test its own order ID and send the same order twice.
+
+```kotlin
+kafka {
+  repeat(2) {
+    publish("orders.input", incomingOrder, key = incomingOrder.id.some())
+  }
+  shouldBeConsumed<OrderInputEvent>(times = 2) {
+    metadata.topic == "orders.input" && actual.id == incomingOrder.id
+  }
+}
+```
+
+Import `arrow.core.some` for a string key. The assertion waits for **at least** two distinct topic, partition and offset combinations. Replaying one offset counts once. A matching failure or retry still fails the assertion. If several writers share the same ID, include a test-specific correlation header in the predicate.
+
+Check the business invariant separately, such as one durable outbox entry after processing completes. Remove one send to confirm the consumption check fails. Allow a second side effect to confirm the business check fails.
+
 ### Testing retry / failure paths
 
 ```kotlin
@@ -216,16 +235,22 @@ stove {
     val seen = mutableListOf<ConsumerRecord<String, String>>()
     consumer<String, String>(
       topic = "orders.created",
+      keyDeserializer = StringDeserializer(),
+      valueDeserializer = StringDeserializer(),
       keepConsumingAtLeastFor = 10.seconds  // poll window (default: 5s)
     ) { record ->
       seen += record
     }
-    seen.map { it.key() } shouldContain "1"
+    seen.map { it.key() } shouldContain orderId
   }
 }
 ```
 
 Defaults: `readOnly = true` (no offset commits), `autoOffsetReset = "earliest"`, a random `groupId` per call. Override `keyDeserializer` / `valueDeserializer` / `config` for non-string payloads.
+
+Use a unique `orderId` from the action under test. The default consumer can read historical records. A consumer starting at `latest` after the action can miss fast output.
+
+When a test must distinguish new records across multiple topics, capture their end offsets before the action in a project helper. The standalone consumer subscribes to one topic and exposes no signal that assignment and seeking have finished. Let the application's workflow DSL await completion, including retries, before checking the correlated records. Without that signal, an empty read only describes the records seen so far.
 
 ### Admin operations
 

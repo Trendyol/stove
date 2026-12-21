@@ -3,10 +3,12 @@ package com.trendyol.stove.kafka
 import arrow.core.some
 import com.trendyol.stove.serialization.StoveSerde
 import com.trendyol.stove.system.stove
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ShouldSpec
 import io.kotest.matchers.shouldBe
 import org.apache.kafka.clients.admin.NewTopic
 import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -32,6 +34,25 @@ abstract class StringSerdeKafkaSystemTests(
         shouldBeConsumed<Any>(20.seconds) {
           actual == message && this.metadata.headers["x-user-id"] == userId && this.metadata.topic == StringSerdeTestTopics.publish
         }
+      }
+    }
+  }
+
+  should("count distinct deliveries of the same input as a minimum") {
+    stove {
+      kafka {
+        val topic = StringSerdeTestTopics.publish
+        val id = UUID.randomUUID().toString()
+        publish(topic, id, key = id.some())
+        shouldBeConsumed<String>(20.seconds) { metadata.topic == topic && actual == id }
+        shouldThrow<AssertionError> {
+          shouldBeConsumed<String>(300.milliseconds, times = 2) { metadata.topic == topic && actual == id }
+        }
+        publish(topic, id, key = id.some())
+        shouldBeConsumed<String>(20.seconds, times = 2) { metadata.topic == topic && actual == id }
+        publish(topic, id, key = id.some())
+        shouldBeConsumed<String>(20.seconds, times = 3) { metadata.topic == topic && actual == id }
+        shouldBeConsumed<String>(20.seconds, times = 2) { metadata.topic == topic && actual == id }
       }
     }
   }

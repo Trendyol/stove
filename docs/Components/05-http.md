@@ -21,6 +21,8 @@ Stove().with {
 }.run()
 ```
 
+Fixed URL clients run their configuration at registration, including keyed clients. For a [Docker-assigned port](22-container.md#docker-assigned-http-port), `httpClient(baseUrl = app::baseUrl)` reads the endpoint when the application starts. A keyed client uses `httpClient(OrdersApi, baseUrl = app::baseUrl)`. This overload is unreleased in 0.29.3.
+
 Options:
 
 | Field | Default | Use |

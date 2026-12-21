@@ -108,6 +108,12 @@ tasks.register<Test>("e2eTest") {
 
 ## Test discovery and verification
 
+Start with the requested test class. Two tasks can share a source set while
+one excludes that class and another includes it under a different profile.
+Trace include/exclude filters, worker properties, resources and lifecycle
+hooks to the actual application registration, even when setup delegates to a
+helper outside `StoveConfig.kt`.
+
 For Kotest, put `kotest.properties` on the selected source set's resource path (for this example, `src/test-e2e/resources/kotest.properties`):
 
 ```properties
@@ -149,7 +155,7 @@ Compile the selected test source set first, then run the affected suite using th
 ./gradlew :service:e2eTest --tests 'com.yourcompany.e2e.OrderTest'
 ```
 
-Ensure the configured container runtime is available for Testcontainers-managed systems. A successful Gradle invocation with zero discovered tests does not verify the setup; inspect the test report for executed tests.
+Ensure the configured container runtime is available for Testcontainers-managed systems. Verify the named class and a non-skipped case in that task’s current XML report. If a method filter finds zero Kotest cases, run the spec and check the case name in XML.
 
 Use the source set's classes task to include Kotlin, Java, and resources. Kotlin can retain the source-set hyphen in its task name (`compileTest-e2eKotlin`); do not assume `compileTestE2eKotlin` exists.
 
