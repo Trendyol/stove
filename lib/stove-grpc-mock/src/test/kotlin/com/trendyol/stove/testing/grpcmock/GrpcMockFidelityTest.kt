@@ -28,50 +28,44 @@ import kotlin.time.Duration.Companion.milliseconds
 class GrpcMockFidelityTest :
   FunSpec({
     test("per-stub delay makes client deadlines expire") {
+      val method = TestServiceGrpc.getUnaryMethod()
+      val request = testRequest { message = "deadline-probe" }
+      val matcher = RequestMatcher.message(TestRequest.parser()) { it == request }
+      val reply = testResponse { message = "late" }
       val interactions = CopyOnWriteArrayList<MockInteraction>()
       val listener = MockInteractionListener { interactions.add(it) }
       stove {
+        // Warm the coroutine handler and matcher before timing the call. Health checks bypass both.
+        grpcMock { mockUnary(method, matcher, response = reply) }
+        grpc {
+          rawChannel { ch ->
+            TestServiceGrpc.newBlockingStub(ch).unary(request) shouldBe reply
+          }
+        }
+
         grpcMock {
+          mockUnary(method, matcher, response = reply, delay = 1_000.milliseconds)
           addInteractionListener(listener)
         }
         try {
-          grpcMock {
-            // Matcher pinned to this test's payload: a client deadline can cancel the call
-            // before the server consumes the stub, and an Any matcher would then leak into
-            // other tests' calls on the same method.
-            mockUnary(
-              serviceName = "test.TestService",
-              methodName = "Unary",
-              requestMatcher = RequestMatcher.message(TestRequest.parser()) { it.message == "deadline-probe" },
-              response = TestResponse.newBuilder().setMessage("late").build(),
-              delay = 1_000.milliseconds
-            )
-          }
-
           grpc {
             rawChannel { ch ->
-              // Establish the HTTP/2 connection before starting the deadline budget; under a
-              // loaded parallel test run, cold channel setup can otherwise consume it locally
-              // and no request reaches the mock to be observed.
-              HealthGrpc
-                .newBlockingStub(ch)
-                .check(HealthCheckRequest.getDefaultInstance())
-                .status shouldBe HealthCheckResponse.ServingStatus.SERVING
               val stub = TestServiceGrpc
                 .newBlockingStub(ch)
                 .withDeadlineAfter(500, TimeUnit.MILLISECONDS)
               val exception = shouldThrow<io.grpc.StatusRuntimeException> {
-                stub.unary(testRequest { message = "deadline-probe" })
+                stub.unary(request)
               }
               exception.status.code shouldBe Status.Code.DEADLINE_EXCEEDED
             }
           }
 
           val deadline = System.currentTimeMillis() + 5_000
-          while (interactions.none { it.target == "test.TestService/Unary" } && System.currentTimeMillis() < deadline) {
+          while (interactions.none { it.target == method.fullMethodName } && System.currentTimeMillis() < deadline) {
             delay(25)
           }
-          val interaction = interactions.single { it.target == "test.TestService/Unary" }
+          val interaction = interactions.single { it.target == method.fullMethodName }
+          interaction.matched shouldBe true
           interaction.status shouldBe Status.Code.DEADLINE_EXCEEDED.name
           interaction.configuredDelayMs shouldBe 1_000
           (interaction.clientDeadlineMs != null) shouldBe true
