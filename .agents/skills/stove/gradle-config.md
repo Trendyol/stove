@@ -5,6 +5,7 @@ selection, glue properties, and lifecycle; the setup below illustrates Kotest/Ju
 
 ## Contents
 - [Dependencies (BOM)](#dependencies-bom)
+- [Generate gRPC mocks](#generate-grpc-mocks)
 - [Existing tasks and convention plugins](#existing-tasks-and-convention-plugins)
 - [Register test-e2e source set](#register-test-e2e-source-set)
 - [Register e2eTest task](#register-e2etest-task)
@@ -51,6 +52,27 @@ dependencies {
 Choose one Kafka integration: `stove-kafka` and `stove-spring-kafka` define overlapping classes and should not share a runtime classpath. The BOM aligns Stove artifacts; reuse the project's Kotlin plugin and test engine versions.
 
 If the project uses the unified Stove plugin, register an upstream OpenAPI contract in `stove { wiremock { api("supplier") { ... } } }` to generate typed stubs and `RequestSpec` builders. Set `wiremock.sourceSet` to the consuming Kotlin source set. See [typed mocks from OpenAPI](https://trendyol.github.io/stove/Components/04-wiremock/#typed-mocks-from-openapi).
+
+## Generate gRPC mocks
+
+Check that the resolved `stove-grpc-mock` release publishes the optional `protoc` classifier. For contracts in `src/test/proto`, keep gRPC Java generation enabled and add Stove to the same test task. Use JDK 17+ and set `stoveVersion` to the runtime version even when using the BOM.
+
+```kotlin
+protobuf {
+    plugins {
+        create("stove") {
+            artifact = "com.trendyol:stove-grpc-mock:$stoveVersion:protoc@jar"
+        }
+    }
+    generateProtoTasks {
+        ofSourceSet("test").forEach { task ->
+            task.plugins { create("stove") }
+        }
+    }
+}
+```
+
+For `src/main/proto`, keep production generators on main. Feed the contracts to the test task as sources and includes. Disable duplicate Java generation there only if all contracts come from main. See `docs/Components/14-grpc-mock.md` for the Gradle example. If only compiled gRPC classes are available, use [descriptor handlers](writing-tests.md#grpc-mock) directly.
 
 ## Existing tasks and convention plugins
 

@@ -735,6 +735,29 @@ Mock verification is point-in-time by design — there is no `within`/timeout pa
 
 ## gRPC Mock
 
+Check the resolved Stove version for typed handlers and fixtures. With the [optional protoc plugin](gradle-config.md#generate-grpc-mocks), import `com.trendyol.stove.testing.grpcmock.services` and the generated service extension from the proto's Java package, e.g. `com.acme.testService`. This example uses protobuf Kotlin builders and `kotlinx.coroutines.flow.*`.
+
+```kotlin
+grpcMock {
+    services {
+        testService {
+            unary { request -> testResponse { message = request.message } }
+            serverStream { request -> flowOf(item { value = request.count }) }
+            clientStream { requests -> testResponse { count = requests.count() } }
+            bidiStream { requests -> requests.map { request -> testResponse { count = request.count } } }
+        }
+    }
+}
+```
+
+Use `services { testService() }` for sample replies across the service or `services { testService { unary() } }` for one RPC. Samples are deterministic. Use explicit handlers for domain rules.
+
+Without code generation by Stove, pass gRPC Java descriptors to `mockUnary`, `mockServerStream`, `mockClientStream`, or `mockTypedBidiStream` with the same handler shapes. Keep the concrete response type when migrating fixed replies. Widening to `Message` or `MethodDescriptor<*, *>` loses the type required by the compiler. Use `mockAuto(method)` for fixtures or `autoResponse(method).toBuilder()` to override sample fields.
+
+For client streams, Stove matches the first message and replays it to the handler. For client and bidi streams, verification counts an RPC once if any message matches. Predicate verification fails if capture exceeds 1,024 messages or 4 MiB per stream.
+
+### Matchers, errors and verification
+
 ```kotlin
 grpcMock {
     // Unary
