@@ -25,12 +25,13 @@ import com.trendyol.stove.system.Stove
 import com.trendyol.stove.system.closeAll
 import com.trendyol.stove.system.abstractions.*
 import io.grpc.*
+import io.grpc.MethodDescriptor.MethodType
 import io.grpc.protobuf.services.HealthStatusManager
 import io.grpc.protobuf.services.ProtoReflectionServiceV1
+import io.grpc.kotlin.ServerCalls as CoroutineCalls
 import io.grpc.stub.ServerCalls
 import io.grpc.stub.StreamObserver
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import org.slf4j.LoggerFactory
 import java.io.ByteArrayInputStream
@@ -293,12 +294,12 @@ class GrpcMockSystem internal constructor(
   /**
    * Mocks a client streaming RPC (stream of requests → single response).
    *
-   * The mock will collect all incoming requests and return the configured response
+   * The mock drains incoming requests and returns the configured response
    * when the client completes the stream.
    *
    * **Note:** The [requestMatcher] is evaluated against **only the first request** in the stream,
    * because stub matching happens before the full stream is received. If you need to validate
-   * all requests in a client stream, consider using [mockBidiStream] with a custom handler.
+   * all requests in a client stream, use the descriptor overload with a flow handler.
    *
    * @param serviceName The fully qualified gRPC service name (e.g., "upload.UploadService")
    * @param methodName The RPC method name (e.g., "UploadChunks")
@@ -438,26 +439,33 @@ class GrpcMockSystem internal constructor(
    * }
    * ```
    */
-  suspend fun mockUnary(
-    method: MethodDescriptor<*, *>,
+  suspend fun <R : Message> mockUnary(
+    method: MethodDescriptor<*, R>,
     requestMatcher: RequestMatcher = RequestMatcher.Any,
     metadataMatcher: MetadataMatcher = MetadataMatcher.Any,
-    response: Message,
+    response: R,
     delay: Duration? = null
   ): GrpcMockSystem =
-    mockUnary(method.requireServiceName(), method.requireBareMethodName(), requestMatcher, metadataMatcher, response, delay)
+    mockUnary(
+      method.checkedService(MethodType.UNARY),
+      method.requireBareMethodName(),
+      requestMatcher,
+      metadataMatcher,
+      response,
+      delay
+    )
 
   /** Mocks a server-streaming RPC identified by its generated [MethodDescriptor]. */
-  suspend fun mockServerStream(
-    method: MethodDescriptor<*, *>,
+  suspend fun <R : Message> mockServerStream(
+    method: MethodDescriptor<*, R>,
     requestMatcher: RequestMatcher = RequestMatcher.Any,
     metadataMatcher: MetadataMatcher = MetadataMatcher.Any,
-    responses: List<Message>,
+    responses: List<R>,
     delay: Duration? = null,
     thenFailWith: Status? = null
   ): GrpcMockSystem =
     mockServerStream(
-      method.requireServiceName(),
+      method.checkedService(MethodType.SERVER_STREAMING),
       method.requireBareMethodName(),
       requestMatcher,
       metadataMatcher,
@@ -467,14 +475,21 @@ class GrpcMockSystem internal constructor(
     )
 
   /** Mocks a client-streaming RPC identified by its generated [MethodDescriptor]. */
-  suspend fun mockClientStream(
-    method: MethodDescriptor<*, *>,
+  suspend fun <R : Message> mockClientStream(
+    method: MethodDescriptor<*, R>,
     requestMatcher: RequestMatcher = RequestMatcher.Any,
     metadataMatcher: MetadataMatcher = MetadataMatcher.Any,
-    response: Message,
+    response: R,
     delay: Duration? = null
   ): GrpcMockSystem =
-    mockClientStream(method.requireServiceName(), method.requireBareMethodName(), requestMatcher, metadataMatcher, response, delay)
+    mockClientStream(
+      method.checkedService(MethodType.CLIENT_STREAMING),
+      method.requireBareMethodName(),
+      requestMatcher,
+      metadataMatcher,
+      response,
+      delay
+    )
 
   /** Mocks a bidi-streaming RPC identified by its generated [MethodDescriptor]. */
   suspend fun mockBidiStream(
@@ -482,7 +497,68 @@ class GrpcMockSystem internal constructor(
     metadataMatcher: MetadataMatcher = MetadataMatcher.Any,
     handler: suspend (Flow<ByteArray>) -> Flow<Message>
   ): GrpcMockSystem =
-    mockBidiStream(method.requireServiceName(), method.requireBareMethodName(), RequestMatcher.Any, metadataMatcher, handler)
+    mockBidiStream(
+      method.checkedService(MethodType.BIDI_STREAMING),
+      method.requireBareMethodName(),
+      RequestMatcher.Any,
+      metadataMatcher,
+      handler
+    )
+
+  suspend fun <Q : Message, R : Message> mockUnary(
+    method: MethodDescriptor<Q, R>,
+    requestMatcher: RequestMatcher = RequestMatcher.Any,
+    metadataMatcher: MetadataMatcher = MetadataMatcher.Any,
+    handler: suspend (Q) -> R
+  ): GrpcMockSystem = dynamic(method, MethodType.UNARY, requestMatcher, metadataMatcher) {
+    flowOf(handler(it.single()))
+  }
+
+  suspend fun <Q : Message, R : Message> mockServerStream(
+    method: MethodDescriptor<Q, R>,
+    requestMatcher: RequestMatcher = RequestMatcher.Any,
+    metadataMatcher: MetadataMatcher = MetadataMatcher.Any,
+    handler: suspend (Q) -> Flow<R>
+  ): GrpcMockSystem = dynamic(method, MethodType.SERVER_STREAMING, requestMatcher, metadataMatcher) {
+    handler(it.single())
+  }
+
+  suspend fun <Q : Message, R : Message> mockClientStream(
+    method: MethodDescriptor<Q, R>,
+    requestMatcher: RequestMatcher = RequestMatcher.Any,
+    metadataMatcher: MetadataMatcher = MetadataMatcher.Any,
+    handler: suspend (Flow<Q>) -> R
+  ): GrpcMockSystem = dynamic(method, MethodType.CLIENT_STREAMING, requestMatcher, metadataMatcher) {
+    flowOf(handler(it))
+  }
+
+  /** Separate name keeps the existing byte-oriented bidi overload unambiguous. */
+  suspend fun <Q : Message, R : Message> mockTypedBidiStream(
+    method: MethodDescriptor<Q, R>,
+    metadataMatcher: MetadataMatcher = MetadataMatcher.Any,
+    handler: suspend (Flow<Q>) -> Flow<R>
+  ): GrpcMockSystem = dynamic(method, MethodType.BIDI_STREAMING, RequestMatcher.Any, metadataMatcher, handler)
+
+  private suspend fun <Q : Message, R : Message> dynamic(
+    method: MethodDescriptor<Q, R>,
+    type: MethodType,
+    requestMatcher: RequestMatcher,
+    metadataMatcher: MetadataMatcher,
+    handler: suspend (Flow<Q>) -> Flow<R>
+  ): GrpcMockSystem = registerStub(
+    method.checkedService(type),
+    method.requireBareMethodName(),
+    StubDefinition.BidiStream(requestMatcher, metadataMatcher) { requests ->
+      handler(requests.map { method.parseRequest(it.inputStream()) })
+    },
+    type.name,
+    methodType = type
+  )
+
+  private fun MethodDescriptor<*, *>.checkedService(expected: MethodType): String {
+    require(type == expected) { "$fullMethodName is $type, expected $expected" }
+    return requireServiceName()
+  }
 
   /** Mocks a gRPC error for the RPC identified by its generated [MethodDescriptor]. */
   suspend fun mockError(
@@ -537,7 +613,7 @@ class GrpcMockSystem internal constructor(
     methodName: String,
     parser: Parser<T>,
     times: Int = 1,
-    condition: (T) -> Boolean = { true }
+    condition: (T) -> Boolean = anyRequest
   ): GrpcMockSystem =
     verifyCallCount(serviceName, methodName, times, parser.payloadDecoder(), condition)
 
@@ -548,7 +624,7 @@ class GrpcMockSystem internal constructor(
   suspend fun <RequestT : Message, ResponseT> shouldHaveBeenCalled(
     method: MethodDescriptor<RequestT, ResponseT>,
     times: Int = 1,
-    condition: (RequestT) -> Boolean = { true }
+    condition: (RequestT) -> Boolean = anyRequest
   ): GrpcMockSystem =
     verifyCallCount(
       method.requireServiceName(),
@@ -567,7 +643,7 @@ class GrpcMockSystem internal constructor(
     serviceName: String,
     methodName: String,
     parser: Parser<T>,
-    condition: (T) -> Boolean = { true }
+    condition: (T) -> Boolean = anyRequest
   ): GrpcMockSystem =
     verifyCallCount(serviceName, methodName, 0, parser.payloadDecoder(), condition)
 
@@ -577,7 +653,7 @@ class GrpcMockSystem internal constructor(
    */
   suspend fun <RequestT : Message, ResponseT> shouldNotHaveBeenCalled(
     method: MethodDescriptor<RequestT, ResponseT>,
-    condition: (RequestT) -> Boolean = { true }
+    condition: (RequestT) -> Boolean = anyRequest
   ): GrpcMockSystem =
     verifyCallCount(
       method.requireServiceName(),
@@ -597,18 +673,20 @@ class GrpcMockSystem internal constructor(
     val fullMethodName = "$serviceName/$methodName"
     val received = callJournal
       .entriesWithinTest(reporter.currentTestId())
-      .map { it.request }
-      .filter { it.stubKey.fullMethodName == fullMethodName }
-    val evaluated = received.map { request ->
-      when (val decoded = decoder.decode(request.requestBytes)) {
-        is PayloadDecodeResult.Decoded ->
-          EvaluatedRequest(decoded, condition(decoded.value))
-
-        is PayloadDecodeResult.Failed ->
-          EvaluatedRequest<T>(decoded, null)
+      .filter { it.request.stubKey.fullMethodName == fullMethodName }
+    val calls = received.map { entry ->
+      val messages = entry.stream?.snapshot(fullMethodName) ?: listOf(entry.request.requestBytes)
+      messages.map { bytes ->
+        when (val decoded = decoder.decode(bytes)) {
+          is PayloadDecodeResult.Decoded -> EvaluatedRequest(decoded, condition(decoded.value))
+          is PayloadDecodeResult.Failed -> EvaluatedRequest<T>(decoded, null)
+        }
       }
     }
-    val matchingCount = evaluated.count { it.predicateMatched == true }
+    val matchingCount = calls.count { messages ->
+      (messages.isEmpty() && condition === anyRequest) || messages.any { it.predicateMatched == true }
+    }
+    val evaluated = calls.flatten()
     val decodeFailureCount = evaluated.count { it.decoded is PayloadDecodeResult.Failed }
 
     report(
@@ -713,7 +791,7 @@ class GrpcMockSystem internal constructor(
             "id" to registered.key.id,
             "service" to registered.key.serviceName,
             "method" to registered.key.methodName,
-            "type" to registered.definition::class.simpleName
+            "type" to registered.typeName
           )
         },
         "receivedRequests" to scopedJournaled.map { journaled ->
@@ -743,6 +821,7 @@ class GrpcMockSystem internal constructor(
     methodName: String,
     stub: StubDefinition,
     stubType: String,
+    methodType: MethodType = stub.methodType,
     metadata: Map<String, Any> = emptyMap(),
     outputProvider: () -> Option<String> = { None }
   ): GrpcMockSystem {
@@ -764,14 +843,14 @@ class GrpcMockSystem internal constructor(
         val conflicting = registered.firstOrNull {
           stub !is StubDefinition.Error &&
             it.definition !is StubDefinition.Error &&
-            it.definition.methodType != stub.methodType
+            it.methodType != methodType
         }
         require(conflicting == null) {
-          "Cannot register a ${stub.methodType} stub for ${key.fullMethodName}: " +
-            "a ${conflicting?.definition?.methodType} stub already exists for this method. " +
+          "Cannot register a $methodType stub for ${key.fullMethodName}: " +
+            "a ${conflicting?.methodType} stub already exists for this method. " +
             "A gRPC method has exactly one type; register stubs of one type per method."
         }
-        registered.add(RegisteredStub(key, stub, reporter.currentTestIdOrNull()))
+        registered.add(RegisteredStub(key, stub, methodType, reporter.currentTestIdOrNull()))
       }
       logger.debug("Registered stub for ${key.fullMethodName} (id: ${key.id})")
     }
@@ -783,16 +862,17 @@ class GrpcMockSystem internal constructor(
   private fun findAndProcessStub(
     fullMethodName: String,
     requestBytes: ByteArray,
-    metadata: Metadata
+    metadata: Metadata,
+    bidi: Boolean = false
   ): Option<RegisteredStub> {
     val stubKey = fullMethodName.toStubKey()
-    ctx.onRequestReceived(stubKey, requestBytes)
+    if (!bidi) ctx.onRequestReceived(stubKey, requestBytes)
 
     // Last-registered wins: test-local stubs override earlier fixture defaults.
     val selection = selectStub(fullMethodName) { registered ->
-        registered.definition.requestMatcher.matches(requestBytes) &&
-          registered.definition.metadataMatcher.matches(metadata)
-      }
+      (bidi || registered.definition.requestMatcher.matches(requestBytes)) &&
+        registered.definition.metadataMatcher.matches(metadata)
+    }
     return selection.selected
       ?.also { registered ->
         logRequest(
@@ -804,7 +884,6 @@ class GrpcMockSystem internal constructor(
           stubDefinition = registered.definition
         )
         if (selection.removed) logger.debug("Removed stub ${registered.key.id} after match")
-        ctx.afterStubMatched(registered.key, registered.definition)
       }.toOption()
       .onNone {
         logRequest(
@@ -852,13 +931,13 @@ class GrpcMockSystem internal constructor(
       testId = metadata.toHeaderMap().stoveTestId() ?: stubTestId
     )
     if (matched) matchedStubIds.add(key.id)
-    callJournal.record(request.testId, JournaledRequest(request, nearMisses))
+    callJournal.record(request.testId, JournaledRequest(request, nearMisses, interactionRecord?.stream))
     interactionRecord?.let { record ->
       record.matched = matched
       record.stubId = if (matched) key.id else null
       record.stubTestId = stubTestId
       record.nearMisses = nearMisses
-      record.configuredDelayMs = stubDefinition?.configuredDelayMs()
+      record.configuredDelayMs = stubDefinition?.configuredDelay?.inWholeMilliseconds
       record.fault = stubDefinition?.injectedFault()
     }
   }
@@ -889,7 +968,7 @@ class GrpcMockSystem internal constructor(
               system = reportSystemName,
               kind = MockWarningKind.UNUSED_STUB,
               testId = testId,
-              message = "${registered.definition::class.simpleName} stub for ${registered.key.fullMethodName} " +
+              message = "${registered.typeName} stub for ${registered.key.fullMethodName} " +
                 "was registered by this test but never matched — dead fixture, or the interaction this " +
                 "test thinks it proves never happened.",
               stubId = registered.key.id,
@@ -926,8 +1005,8 @@ class GrpcMockSystem internal constructor(
       next: ServerCallHandler<ReqT, RespT>
     ): ServerCall.Listener<ReqT> {
       val fullMethodName = call.methodDescriptor.fullMethodName
-      // Built-in grpc.* services (health, reflection) are infrastructure, not mocked exchanges.
-      if (fullMethodName.startsWith("grpc.")) return next.startCall(call, headers)
+      // Only the fallback registry uses our raw marshaller.
+      if (call.methodDescriptor.requestMarshaller !== ByteArrayMarshaller) return next.startCall(call, headers)
 
       val context = Context.current()
       val deadline = context.deadline
@@ -935,7 +1014,8 @@ class GrpcMockSystem internal constructor(
         fullMethodName,
         headers.toHeaderMap(),
         System.nanoTime(),
-        deadline?.timeRemaining(TimeUnit.MILLISECONDS)?.coerceAtLeast(0)
+        deadline?.timeRemaining(TimeUnit.MILLISECONDS)?.coerceAtLeast(0),
+        if (call.methodDescriptor.type.clientSendsOneMessage()) null else StreamPayloads()
       )
       val observedCall = object : ForwardingServerCall.SimpleForwardingServerCall<ReqT, RespT>(call) {
         override fun sendMessage(message: RespT) {
@@ -957,13 +1037,15 @@ class GrpcMockSystem internal constructor(
       )
       return object : ForwardingServerCallListener.SimpleForwardingServerCallListener<ReqT>(listener) {
         override fun onMessage(message: ReqT) {
-          (message as? ByteArray)?.let { record.requestBytes += it.size }
+          (message as? ByteArray)?.let {
+            record.requestBytes += it.size
+            record.stream?.record(it)
+          }
           record.requestMessages++
           super.onMessage(message)
         }
 
         override fun onCancel() {
-          record.cancelPendingResponse()
           // A client-side deadline arrives at the server as a cancelled stream. The server
           // context's timer can still have a few milliseconds left because connection setup
           // consumed part of the client's budget before grpc-timeout reached us.
@@ -1038,7 +1120,7 @@ class GrpcMockSystem internal constructor(
         ?.let { registered ->
           registered.firstOrNull { it.definition !is StubDefinition.Error } ?: registered.firstOrNull()
         }?.let { registered ->
-          createHandler(methodName, registered.definition.methodType)
+          createHandler(methodName, registered.methodType)
         } ?: unknownMethodDefinition(methodName)
     }
   }
@@ -1056,7 +1138,7 @@ class GrpcMockSystem internal constructor(
     // BIDI accepts any client message pattern, so this handler is safe for every real method type.
     val method = MethodDescriptor
       .newBuilder<ByteArray, ByteArray>()
-      .setType(MethodDescriptor.MethodType.BIDI_STREAMING)
+      .setType(MethodType.BIDI_STREAMING)
       .setFullMethodName(fullMethodName)
       .setRequestMarshaller(ByteArrayMarshaller)
       .setResponseMarshaller(ByteArrayMarshaller)
@@ -1079,7 +1161,7 @@ class GrpcMockSystem internal constructor(
 
   private fun createHandler(
     fullMethodName: String,
-    methodType: MethodDescriptor.MethodType
+    methodType: MethodType
   ): ServerMethodDefinition<ByteArray, ByteArray> {
     val method = MethodDescriptor
       .newBuilder<ByteArray, ByteArray>()
@@ -1089,126 +1171,65 @@ class GrpcMockSystem internal constructor(
       .setResponseMarshaller(ByteArrayMarshaller)
       .build()
 
-    val handler = when (methodType) {
-      MethodDescriptor.MethodType.UNARY -> unaryHandler(fullMethodName)
-      MethodDescriptor.MethodType.SERVER_STREAMING -> serverStreamHandler(fullMethodName)
-      MethodDescriptor.MethodType.CLIENT_STREAMING -> clientStreamHandler(fullMethodName)
-      MethodDescriptor.MethodType.BIDI_STREAMING -> bidiStreamHandler(fullMethodName)
-      else -> unaryHandler(fullMethodName)
+    val context = handlerScope.coroutineContext
+    return when (methodType) {
+      MethodType.UNARY -> CoroutineCalls.unaryServerMethodDefinition(context, method) { request ->
+        responses(fullMethodName, request, flowOf(request)).single()
+      }
+      MethodType.SERVER_STREAMING -> CoroutineCalls.serverStreamingServerMethodDefinition(context, method) { request ->
+        responses(fullMethodName, request, flowOf(request))
+      }
+      MethodType.CLIENT_STREAMING -> CoroutineCalls.clientStreamingServerMethodDefinition(context, method) { requests ->
+        clientResponse(fullMethodName, requests)
+      }
+      MethodType.BIDI_STREAMING -> CoroutineCalls.bidiStreamingServerMethodDefinition(context, method) { requests ->
+        val key = fullMethodName.toStubKey()
+        responses(fullMethodName, null, requests.onEach { ctx.onRequestReceived(key, it) })
+      }
+      else -> error("Unknown RPC type for $fullMethodName")
     }
-
-    return ServerMethodDefinition.create(method, handler)
   }
 
-  // ==================== Internal: Call Handlers ====================
+  // Peek at the first message for matching, then replay it without buffering the entire upload.
+  private suspend fun clientResponse(name: String, requests: Flow<ByteArray>): ByteArray = coroutineScope {
+    val channel = requests.buffer(0).produceIn(this)
+    try {
+      val result = channel.receiveCatching()
+      result.exceptionOrNull()?.let { throw it }
+      val first = result.getOrNull()
+      val replay = flow {
+        if (first != null) emit(first)
+        emitAll(channel.receiveAsFlow())
+      }
+      responses(name, first ?: ByteArray(0), replay).single()
+    } finally {
+      channel.cancel()
+    }
+  }
 
-  private fun unaryHandler(fullMethodName: String): ServerCallHandler<ByteArray, ByteArray> =
-    ServerCalls.asyncUnaryCall { request, observer -> dispatchRequest(fullMethodName, request, observer) }
-
-  private fun serverStreamHandler(fullMethodName: String): ServerCallHandler<ByteArray, ByteArray> =
-    ServerCalls.asyncServerStreamingCall { request, observer -> dispatchRequest(fullMethodName, request, observer) }
-
-  private fun dispatchRequest(fullMethodName: String, request: ByteArray, observer: StreamObserver<ByteArray>) {
+  private fun responses(name: String, first: ByteArray?, requests: Flow<ByteArray>): Flow<ByteArray> = flow {
     val metadata = MetadataCapturingInterceptor.currentMetadata()
-    findAndProcessStub(fullMethodName, request, metadata).fold(
-      ifEmpty = { observer.sendUnimplemented(fullMethodName) },
-      ifSome = { registered -> registered.definition.sendResponse(observer) }
-    )
-  }
-
-  private fun clientStreamHandler(fullMethodName: String): ServerCallHandler<ByteArray, ByteArray> =
-    ServerCalls.asyncClientStreamingCall { responseObserver ->
-      val metadata = MetadataCapturingInterceptor.currentMetadata()
-      CollectingStreamObserver(
-        onComplete = { requests ->
-          val requestBytes = requests.firstOrNull() ?: ByteArray(0)
-          findAndProcessStub(fullMethodName, requestBytes, metadata).fold(
-            ifEmpty = { responseObserver.sendUnimplemented(fullMethodName) },
-            ifSome = { registered -> registered.definition.sendResponse(responseObserver) }
-          )
-        },
-        onStreamError = { responseObserver.onError(it) }
-      )
-    }
-
-  private fun bidiStreamHandler(fullMethodName: String): ServerCallHandler<ByteArray, ByteArray> =
-    ServerCalls.asyncBidiStreamingCall { responseObserver ->
-      val metadata = MetadataCapturingInterceptor.currentMetadata()
-      // The handler coroutine runs outside the gRPC context; capture the record here.
-      val interactionRecord = INTERACTION_RECORD.get()
-      val stubKey = fullMethodName.toStubKey()
-      ctx.onRequestReceived(stubKey, ByteArray(0))
-
-      val selection = selectStub(fullMethodName) { it.definition.metadataMatcher.matches(metadata) }
-      val registered = selection.selected
-      if (registered == null) {
-        logRequest(
-          stubKey,
-          ByteArray(0),
-          metadata,
-          matched = false,
-          nearMisses = selection.candidates.diagnoseRejections(ByteArray(0), metadata),
-          interactionRecord = interactionRecord
-        )
-        responseObserver.sendUnimplemented(fullMethodName)
-        return@asyncBidiStreamingCall DiscardingStreamObserver
+    val registration = findAndProcessStub(name, first ?: ByteArray(0), metadata, bidi = first == null)
+      .getOrElse { throw Status.UNIMPLEMENTED.withDescription("No matching stub for $name").asException() }
+    val resolved = registration.resolve(requests)
+    ctx.afterStubMatched(registration.key, resolved)
+    val stub = if (resolved is StubDefinition.ServerStream) registration.definition else resolved
+    if (registration.definition is StubDefinition.ClientStream) requests.collect()
+    stub.configuredDelay?.let { delay(it) }
+    when (stub) {
+      is StubDefinition.Unary -> emit(stub.response.toByteArray())
+      is StubDefinition.ClientStream -> emit(stub.response.toByteArray())
+      is StubDefinition.ServerStream -> {
+        stub.responses.forEach { emit(it.toByteArray()) }
+        stub.thenFailWith?.let { throw it.asException() }
       }
-
-      val requestChannel = Channel<ByteArray>(Channel.UNLIMITED)
-      logRequest(
-        registered.key,
-        ByteArray(0),
-        metadata,
-        matched = true,
-        stubTestId = registered.testId,
-        stubDefinition = registered.definition,
-        interactionRecord = interactionRecord
-      )
-      if (selection.removed) logger.debug("Removed stub ${registered.key.id} after match")
-      ctx.afterStubMatched(registered.key, registered.definition)
-
-      val responseJob = handlerScope.launch(start = CoroutineStart.LAZY) {
-        when (val stub = registered.definition) {
-          is StubDefinition.BidiStream -> runCatching {
-            stub.handler(requestChannel.consumeAsFlow()).collect { response ->
-              responseObserver.onNext(response.toByteArray())
-            }
-            responseObserver.onCompleted()
-          }.onFailure { e ->
-            responseObserver.onError(Status.INTERNAL.withCause(e).asException())
-          }
-
-          // Only Error can coexist with BidiStream on one method (type fail-fast);
-          // sendResponse gives it delay and trailer handling.
-          else -> stub.sendResponse(responseObserver)
-        }
-      }
-      interactionRecord?.attachResponseJob(responseJob)
-      responseJob.start()
-
-      ChannelForwardingObserver(requestChannel)
+      is StubDefinition.Error -> throw stub.toStatusException()
+      is StubDefinition.BidiStream -> stub.handler(requests).collect { emit(it.toByteArray()) }
     }
-
-  // ==================== Extension Functions ====================
-
-  private fun StubDefinition.sendResponse(observer: StreamObserver<ByteArray>) {
-    val delay = when (this) {
-      is StubDefinition.Unary -> delay
-      is StubDefinition.ServerStream -> delay
-      is StubDefinition.ClientStream -> delay
-      is StubDefinition.Error -> delay
-      is StubDefinition.BidiStream -> null
-    }
-    if (delay == null) {
-      dispatchResponse(observer)
-    } else {
-      val record = INTERACTION_RECORD.get()
-      val responseJob = handlerScope.launch(start = CoroutineStart.LAZY) {
-        delay(delay)
-        dispatchResponse(observer)
-      }
-      record?.attachResponseJob(responseJob)
-      responseJob.start()
+  }.catch { failure ->
+    when (failure) {
+      is CancellationException, is StatusException, is StatusRuntimeException -> throw failure
+      else -> throw Status.INTERNAL.withCause(failure).asException()
     }
   }
 
@@ -1231,32 +1252,10 @@ class GrpcMockSystem internal constructor(
     }
   }
 
-  private fun StubDefinition.configuredDelayMs(): Long? = when (this) {
-    is StubDefinition.Unary -> delay
-    is StubDefinition.ServerStream -> delay
-    is StubDefinition.ClientStream -> delay
-    is StubDefinition.Error -> delay
-    is StubDefinition.BidiStream -> null
-  }?.inWholeMilliseconds
-
   private fun StubDefinition.injectedFault(): String? = when (this) {
     is StubDefinition.Error -> status.code.name
     is StubDefinition.ServerStream -> thenFailWith?.code?.name
     else -> null
-  }
-
-  private fun StubDefinition.dispatchResponse(observer: StreamObserver<ByteArray>) {
-    when (this) {
-      is StubDefinition.Unary -> observer.sendSingleAndComplete(response.toByteArray())
-      is StubDefinition.ServerStream -> {
-        responses.forEach { observer.onNext(it.toByteArray()) }
-        thenFailWith?.let { observer.onError(it.asException()) } ?: observer.onCompleted()
-      }
-
-      is StubDefinition.ClientStream -> observer.sendSingleAndComplete(response.toByteArray())
-      is StubDefinition.Error -> observer.onError(toStatusException())
-      is StubDefinition.BidiStream -> observer.sendUnexpectedStubType("non-bidi call")
-    }
   }
 
   private fun StubDefinition.Error.toStatusException(): StatusException {
@@ -1264,17 +1263,8 @@ class GrpcMockSystem internal constructor(
     return trailers?.let { StatusException(describedStatus, it) } ?: describedStatus.asException()
   }
 
-  private fun StreamObserver<ByteArray>.sendSingleAndComplete(bytes: ByteArray) {
-    onNext(bytes)
-    onCompleted()
-  }
-
   private fun StreamObserver<*>.sendUnimplemented(fullMethodName: String) {
     onError(Status.UNIMPLEMENTED.withDescription("No matching stub for $fullMethodName").asException())
-  }
-
-  private fun StreamObserver<*>.sendUnexpectedStubType(context: String) {
-    onError(Status.INTERNAL.withDescription("Unexpected stub type for $context").asException())
   }
 
   private fun String.toStubKey(): StubKey {
@@ -1287,25 +1277,6 @@ class GrpcMockSystem internal constructor(
 
   // ==================== Helper Classes ====================
 
-  private class CollectingStreamObserver(
-    private val onComplete: (List<ByteArray>) -> Unit,
-    private val onStreamError: (Throwable) -> Unit
-  ) : StreamObserver<ByteArray> {
-    private val collected = mutableListOf<ByteArray>()
-
-    override fun onNext(value: ByteArray) {
-      collected.add(value)
-    }
-
-    override fun onError(t: Throwable) {
-      onStreamError(t)
-    }
-
-    override fun onCompleted() {
-      onComplete(collected)
-    }
-  }
-
   /** Sink for messages arriving after the call has already been closed with an error. */
   private object DiscardingStreamObserver : StreamObserver<ByteArray> {
     override fun onNext(value: ByteArray) = Unit
@@ -1315,25 +1286,8 @@ class GrpcMockSystem internal constructor(
     override fun onCompleted() = Unit
   }
 
-  private class ChannelForwardingObserver(
-    private val channel: Channel<ByteArray>
-  ) : StreamObserver<ByteArray> {
-    override fun onNext(value: ByteArray) {
-      // The channel is UNLIMITED, so trySend only fails when the channel is
-      // already closed — in which case the value has nowhere to go anyway.
-      channel.trySend(value)
-    }
-
-    override fun onError(t: Throwable) {
-      channel.close(t)
-    }
-
-    override fun onCompleted() {
-      channel.close()
-    }
-  }
-
   companion object {
+    private val anyRequest: (Message) -> Boolean = { true }
     private const val MAX_RENDERED_REQUESTS = 5
     private const val NANOS_PER_MILLI = 1_000_000L
 

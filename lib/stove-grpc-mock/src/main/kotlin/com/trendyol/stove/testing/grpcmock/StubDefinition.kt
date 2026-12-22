@@ -4,8 +4,10 @@ import com.google.protobuf.Message
 import com.google.protobuf.Parser
 import io.grpc.Metadata
 import io.grpc.MethodDescriptor
+import io.grpc.MethodDescriptor.MethodType
 import io.grpc.Status
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.single
 import kotlin.time.Duration
 
 /**
@@ -150,16 +152,10 @@ sealed class MetadataMatcher {
  * Definition of a stub response.
  */
 sealed class StubDefinition {
+  internal abstract val methodType: MethodType
+  internal open val configuredDelay: Duration? get() = null
   abstract val requestMatcher: RequestMatcher
   abstract val metadataMatcher: MetadataMatcher
-
-  internal val methodType: MethodDescriptor.MethodType
-    get() = when (this) {
-      is Unary, is Error -> MethodDescriptor.MethodType.UNARY
-      is ServerStream -> MethodDescriptor.MethodType.SERVER_STREAMING
-      is ClientStream -> MethodDescriptor.MethodType.CLIENT_STREAMING
-      is BidiStream -> MethodDescriptor.MethodType.BIDI_STREAMING
-    }
 
   /**
    * Unary RPC: single request -> single response
@@ -172,7 +168,10 @@ sealed class StubDefinition {
     override val metadataMatcher: MetadataMatcher = MetadataMatcher.Any,
     val response: Message,
     val delay: Duration? = null
-  ) : StubDefinition()
+  ) : StubDefinition() {
+    internal override val methodType = MethodType.UNARY
+    internal override val configuredDelay get() = delay
+  }
 
   /**
    * Server streaming RPC: single request -> stream of responses
@@ -187,7 +186,10 @@ sealed class StubDefinition {
     val responses: List<Message>,
     val delay: Duration? = null,
     val thenFailWith: Status? = null
-  ) : StubDefinition()
+  ) : StubDefinition() {
+    internal override val methodType = MethodType.SERVER_STREAMING
+    internal override val configuredDelay get() = delay
+  }
 
   /**
    * Client streaming RPC: stream of requests -> single response
@@ -199,7 +201,10 @@ sealed class StubDefinition {
     override val metadataMatcher: MetadataMatcher = MetadataMatcher.Any,
     val response: Message,
     val delay: Duration? = null
-  ) : StubDefinition()
+  ) : StubDefinition() {
+    internal override val methodType = MethodType.CLIENT_STREAMING
+    internal override val configuredDelay get() = delay
+  }
 
   /**
    * Bidirectional streaming RPC: stream of requests <-> stream of responses
@@ -209,7 +214,9 @@ sealed class StubDefinition {
     override val requestMatcher: RequestMatcher = RequestMatcher.Any,
     override val metadataMatcher: MetadataMatcher = MetadataMatcher.Any,
     val handler: suspend (Flow<ByteArray>) -> Flow<Message>
-  ) : StubDefinition()
+  ) : StubDefinition() {
+    internal override val methodType = MethodType.BIDI_STREAMING
+  }
 
   /**
    * Error response for any RPC type
@@ -225,7 +232,10 @@ sealed class StubDefinition {
     val message: String? = null,
     val trailers: Metadata? = null,
     val delay: Duration? = null
-  ) : StubDefinition()
+  ) : StubDefinition() {
+    internal override val methodType = MethodType.UNARY
+    internal override val configuredDelay get() = delay
+  }
 }
 
 /**
@@ -236,8 +246,31 @@ sealed class StubDefinition {
 internal data class RegisteredStub(
   val key: StubKey,
   val definition: StubDefinition,
+  val methodType: MethodType,
   val testId: String?
-)
+) {
+  val typeName: String
+    get() = when {
+      definition is StubDefinition.Error -> "Error"
+      methodType == MethodType.UNARY -> "Unary"
+      methodType == MethodType.SERVER_STREAMING -> "ServerStream"
+      methodType == MethodType.CLIENT_STREAMING -> "ClientStream"
+      else -> "BidiStream"
+    }
+
+  // Flow handlers share a byte adapter internally. Keep the five public callback cases exhaustive.
+  suspend fun resolve(requests: Flow<ByteArray>): StubDefinition {
+    val adapter = definition as? StubDefinition.BidiStream ?: return definition
+    val matcher = adapter.requestMatcher
+    val metadata = adapter.metadataMatcher
+    return when (methodType) {
+      MethodType.UNARY -> StubDefinition.Unary(matcher, metadata, adapter.handler(requests).single())
+      MethodType.CLIENT_STREAMING -> StubDefinition.ClientStream(matcher, metadata, adapter.handler(requests).single())
+      MethodType.SERVER_STREAMING -> StubDefinition.ServerStream(matcher, metadata, emptyList())
+      else -> adapter
+    }
+  }
+}
 
 /**
  * Record of a request that was received by the mock server.

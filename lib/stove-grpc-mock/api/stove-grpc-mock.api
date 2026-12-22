@@ -1,3 +1,10 @@
+public final class com/trendyol/stove/testing/grpcmock/GrpcFixturesKt {
+	public static final fun autoFill (Lcom/google/protobuf/Message$Builder;)Lcom/google/protobuf/Message$Builder;
+	public static final fun autoResponse (Lio/grpc/MethodDescriptor;)Lcom/google/protobuf/Message;
+	public static final fun mockAuto (Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;Lio/grpc/MethodDescriptor;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun mockUnary (Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;Lio/grpc/MethodDescriptor;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class com/trendyol/stove/testing/grpcmock/GrpcMetadataKeys {
 	public static final field INSTANCE Lcom/trendyol/stove/testing/grpcmock/GrpcMetadataKeys;
 	public final fun ascii (Ljava/lang/String;)Lio/grpc/Metadata$Key;
@@ -7,6 +14,10 @@ public final class com/trendyol/stove/testing/grpcmock/GrpcMetadataKeys {
 }
 
 public abstract interface annotation class com/trendyol/stove/testing/grpcmock/GrpcMockDsl : java/lang/annotation/Annotation {
+}
+
+public final class com/trendyol/stove/testing/grpcmock/GrpcMockDslKt {
+	public static final fun services (Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/trendyol/stove/testing/grpcmock/GrpcMockExposedConfiguration : com/trendyol/stove/system/abstractions/ExposedConfiguration {
@@ -20,6 +31,10 @@ public final class com/trendyol/stove/testing/grpcmock/GrpcMockExposedConfigurat
 	public final fun getPort ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/trendyol/stove/testing/grpcmock/GrpcMockServices {
+	public final fun getSystem ()Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;
 }
 
 public final class com/trendyol/stove/testing/grpcmock/GrpcMockSystem : com/trendyol/stove/interactions/MockInteractionPublisher, com/trendyol/stove/interactions/MockWarningPublisher, com/trendyol/stove/reporting/Reports, com/trendyol/stove/system/abstractions/ExposesConfiguration, com/trendyol/stove/system/abstractions/PluggedSystem, com/trendyol/stove/system/abstractions/RunAware, com/trendyol/stove/system/abstractions/ValidatedSystem {
@@ -36,6 +51,8 @@ public final class com/trendyol/stove/testing/grpcmock/GrpcMockSystem : com/tren
 	public final fun mockBidiStream (Ljava/lang/String;Ljava/lang/String;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun mockBidiStream$default (Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;Lio/grpc/MethodDescriptor;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun mockBidiStream$default (Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;Ljava/lang/String;Ljava/lang/String;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun mockClientStream (Lio/grpc/MethodDescriptor;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun mockClientStream$default (Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;Lio/grpc/MethodDescriptor;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun mockClientStream-7Yrd8eY (Ljava/lang/String;Ljava/lang/String;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lcom/google/protobuf/Message;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun mockClientStream-7Yrd8eY$default (Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;Ljava/lang/String;Ljava/lang/String;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lcom/google/protobuf/Message;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun mockClientStream-yV_PMig (Lio/grpc/MethodDescriptor;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lcom/google/protobuf/Message;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -44,10 +61,16 @@ public final class com/trendyol/stove/testing/grpcmock/GrpcMockSystem : com/tren
 	public static synthetic fun mockError-D5qb1SI$default (Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;Ljava/lang/String;Ljava/lang/String;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lio/grpc/Status$Code;Ljava/lang/String;Lio/grpc/Metadata;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun mockError-rl3MWlM (Lio/grpc/MethodDescriptor;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lio/grpc/Status$Code;Ljava/lang/String;Lio/grpc/Metadata;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun mockError-rl3MWlM$default (Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;Lio/grpc/MethodDescriptor;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lio/grpc/Status$Code;Ljava/lang/String;Lio/grpc/Metadata;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun mockServerStream (Lio/grpc/MethodDescriptor;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun mockServerStream$default (Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;Lio/grpc/MethodDescriptor;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun mockServerStream-AhSEoPs (Ljava/lang/String;Ljava/lang/String;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Ljava/util/List;Lkotlin/time/Duration;Lio/grpc/Status;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun mockServerStream-AhSEoPs$default (Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;Ljava/lang/String;Ljava/lang/String;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Ljava/util/List;Lkotlin/time/Duration;Lio/grpc/Status;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun mockServerStream-Zzr-CC0 (Lio/grpc/MethodDescriptor;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Ljava/util/List;Lkotlin/time/Duration;Lio/grpc/Status;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun mockServerStream-Zzr-CC0$default (Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;Lio/grpc/MethodDescriptor;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Ljava/util/List;Lkotlin/time/Duration;Lio/grpc/Status;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun mockTypedBidiStream (Lio/grpc/MethodDescriptor;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun mockTypedBidiStream$default (Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;Lio/grpc/MethodDescriptor;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun mockUnary (Lio/grpc/MethodDescriptor;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun mockUnary$default (Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;Lio/grpc/MethodDescriptor;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun mockUnary-7Yrd8eY (Ljava/lang/String;Ljava/lang/String;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lcom/google/protobuf/Message;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun mockUnary-7Yrd8eY$default (Lcom/trendyol/stove/testing/grpcmock/GrpcMockSystem;Ljava/lang/String;Ljava/lang/String;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lcom/google/protobuf/Message;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun mockUnary-yV_PMig (Lio/grpc/MethodDescriptor;Lcom/trendyol/stove/testing/grpcmock/RequestMatcher;Lcom/trendyol/stove/testing/grpcmock/MetadataMatcher;Lcom/google/protobuf/Message;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
