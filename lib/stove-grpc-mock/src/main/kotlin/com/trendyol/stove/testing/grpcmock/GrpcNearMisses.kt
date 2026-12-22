@@ -1,6 +1,7 @@
 package com.trendyol.stove.testing.grpcmock
 
 import com.google.protobuf.Message
+import com.trendyol.stove.scoping.TestScopedJournal
 import io.grpc.Metadata
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -13,7 +14,15 @@ internal data class JournaledRequest(
   val request: ReceivedRequest,
   val nearMisses: List<String> = emptyList(),
   val stream: StreamPayloads? = null
-)
+) {
+  fun messages(ends: Map<StreamPayloads, Int>?): List<ByteArray> =
+    stream?.snapshot(request.stubKey.fullMethodName, ends?.get(stream)) ?: listOf(request.requestBytes)
+}
+
+internal fun TestScopedJournal<JournaledRequest>.closeStreamWindow(testId: String): Map<StreamPayloads, Int> {
+  endTest(testId)
+  return entriesWithinTest(testId).mapNotNull { it.stream }.associateWith { it.position() }
+}
 
 /** Retain bounded verification evidence independently of transport flow control. */
 internal class StreamPayloads {
@@ -30,9 +39,15 @@ internal class StreamPayloads {
     messages += bytes
   }
 
-  fun snapshot(method: String): List<ByteArray> = lock.withLock {
-    if (remaining < 0) throw AssertionError("Cannot verify $method: stream exceeded 1024 messages or 4 MiB of captured requests")
-    messages.toList()
+  // Messages are append-only. A closed test needs just the prefix length, including overflow.
+  private val count: Int get() = if (remaining < 0) -1 else messages.size
+
+  fun position(): Int = lock.withLock { count }
+
+  fun snapshot(method: String, end: Int? = null): List<ByteArray> = lock.withLock {
+    val limit = end ?: count
+    if (limit < 0) throw AssertionError("Cannot verify $method: stream exceeded 1024 messages or 4 MiB of captured requests")
+    messages.take(limit)
   }
 
   private companion object {

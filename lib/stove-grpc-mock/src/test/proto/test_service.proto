@@ -48,4 +48,13 @@ message SampleTree {
   }
   SampleTree child = 5;
   optional bool enabled = 6;
+  bytes data = 7;
+  int64 total = 8;
+  float ratio = 9;
+  double price = 10;
+  enum State {
+    READY = 0;
+    COMPLETE = 1;
+  }
+  State state = 11;
 }

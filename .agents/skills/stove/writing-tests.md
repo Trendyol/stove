@@ -754,7 +754,7 @@ Use `services { testService() }` for sample replies across the service or `servi
 
 Without code generation by Stove, pass gRPC Java descriptors to `mockUnary`, `mockServerStream`, `mockClientStream`, or `mockTypedBidiStream` with the same handler shapes. Keep the concrete response type when migrating fixed replies. Widening to `Message` or `MethodDescriptor<*, *>` loses the type required by the compiler. Use `mockAuto(method)` for fixtures or `autoResponse(method).toBuilder()` to override sample fields.
 
-For client streams, Stove matches the first message and replays it to the handler. For client and bidi streams, verification counts an RPC once if any message matches. Predicate verification fails if capture exceeds 1,024 messages or 4 MiB per stream.
+For client streams, Stove matches the first message and replays it to the handler. For client and bidi streams, verification counts an RPC once if any message matches. Verification errors omit stream payloads. Each test retains only the messages captured through its end. Verification fails if capture exceeds 1,024 messages or 4 MiB per stream.
 
 ### Matchers, errors and verification
 
