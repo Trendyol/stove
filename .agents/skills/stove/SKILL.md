@@ -1,6 +1,6 @@
 ---
 name: stove
-description: Use when configuring, writing, debugging, or migrating Stove end-to-end tests and database chaos testing, including Cucumber feature files and suspend steps; choosing JVM, process, container, or provided-application runners; wiring Stove systems and OIDC authentication; enabling tracing, profiling, heap diagnostics, dashboard metrics, or MCP; or extending Stove with custom systems.
+description: Use when configuring, writing, debugging, or migrating Stove end-to-end tests and database chaos testing, including Cucumber feature files and suspend steps; choosing JVM, process, container, or provided-application runners; generating typed gRPC mocks from protobuf contracts, wiring Stove systems and OIDC authentication; enabling tracing, profiling, heap diagnostics, dashboard metrics, or MCP; or extending Stove with custom systems.
 ---
 
 # Stove Skill Router
@@ -39,6 +39,7 @@ Native access is correct when it is the documented API contract: Redis currently
 | Already deployed application | [Provided application setup](system-setup.md#provided-application-smoke-testing), then [smoke assertions](writing-tests.md#smoke-testing-providedapplication) |
 | HTTP request or response assertions | [HTTP requests](writing-tests.md#http-requests) |
 | Prove Kafka consumption or diagnose a timeout | [Observation wiring](system-setup.md#wire-observation-before-asserting-consumption), then [Kafka assertions](writing-tests.md#kafka-assertions) |
+| Generate gRPC mocks or stub streaming RPCs | [Protoc setup](gradle-config.md#generate-grpc-mocks), then [typed handlers and fixtures](writing-tests.md#grpc-mock) |
 | Stub and verify HTTP calls | [WireMock mocking](writing-tests.md#wiremock-mocking) |
 | JVM setup, system options, provided instances (existing infra), keyed systems (`SystemKey`) | [system-setup.md](system-setup.md) |
 | Quarkus Bridge, CDI bean access, e2e bean preservation, augmented test classpath | [system-setup.md#quarkus-bridge-setup](system-setup.md#quarkus-bridge-setup) |
