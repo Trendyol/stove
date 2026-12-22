@@ -51,7 +51,7 @@ grpcMock {
 
 Client-streaming handlers can process messages as they arrive. Stove uses the first message to select the stub and replays it to the handler. A fixed response waits for the upload to finish. Bidirectional handlers can respond before the client finishes sending. Use `mockBidiStream` for the original byte-based API. A handler can throw a gRPC status exception after emitting messages to simulate a partial failure.
 
-For client and bidirectional streams, `shouldHaveBeenCalled` counts each RPC once if any received message matches. An empty stream counts as a call without a predicate. Stove retains up to 1,024 messages or 4 MiB per stream for verification. Assertions fail explicitly if capture exceeds either limit. Streaming continues normally.
+For client and bidirectional streams, `shouldHaveBeenCalled` counts each RPC once if any received message matches. An empty stream counts as a call without a predicate. Stove retains up to 1,024 messages or 4 MiB per stream for verification. Assertions fail explicitly if capture exceeds either limit. Streaming continues normally. Verification failures omit client-streaming and bidirectional payloads. When a test ends, its view of each stream stops growing, even if an overlapping test continues receiving messages.
 
 When migrating existing descriptor calls, keep the concrete response type on both the descriptor and the response. A variable declared as `Message` or a descriptor widened to `MethodDescriptor<*, *>` loses that information.
 
@@ -113,7 +113,7 @@ generateProtoTasks {
 
 ### Using generated services
 
-Import `com.trendyol.stove.testing.grpcmock.services` and the generated extension, for example `com.acme.testService` for `TestService` in Java package `com.acme`. Call `grpcMock { services { testService() } }` to register samples for every method. Generated calls belong inside `services` so a service named `Stop` cannot shadow the server lifecycle API. Stove appends an underscore to JVM method names and their underscored variants. For example, services named `ToString` and `ToString_` become `toString_()` and `toString__()`.
+Import `com.trendyol.stove.testing.grpcmock.services` and the generated extension, for example `com.acme.testService` for `TestService` in Java package `com.acme`. Call `grpcMock { services { testService() } }` to register samples for every method. Generated calls belong inside `services` so a service named `Stop` cannot shadow the server lifecycle API. Stove appends an underscore to JVM method names and their underscored variants. For example, services named `ToString` and `ToString_` become `toString_()` and `toString__()`. When two service names differ only in the case of their first letter in the same Java package, Stove preserves both spellings, for example `Foo()` and `foo()`.
 
 To select individual methods, use a block. The generated handler signature follows the RPC's streaming mode.
 

@@ -1,6 +1,7 @@
 package com.trendyol.stove.grpcmock;
 
 import com.google.protobuf.DescriptorProtos.Edition;
+import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.ServiceDescriptorProto;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
@@ -9,29 +10,44 @@ import java.util.HashSet;
 
 public final class Generator {
   public static void main(String[] args) throws IOException {
-    var request = CodeGeneratorRequest.parseFrom(System.in);
+    generate(CodeGeneratorRequest.parseFrom(System.in)).writeTo(System.out);
+  }
+
+  static CodeGeneratorResponse generate(CodeGeneratorRequest request) {
+    var files = request.getProtoFileList().stream()
+        .filter(file -> request.getFileToGenerateList().contains(file.getName())).toList();
+    var names = new HashSet<String>();
+    for (var file : files) {
+      for (var service : file.getServiceList()) names.add(javaPackage(file) + "." + service.getName());
+    }
     var response = CodeGeneratorResponse.newBuilder()
         .setSupportedFeatures(CodeGeneratorResponse.Feature.FEATURE_PROTO3_OPTIONAL_VALUE
             | CodeGeneratorResponse.Feature.FEATURE_SUPPORTS_EDITIONS_VALUE)
         .setMinimumEdition(Edition.EDITION_2023_VALUE)
         .setMaximumEdition(Edition.EDITION_2024_VALUE);
-    for (var file : request.getProtoFileList()) {
-      if (!request.getFileToGenerateList().contains(file.getName())) continue;
-      var pkg = file.getOptions().hasJavaPackage() ? file.getOptions().getJavaPackage() : file.getPackage();
+    for (var file : files) {
+      var pkg = javaPackage(file);
       if (!pkg.isEmpty() && !javax.lang.model.SourceVersion.isName(pkg)) {
         response.setError("Invalid Java package in " + file.getName());
         break;
       }
       for (var service : file.getServiceList()) {
         var directory = pkg.isEmpty() ? "" : pkg.replace('.', '/') + "/";
+        // When Foo and foo coexist, preserve each original spelling regardless of file order.
+        var lower = lowerFirst(service.getName());
+        var extension = names.contains(pkg + "." + lower) ? service.getName() : lower;
         response.addFileBuilder().setName(directory + service.getName() + "Stove.kt")
-            .setContent(generate(pkg, service));
+            .setContent(generate(pkg, service, safeName(extension)));
       }
     }
-    response.build().writeTo(System.out);
+    return response.build();
   }
 
-  private static String generate(String pkg, ServiceDescriptorProto service) {
+  private static String javaPackage(FileDescriptorProto file) {
+    return file.getOptions().hasJavaPackage() ? file.getOptions().getJavaPackage() : file.getPackage();
+  }
+
+  private static String generate(String pkg, ServiceDescriptorProto service, String extension) {
     var name = service.getName();
     var packageLine = pkg.isEmpty() ? "" : "package `" + pkg.replace(".", "`.`") + "`\n";
     var defaults = new StringBuilder();
@@ -83,7 +99,7 @@ public final class Generator {
         @GrpcMockDsl
         class %sStove(private val __system: GrpcMockSystem) {
         %s}
-        """.formatted(packageLine, safeName(lowerFirst(name)), name, name, safeName(lowerFirst(name)), defaults, name, members);
+        """.formatted(packageLine, extension, name, name, extension, defaults, name, members);
   }
 
   private static String safeName(String name) {

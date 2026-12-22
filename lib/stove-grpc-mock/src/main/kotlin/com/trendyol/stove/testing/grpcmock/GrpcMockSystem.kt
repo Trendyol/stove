@@ -132,6 +132,7 @@ class GrpcMockSystem internal constructor(
 
   private val stubs = ConcurrentHashMap<String, CopyOnWriteArrayList<RegisteredStub>>()
   private val callJournal = TestScopedJournal<JournaledRequest>()
+  private val streamEnds = ConcurrentHashMap<String, Map<StreamPayloads, Int>>()
   private val cleanupListener = TestScopeCleanupListener(::clearTestScope)
   private val reportListener = object : ReportEventListener {
     override fun onTestStarted(ctx: StoveTestContext) {
@@ -140,7 +141,7 @@ class GrpcMockSystem internal constructor(
     }
 
     override fun onTestEnded(testId: String) {
-      callJournal.endTest(testId)
+      streamEnds[testId] = callJournal.closeStreamWindow(testId)
       cleanupListener.onTestEnded(testId)
     }
   }
@@ -199,6 +200,7 @@ class GrpcMockSystem internal constructor(
         { handlerScope.cancel() },
         {
           callJournal.clearAll()
+          streamEnds.clear()
           stubs.clear()
           matchedStubIds.clear()
           validatedTests.clear()
@@ -671,12 +673,13 @@ class GrpcMockSystem internal constructor(
     condition: (T) -> Boolean
   ): GrpcMockSystem {
     val fullMethodName = "$serviceName/$methodName"
+    val testId = reporter.currentTestId()
+    val ends = streamEnds[testId]
     val received = callJournal
-      .entriesWithinTest(reporter.currentTestId())
+      .entriesWithinTest(testId)
       .filter { it.request.stubKey.fullMethodName == fullMethodName }
     val calls = received.map { entry ->
-      val messages = entry.stream?.snapshot(fullMethodName) ?: listOf(entry.request.requestBytes)
-      messages.map { bytes ->
+      entry.messages(ends).map { bytes ->
         when (val decoded = decoder.decode(bytes)) {
           is PayloadDecodeResult.Decoded -> EvaluatedRequest(decoded, condition(decoded.value))
           is PayloadDecodeResult.Failed -> EvaluatedRequest<T>(decoded, null)
@@ -707,14 +710,18 @@ class GrpcMockSystem internal constructor(
             } else {
               ""
             } +
-            evaluated.render(decoder)
+            evaluated.render(decoder, received)
         )
       }
     }
     return this
   }
 
-  private fun <T : Message> List<EvaluatedRequest<T>>.render(decoder: PayloadDecoder<T>): String {
+  private fun <T : Message> List<EvaluatedRequest<T>>.render(
+    decoder: PayloadDecoder<T>,
+    received: List<JournaledRequest>
+  ): String {
+    if (received.any { it.stream != null }) return "\nStream payloads redacted."
     if (isEmpty()) return ""
     return "\nReceived on this method (this test):\n" + take(MAX_RENDERED_REQUESTS).joinToString("\n") { evaluated ->
       when (val decoded = evaluated.decoded) {
@@ -863,7 +870,7 @@ class GrpcMockSystem internal constructor(
     fullMethodName: String,
     requestBytes: ByteArray,
     metadata: Metadata,
-    bidi: Boolean = false
+    bidi: Boolean
   ): Option<RegisteredStub> {
     val stubKey = fullMethodName.toStubKey()
     if (!bidi) ctx.onRequestReceived(stubKey, requestBytes)
@@ -1235,6 +1242,7 @@ class GrpcMockSystem internal constructor(
 
   private fun clearTestScope(testId: String) {
     removeTestStubs(testId)
+    streamEnds.remove(testId)
     callJournal.clear(testId)
     callJournal.pruneUntaggedOutsideWindows()
     validatedTests.remove(testId)

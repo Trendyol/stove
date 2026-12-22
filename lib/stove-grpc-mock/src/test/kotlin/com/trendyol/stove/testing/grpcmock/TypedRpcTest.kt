@@ -1,14 +1,18 @@
 package com.trendyol.stove.testing.grpcmock
 
 import com.trendyol.stove.grpc.grpc
+import com.trendyol.stove.scoping.TestScopedJournal
 import com.trendyol.stove.system.stove
 import com.trendyol.stove.testing.grpcmock.test.*
+import io.grpc.MethodDescriptor
 import io.grpc.MethodDescriptor.MethodType
 import io.grpc.Status
 import io.grpc.StatusException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.concurrent.TimeUnit
@@ -102,7 +106,9 @@ class TypedRpcTest :
       val adapter = StubDefinition.BidiStream { flowOf(reply) }
       for (type in MethodType.entries.filterNot { it == MethodType.UNKNOWN }) {
         val stub = RegisteredStub(StubKey("test", "Call"), adapter, type, null)
-        val actual = when (val resolved = stub.resolve(emptyFlow())) {
+        val resolved = stub.resolve(emptyFlow())
+        stub.typeName shouldBe resolved.javaClass.simpleName
+        val actual = when (resolved) {
           is StubDefinition.Unary -> MethodType.UNARY.also { resolved.response shouldBe reply }
           is StubDefinition.ClientStream -> MethodType.CLIENT_STREAMING.also { resolved.response shouldBe reply }
           is StubDefinition.ServerStream -> MethodType.SERVER_STREAMING
@@ -168,6 +174,75 @@ class TypedRpcTest :
           shouldThrow<AssertionError> { shouldNotHaveBeenCalled(method) { it.count == 4 } }
         }
       }
+    }
+
+    test("the byte-based bidi descriptor overload still decodes and counts a stream once") {
+      val method = TestServiceGrpc.getBidiStreamMethod()
+      stove {
+        grpcMock {
+          shouldNotHaveBeenCalled(method)
+          mockBidiStream(method) { requests ->
+            requests.map { bytes -> testResponse { count = TestRequest.parseFrom(bytes).count } }
+          }
+        }
+        grpc {
+          channel<TestServiceGrpcKt.TestServiceCoroutineStub> {
+            val requests = flowOf(testRequest { count = 2 }, testRequest { count = 3 })
+            bidiStream(requests).map { it.count }.toList() shouldBe listOf(2, 3)
+          }
+        }
+        grpcMock {
+          shouldHaveBeenCalled("test.TestService", "BidiStream", TestRequest.parser())
+        }
+      }
+    }
+
+    test("verification failures redact client and bidi payloads while reporting counts") {
+      val upload = TestServiceGrpc.getClientStreamMethod()
+      val chat = TestServiceGrpc.getBidiStreamMethod()
+      val requests = flowOf(testRequest { message = "first-secret" }, testRequest { message = "later-secret" })
+      stove {
+        grpcMock {
+          mockAuto(upload)
+          mockAuto(chat)
+        }
+        grpc {
+          channel<TestServiceGrpcKt.TestServiceCoroutineStub> {
+            clientStream(requests)
+            bidiStream(requests).count() shouldBe 2
+          }
+        }
+        grpcMock {
+          for (method in listOf(upload, chat)) {
+            val failure = shouldThrow<AssertionError> {
+              shouldNotHaveBeenCalled(method) { it.message == "later-secret" }
+            }
+            failure.message shouldContain "found 1 of 1"
+            failure.message shouldContain "redacted"
+            failure.message shouldNotContain "first-secret"
+            failure.message shouldNotContain "later-secret"
+          }
+        }
+      }
+    }
+
+    test("a closed test retains its prefix when an overlapping stream grows and overflows") {
+      val stream = StreamPayloads()
+      val request = ReceivedRequest(StubKey("test", "Upload"), byteArrayOf(), matched = true)
+      val entry = JournaledRequest(request, stream = stream)
+      val journal = TestScopedJournal<JournaledRequest>()
+      journal.startTest("first")
+      journal.startTest("second")
+      journal.record(null, entry)
+      stream.record(byteArrayOf(1))
+      val closed = journal.closeStreamWindow("first")
+      stream.record(byteArrayOf(2))
+      journal.entriesWithinTest("second").single().messages(null).size shouldBe 2
+      entry.messages(closed).single().first() shouldBe 1.toByte()
+      stream.record(ByteArray(4 * 1024 * 1024))
+      val overflow = journal.closeStreamWindow("second")
+      shouldThrow<AssertionError> { entry.messages(overflow) }
+      entry.messages(closed).size shouldBe 1
     }
 
     test("stream verification fails closed if the evidence limit is exceeded") {
@@ -266,9 +341,38 @@ class TypedRpcTest :
       sample.labelsList shouldBe listOf("labels")
       sample.countsMap shouldBe mapOf("key" to 1)
       sample.enabled shouldBe true
+      sample.data.toStringUtf8() shouldBe "data"
+      sample.total shouldBe 1L
+      sample.ratio shouldBe 1f
+      sample.price shouldBe 1.0
+      sample.state shouldBe SampleTree.State.READY
       sample.title shouldBe "override"
       sample.hasNumber() shouldBe false
       sample.child.child.child.child.hasChild() shouldBe false
+    }
+
+    test("automatic responses require a response marshaller with a prototype") {
+      val method = TestServiceGrpc.getUnaryMethod()
+      val custom = object : MethodDescriptor.Marshaller<TestResponse> by method.responseMarshaller {}
+      val error = shouldThrow<IllegalArgumentException> {
+        autoResponse(method.toBuilder().setResponseMarshaller(custom).build())
+      }
+      error.message shouldContain method.fullMethodName
+    }
+
+    test("unexpected handler errors become INTERNAL without exposing the exception message") {
+      stove {
+        grpcMock {
+          mockUnary(TestServiceGrpc.getUnaryMethod()) { error("private failure") }
+        }
+        grpc {
+          channel<TestServiceGrpcKt.TestServiceCoroutineStub> {
+            val failure = shouldThrow<StatusException> { unary(testRequest {}) }
+            failure.status.code shouldBe Status.Code.INTERNAL
+            failure.message shouldNotContain "private failure"
+          }
+        }
+      }
     }
 
     test("descriptor stubs reject a wrong RPC mode and preserve mid-stream gRPC errors") {

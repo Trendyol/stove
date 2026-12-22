@@ -33,6 +33,10 @@ val compileGenerator = tasks.register<JavaCompile>("compileGenerator") {
   options.release.set(17)
 }
 
+dependencies {
+  testImplementation(files(compileGenerator.flatMap { it.destinationDirectory }))
+}
+
 val generatorJar = tasks.register<Jar>("generatorJar") {
   archiveClassifier.set("protoc")
   manifest.attributes("Main-Class" to "com.trendyol.stove.grpcmock.Generator")
