@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package grpc.testing;
+option java_package = "com.trendyol.stove.testing.grpcmock.test";
+option java_multiple_files = true;
+
+import "test_service.proto";
+
+service Stop {
+  rpc Close(test.TestRequest) returns (stream test.Item);
+  rpc ToString(test.TestRequest) returns (test.TestResponse);
+}
+
+message Unit {}
+
+service Equals {
+  rpc Equals(test.TestRequest) returns (test.TestResponse);
+}

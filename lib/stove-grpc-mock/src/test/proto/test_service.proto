@@ -38,3 +38,14 @@ service TestService {
   // Bidirectional streaming RPC - stream of requests, stream of responses
   rpc BidiStream(stream TestRequest) returns (stream TestResponse);
 }
+
+message SampleTree {
+  repeated string labels = 1;
+  map<string, int32> counts = 2;
+  oneof choice {
+    string title = 3;
+    int32 number = 4;
+  }
+  SampleTree child = 5;
+  optional bool enabled = 6;
+}

@@ -2,6 +2,8 @@ package com.trendyol.stove.testing.grpcmock
 
 import com.google.protobuf.Message
 import io.grpc.Metadata
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * A journaled request together with the reasons each candidate stub rejected it,
@@ -9,8 +11,35 @@ import io.grpc.Metadata
  */
 internal data class JournaledRequest(
   val request: ReceivedRequest,
-  val nearMisses: List<String> = emptyList()
+  val nearMisses: List<String> = emptyList(),
+  val stream: StreamPayloads? = null
 )
+
+/** Retain bounded verification evidence independently of transport flow control. */
+internal class StreamPayloads {
+  private val lock = ReentrantLock()
+  private val messages = mutableListOf<ByteArray>()
+  private var remaining = MAX_BYTES
+
+  fun record(bytes: ByteArray): Unit = lock.withLock {
+    if (messages.size >= MAX_MESSAGES || bytes.size > remaining) {
+      remaining = -1
+      return@withLock
+    }
+    remaining -= bytes.size
+    messages += bytes
+  }
+
+  fun snapshot(method: String): List<ByteArray> = lock.withLock {
+    if (remaining < 0) throw AssertionError("Cannot verify $method: stream exceeded 1024 messages or 4 MiB of captured requests")
+    messages.toList()
+  }
+
+  private companion object {
+    const val MAX_MESSAGES = 1024
+    const val MAX_BYTES = 4 * 1024 * 1024
+  }
+}
 
 /** Explains why each candidate stub rejected an unmatched request. */
 internal fun List<RegisteredStub>.diagnoseRejections(
@@ -34,7 +63,7 @@ internal fun List<RegisteredStub>.diagnoseRejections(
 
       else -> "matches now, but was consumed or overridden when the request arrived"
     }
-    "${definition::class.simpleName} stub: $reason"
+    "${registered.typeName} stub: $reason"
   }
 }
 

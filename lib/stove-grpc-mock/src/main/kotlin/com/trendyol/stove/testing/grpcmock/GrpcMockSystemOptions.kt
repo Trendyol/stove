@@ -7,7 +7,8 @@ import com.trendyol.stove.system.annotations.StoveDsl
 import io.grpc.ServerBuilder
 
 /**
- * Callback invoked after a stub is matched and used.
+ * Callback invoked after a stub is matched and used. Dynamic unary and client-streaming
+ * calls expose the computed response. Dynamic server streams have no fixed response list.
  */
 typealias AfterStubMatched = (StubKey, StubDefinition) -> Unit
 
