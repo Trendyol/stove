@@ -1,8 +1,7 @@
 import type { MockInteraction, MockWarning } from "../../api/types";
 
 type RelatedInteractionSelection =
-  | { kind: "none" }
-  | { kind: "interaction"; interactionId: MockInteraction["id"] };
+  { kind: "none" } | { kind: "interaction"; interactionId: MockInteraction["id"] };
 
 export type JournalSelection =
   | { kind: "none" }
