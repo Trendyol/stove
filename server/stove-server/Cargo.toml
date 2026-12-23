@@ -100,7 +100,7 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "rus
 [dev-dependencies]
 tokio-stream = "0.1"
 tempfile = "3"
-testcontainers = "0.28"
+testcontainers = "0.29"
 
 [build-dependencies]
 tonic-build = "0.14"
