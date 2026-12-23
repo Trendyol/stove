@@ -3,13 +3,13 @@ min_version = "2026.9.1"
 [tools]
 # Keep Java 25 first: it runs Gradle; the other JDKs compile individual modules.
 java = ["temurin-25", "temurin-21", "temurin-17"]
-node = "26.14.0"
-go = "1.27.4"
+node = "26.15.1"
+go = "1.27.5"
 rust = { version = "1.100.1", profile = "minimal", components = ["rustfmt", "clippy"] }
-just = "1.59.0"
-lefthook = "2.3.2"
+just = "1.60.0"
+lefthook = "2.3.3"
 protoc = "37.1"
-python = "3.15.2"
+python = "3.15.3"
 
 [env]
 STOVE_JDK21 = { value = "{{ tools.java[1].path }}", tools = true }
