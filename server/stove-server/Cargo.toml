@@ -67,7 +67,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Preserve user comments and formatting when adding an MCP connection.
 toml_edit = "0.25"
-jsonc-parser = { version = "0.34", features = ["cst"] }
+jsonc-parser = { version = "0.35", features = ["cst"] }
 config-rs = { package = "config", version = "0.15", default-features = false, features = ["json", "toml"] }
 
 # CLI argument parsing
